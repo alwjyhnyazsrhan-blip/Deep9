@@ -29,9 +29,9 @@ create table if not exists tribes (
   updated_at timestamp with time zone default timezone('utc'::text, now())
 );
 
--- 3. جدول الدردشة والشات العالمي (Chats)
+-- 3. جدول الدردشة والشات العالمي (Chats - id as text to support Firestore string IDs)
 create table if not exists chats (
-  id uuid default gen_random_uuid() primary key,
+  id text primary key,
   user_id text,
   user_name text,
   user_avatar text,
@@ -51,6 +51,17 @@ create table if not exists harbor_events (
 );
 
 -- ============================================================================
+-- صلاحيات الوصول لـ Supabase (Grants & Permissions for anon / authenticated)
+-- ============================================================================
+
+grant usage on schema public to anon, authenticated;
+grant all privileges on all tables in schema public to anon, authenticated;
+grant all privileges on all sequences in schema public to anon, authenticated;
+
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant all on sequences to anon, authenticated;
+
+-- ============================================================================
 -- تفعيل سياسات الأمان والوصول العام (Row Level Security & Policies)
 -- ============================================================================
 
@@ -58,6 +69,11 @@ alter table users enable row level security;
 alter table tribes enable row level security;
 alter table chats enable row level security;
 alter table harbor_events enable row level security;
+
+drop policy if exists "Allow all access to users" on users;
+drop policy if exists "Allow all access to tribes" on tribes;
+drop policy if exists "Allow all access to chats" on chats;
+drop policy if exists "Allow all access to harbor_events" on harbor_events;
 
 create policy "Allow all access to users" on users for all using (true) with check (true);
 create policy "Allow all access to tribes" on tribes for all using (true) with check (true);

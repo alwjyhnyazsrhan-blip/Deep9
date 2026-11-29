@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { supabase } from './supabase';
+import { runAutomaticFirestoreToSupabaseMigration } from './utils/autoDataMigration';
 import { ShipState, ChatMessage, Tribe, CrewMember, Quest, BattleReport, GlobalNotification, NotificationEventType, TribeJoinRequest, TribeInvitation } from './types';
 import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA } from './data';
 import FishHouseComponent from './components/FishHouseComponent';
@@ -4443,6 +4445,14 @@ export default function App() {
       if (user) {
         setCurrentUser(user);
         await loadAndSubscribeUserDocRef.current?.(user);
+
+        // Automatically trigger migration from Firestore to Supabase in background
+        runAutomaticFirestoreToSupabaseMigration().then(res => {
+          if (res.success && (res.report.users > 0 || res.report.tribes > 0 || res.report.chats > 0 || res.report.harborEvents > 0)) {
+            console.log('[AutoMigration Report]:', res.report);
+            showToast(`✅ تم نقل بيانات Firebase القديمة إلى Supabase (اللاعبون: ${res.report.users}, القبائل: ${res.report.tribes}, الشات: ${res.report.chats}, الأحداث: ${res.report.harborEvents})`, 'success');
+          }
+        }).catch(err => console.warn('[AutoMigration Background Notice]:', err));
       } else {
         setCurrentUser(null);
         setIsLoggedIn(false);
@@ -4564,6 +4574,25 @@ export default function App() {
             ...currentData,
             updatedAt: new Date().toISOString()
           }, { merge: true });
+
+          // Also persist/sync to Supabase users table
+          try {
+            await supabase.from('users').upsert({
+              id: activeUid,
+              name: currentData.username || username || 'قبطان',
+              email: currentData.email || auth.currentUser?.email || '',
+              avatar: currentData.avatar || avatar || '⚓',
+              gold: Number(currentData.gold) || gold || 1000,
+              gems: Number(currentData.gems) || gems || 50,
+              level: Number((currentData as any).level) || 1,
+              tribe_id: currentData.tribeId || tribeId || null,
+              data: currentData,
+              updated_at: new Date().toISOString()
+            });
+          } catch (err: any) {
+            console.warn('[Supabase User Sync Warning]:', err?.message || err);
+          }
+
           lastDbData.current = currentData;
         });
       } catch (error) {
@@ -4699,32 +4728,42 @@ export default function App() {
   const usernameRef = useRef<string>(username);
   usernameRef.current = username;
 
+  // --- Supabase Real-Time Chat & Fetch ---
   useEffect(() => {
     if (!isLoggedIn || !currentUser) return;
 
-    const q = query(collection(db, 'chats'), orderBy('createdAt', 'desc'), limit(50));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const msgs: ChatMessage[] = [];
-      const currentUid = auth.currentUser?.uid || currentUser.uid || localStorage.getItem('pirate_local_uid') || '';
-      const activeName = usernameRef.current;
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        const msgSenderId = data.senderId || data.userId || '';
-        const msgUserId = data.userId || data.senderId || '';
-        msgs.push({
-          id: docSnap.id,
-          sender: resolveRealUsername(data.sender) || '',
-          senderId: msgSenderId,
-          avatar: data.avatar || '⚓',
-          text: data.text || '',
-          time: data.time || '',
+    let isMounted = true;
+    const fetchChats = async () => {
+      const { data, error } = await supabase
+        .from('chats')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(50);
+
+      if (error) {
+        console.error('[Supabase Chat Fetch Error]:', error);
+        showToast('⚠️ تعذر جلب رسائل الدردشة من Supabase: ' + error.message, 'error');
+        return;
+      }
+
+      if (!isMounted || !data) return;
+
+      const msgs: ChatMessage[] = data.map((row: any) => {
+        const currentUid = auth.currentUser?.uid || currentUser.uid || localStorage.getItem('pirate_local_uid') || '';
+        const msgUserId = row.user_id || '';
+        const timeStr = row.created_at ? new Date(row.created_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '';
+        return {
+          id: String(row.id),
+          sender: resolveRealUsername(row.user_name) || 'قبطان',
+          senderId: msgUserId,
+          avatar: row.user_avatar || '⚓',
+          text: row.message || '',
+          time: timeStr,
           userId: msgUserId,
-          createdAt: data.createdAt || '',
+          createdAt: row.created_at || '',
           status: 'sent',
-          isMe:
-            (!!currentUid && (msgUserId === currentUid || msgSenderId === currentUid)) ||
-            (!!data.sender && data.sender === activeName)
-        });
+          isMe: !!currentUid && msgUserId === currentUid
+        };
       });
 
       msgs.sort((a, b) => {
@@ -4734,37 +4773,52 @@ export default function App() {
         return a.id.localeCompare(b.id);
       });
 
-      setChatMessages((prev) => {
-        const serverIds = new Set(msgs.map((m) => m.id));
-        const localUnsynced = prev.filter((m) => {
-          if (serverIds.has(m.id)) return false;
-          if (m.status === 'failed') return true;
-          if (m.status === 'pending') {
-            const mTime = m.createdAt ? new Date(m.createdAt).getTime() : 0;
-            const alreadyMatched = msgs.some(
-              (sm) =>
-                sm.text === m.text &&
-                (sm.senderId === m.senderId || sm.userId === m.userId) &&
-                Math.abs((sm.createdAt ? new Date(sm.createdAt).getTime() : 0) - mTime) < 15000
-            );
-            return !alreadyMatched;
-          }
-          return false;
-        });
-        if (localUnsynced.length === 0) return msgs;
-        return [...msgs, ...localUnsynced].sort((a, b) => {
-          const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-          const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-          if (tA !== tB) return tA - tB;
-          return a.id.localeCompare(b.id);
-        });
-      });
-    }, (err: any) => {
-      handleFirestoreError(err, OperationType.LIST, 'chats');
-      showToast('⚠️ تعذر تحديث رسائل الدردشة من السيرفر: ' + (err?.message || 'خطأ في الاتصال'), 'error');
-    });
+      setChatMessages(msgs);
+    };
+
+    fetchChats();
+
+    // Supabase Realtime subscription
+    const channel = supabase
+      .channel('public:chats')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'chats' },
+        (payload) => {
+          const row = payload.new;
+          if (!row) return;
+          const currentUid = auth.currentUser?.uid || currentUser.uid || localStorage.getItem('pirate_local_uid') || '';
+          const msgUserId = row.user_id || '';
+          const timeStr = row.created_at ? new Date(row.created_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '';
+          const newMsg: ChatMessage = {
+            id: String(row.id),
+            sender: resolveRealUsername(row.user_name) || 'قبطان',
+            senderId: msgUserId,
+            avatar: row.user_avatar || '⚓',
+            text: row.message || '',
+            time: timeStr,
+            userId: msgUserId,
+            createdAt: row.created_at || '',
+            status: 'sent',
+            isMe: !!currentUid && msgUserId === currentUid
+          };
+
+          setChatMessages(prev => {
+            if (prev.some(m => m.id === newMsg.id)) return prev;
+            return [...prev, newMsg].sort((a, b) => {
+              const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+              const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+              if (tA !== tB) return tA - tB;
+              return a.id.localeCompare(b.id);
+            });
+          });
+        }
+      )
+      .subscribe();
+
     return () => {
-      unsubscribe();
+      isMounted = false;
+      supabase.removeChannel(channel);
     };
   }, [isLoggedIn, currentUser?.uid, showToast]);
 
@@ -4941,7 +4995,7 @@ export default function App() {
       return p;
     });
     deduplicatedList.sort((a, b) => (b.gold || 0) - (a.gold || 0));
-    setRealPlayers(deduplicatedList);
+    setRealPlayers(prev => (JSON.stringify(prev) === JSON.stringify(deduplicatedList) ? prev : deduplicatedList));
   }, [currentUser]);
 
   useEffect(() => {
@@ -6406,18 +6460,30 @@ export default function App() {
       const targetId = getTargetDefenderId(inspectedPlayer);
       const updated = realPlayers.find(p => p.id === targetId || p.userId === targetId || p.userId === inspectedPlayer.userId);
       if (updated) {
-        setInspectedPlayer(updated);
+        const currentSig = JSON.stringify({
+          g: inspectedPlayer.gold,
+          s: inspectedPlayer.ships,
+          pd: inspectedPlayer.portDestroyed
+        });
+        const updatedSig = JSON.stringify({
+          g: updated.gold,
+          s: updated.ships,
+          pd: updated.portDestroyed
+        });
+        if (currentSig !== updatedSig) {
+          setInspectedPlayer(updated);
+        }
 
         // Update selected visited ship details if open
         if (selectedVisitedShip) {
           const updatedShip = updated.ships?.find((s: any) => s.id === selectedVisitedShip.id);
-          if (updatedShip) {
+          if (updatedShip && JSON.stringify(updatedShip) !== JSON.stringify(selectedVisitedShip)) {
             setSelectedVisitedShip(updatedShip);
           }
         }
       }
     }
-  }, [realPlayers, inspectedPlayer?.userId, inspectedPlayer?.id, selectedVisitedShip?.id]);
+  }, [realPlayers, inspectedPlayer?.userId, inspectedPlayer?.id, inspectedPlayer?.gold, inspectedPlayer?.portDestroyed, selectedVisitedShip?.id]);
 
   // --- Handle Login ---
   const handleLoginSuccess = async (user: string, av: string, serv: string, pCl: string) => {
@@ -9200,29 +9266,39 @@ export default function App() {
     setChatMessages(prev => [...prev, optimisticMsg]);
     setChatInput('');
 
-    // 2. Persist directly to Firestore 'chats' collection so all players receive it via onSnapshot
+    // 2. Persist directly to Supabase 'chats' table
     try {
-      const docRef = await addDoc(collection(db, 'chats'), {
-        sender: myDisplayName,
-        senderId: activeUid,
-        avatar: safeAvatarForDb,
-        text: msgText,
-        time: timeStr,
-        userId: activeUid,
-        createdAt: createdAtIso
-      });
+      const { data, error } = await supabase
+        .from('chats')
+        .insert([
+          {
+            user_id: activeUid,
+            user_name: myDisplayName,
+            user_avatar: safeAvatarForDb,
+            message: msgText,
+            channel: 'global',
+            created_at: createdAtIso
+          }
+        ])
+        .select()
+        .single();
 
+      if (error) {
+        console.error('[Supabase Chat Insert Error]:', error);
+        showToast('⚠️ خطأ في Supabase عند إرسال الشات: ' + error.message, 'error');
+        throw error;
+      }
+
+      const realId = data?.id ? String(data.id) : ('msg_' + Date.now());
       setChatMessages(prev => {
-        const alreadyHasRealDoc = prev.some(m => m.id === docRef.id);
+        const alreadyHasRealDoc = prev.some(m => m.id === realId);
         return alreadyHasRealDoc
-          ? prev.filter(m => m.id !== tempId).map(m => (m.id === docRef.id ? { ...m, status: 'sent' as const } : m))
-          : prev.map(m => (m.id === tempId ? { ...m, id: docRef.id, status: 'sent' as const } : m));
+          ? prev.filter(m => m.id !== tempId).map(m => (m.id === realId ? { ...m, status: 'sent' as const } : m))
+          : prev.map(m => (m.id === tempId ? { ...m, id: realId, status: 'sent' as const } : m));
       });
     } catch (err: any) {
-      handleFirestoreError(err, OperationType.CREATE, 'chats');
-      const readableError = err?.code === 'permission-denied'
-        ? 'صلاحيات الكتابة مرفوضة — تأكد من تسجيل الدخول'
-        : (err?.message || 'تعذر الاتصال بالسيرفر');
+      console.error('[Chat Send Error]:', err);
+      const readableError = err?.message || 'تعذر الاتصال بقاعدة بيانات Supabase';
 
       // Keep the message visible with a clear failed badge — never hide it silently
       setChatMessages(prev =>
