@@ -49,21 +49,7 @@ export default function GoogleAccountSelector({ onSelectAccount }: GoogleAccount
           extractEmailUsername(user.email)
         );
 
-        const token = await user.getIdToken();
-
-        // Save session parameters for seamless game reload and backward compatibility
-        localStorage.setItem('google_auth_token', token);
-        localStorage.setItem('google_auth_email', user.email);
-        if (name) {
-          localStorage.setItem('google_auth_name', name);
-          localStorage.setItem('pirate_username', name);
-        }
-        localStorage.setItem('google_auth_uid', user.uid);
-        if (user.photoURL) {
-          localStorage.setItem('google_auth_avatar', user.photoURL);
-        }
-
-        // Register unique active session in Firestore, terminating all other devices
+        // Register unique active session directly in Supabase, terminating all other devices
         await registerNewUserSession(user.uid);
 
         // Trigger parent state transition to enter the game

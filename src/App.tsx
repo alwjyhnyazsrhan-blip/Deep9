@@ -22,8 +22,8 @@ import {
   listHarborEventsByTypes,
   subscribeToHarborEvents,
   insertChatMessage,
+  subscribeToChats,
 } from './services/supabaseDb';
-import { runAutomaticFirestoreToSupabaseMigration } from './utils/autoDataMigration';
 import { ShipState, ChatMessage, Tribe, CrewMember, Quest, BattleReport, GlobalNotification, NotificationEventType, TribeJoinRequest, TribeInvitation } from './types';
 import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA } from './data';
 import FishHouseComponent from './components/FishHouseComponent';
@@ -39,7 +39,7 @@ import ParticlesEffect from './components/ParticlesEffect';
 import { InGameNotificationBanner } from './components/InGameNotificationBanner';
 import { BombingTickerAndModal, GlobalBombingEvent, BombingWeaponType } from './components/BombingTickerAndModal';
 import { HarborWoodenSign, HarborSignData } from './components/HarborWoodenSign';
-import { playNotificationSound } from './utils/notificationSound';
+import { playNotificationSound, setNotificationAudioState } from './utils/notificationSound';
 import { LargeRocketExplosion } from './components/LargeRocketExplosion';
 import { MediumRocketExplosion } from './components/MediumRocketExplosion';
 import { SmallRocketExplosion } from './components/SmallRocketExplosion';
@@ -55,7 +55,8 @@ import {
   playAtomicBombDropSound,
   playAtomicBombExplosionSound,
   playMediaBombExplosionSound,
-  getAudioContext
+  getAudioContext,
+  setExplosionAudioMuteState
 } from './utils/explosionSound';
 import { playDetonationWarningVoiceAndSound } from './utils/warningDetonationSound';
 import {
@@ -96,7 +97,9 @@ import {
   verifyActiveSession,
   getClientDeviceInfo,
   getOrCreateDeviceId,
-  recoverSessionFromDevice
+  recoverSessionFromDevice,
+  isLoginInProgress,
+  setLoginInProgress
 } from './services/sessionManager';
 import { onAuthStateChanged, updateProfile } from 'firebase/auth';
 import { extractEmailUsername, isDisallowedDefaultUsername, resolveRealUsername } from './utils/playerIdentity';
@@ -307,7 +310,7 @@ export default function App() {
 
   // --- Authentication State ---
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
-    return localStorage.getItem('pirate_is_logged_in') === 'true';
+    return Boolean(auth.currentUser);
   });
   const [currentUser, setCurrentUser] = useState<any>(() => auth.currentUser);
 
@@ -355,7 +358,6 @@ export default function App() {
 
     // Clear local active session credentials and mark status expired
     clearLocalSessionId();
-    localStorage.setItem('pirate_is_logged_in', 'false');
 
     // Show persistent warning notice to user and disable actions
     setSessionTerminationNotice(info);
@@ -565,11 +567,13 @@ export default function App() {
     attackTimersRef.current = [];
     pendingAttackEffectsRef.current = [];
     processedHarborEventIdsRef.current.clear();
-    try { localStorage.removeItem('pirate_processed_harbor_events'); } catch {}
+    stealCooldownsRef.current = {};
+    lastActiveTimeRef.current = 0;
     setBgTheme('classic');
     setProfileTheme('default');
     setUsername('');
     setAvatar('☠️');
+    setUseCustomAvatarFrame(false);
     setServer('سيرفر الأسطورة 1');
     setPirateClass('صياد البحار');
     setFriends([]);
@@ -585,45 +589,14 @@ export default function App() {
     setInspectedSignModal(null);
     lastDbData.current = null;
     activeAuthUidRef.current = null;
-    
-    // Clear LocalStorage of all account-specific game data and user tokens
-    const keysToRemove = [
-      'gold', 'gems', 'pirate_exp', 'pirate_port_destroyed', 'pirate_active_ad', 'pirate_harbor_sign',
-      'pirate_username', 'pirate_avatar', 'pirate_server', 'pirate_class',
-      'pirate_crew_services', 'pirate_crew_inventory', 'pirate_shield_inventory',
-      'pirate_bg_theme', 'pirate_profile_theme',
-      'pirate_ships_v2', 'pirate_ships', 'pirate_quests',
-      'pirate_battle_reports', 'pirate_attack_logs', 'pirate_support_gifts',
-      'fish_storage_level', 'ship_tower_level', 'pirate_fish_inventory',
-      'pirate_red_gems', 'pirate_weapons',
-      'pirate_tribe_id', 'pirate_tribe_name', 'pirate_local_tribes',
-      'google_auth_token', 'google_auth_email', 'google_auth_name',
-      'google_auth_avatar', 'google_auth_uid',
-      'pirate_is_logged_in', 'pirate_login_in_progress'
-    ];
-    keysToRemove.forEach(key => localStorage.removeItem(key));
-  };
-
-  const getTotalFish = (): number => {
-    return Object.values(fishInventory || {}).reduce<number>((sum, count) => sum + (Number(count) || 0), 0);
   };
 
   // --- Game Currencies & Captain Stats ---
-  const [gold, setGold] = useState<number>(() => {
-    return parseInt(localStorage.getItem('gold') || '500');
-  });
-  const [gems, setGems] = useState<number>(() => {
-    return parseInt(localStorage.getItem('gems') || '25');
-  });
-  const [exp, setExp] = useState<number>(() => {
-    return parseInt(localStorage.getItem('pirate_exp') || '0');
-  });
-  const [portDestroyed, setPortDestroyed] = useState<boolean>(() => {
-    return localStorage.getItem('pirate_port_destroyed') === 'true';
-  });
-  const [activeAd, setActiveAd] = useState<string | null>(() => {
-    return localStorage.getItem('pirate_active_ad') || null;
-  });
+  const [gold, setGold] = useState<number>(DEFAULT_GOLD);
+  const [gems, setGems] = useState<number>(DEFAULT_GEMS);
+  const [exp, setExp] = useState<number>(DEFAULT_EXP);
+  const [portDestroyed, setPortDestroyed] = useState<boolean>(false);
+  const [activeAd, setActiveAd] = useState<string | null>(null);
   const getValidHarborSign = useCallback((raw: any): HarborSignData | null => {
     if (!raw || typeof raw !== 'object') return null;
     const msg = typeof raw.message === 'string' ? raw.message.trim() : '';
@@ -643,19 +616,7 @@ export default function App() {
       expiresAt: typeof raw.expiresAt === 'string' ? raw.expiresAt : new Date(expiresMs).toISOString(),
     };
   }, []);
-  const [harborSign, setHarborSign] = useState<HarborSignData | null>(() => {
-    try {
-      const saved = localStorage.getItem('pirate_harbor_sign');
-      if (!saved) return null;
-      const parsed = JSON.parse(saved);
-      if (!parsed || typeof parsed.message !== 'string' || !parsed.message.trim()) return null;
-      const expMs = parsed.expiresAt ? new Date(parsed.expiresAt).getTime() : 0;
-      if (expMs && expMs <= Date.now()) return null;
-      return parsed;
-    } catch {
-      return null;
-    }
-  });
+  const [harborSign, setHarborSign] = useState<HarborSignData | null>(null);
   const [visitedHarborSign, setVisitedHarborSign] = useState<HarborSignData | null>(null);
   const [inspectedSignModal, setInspectedSignModal] = useState<HarborSignData | null>(null);
   const [userDocReadyUid, setUserDocReadyUid] = useState<string | null>(null);
@@ -703,14 +664,9 @@ export default function App() {
   const isPlayingAttackVisualRef = useRef<boolean>(false);
   const attackTimersRef = useRef<number[]>([]);
   const finishOwnAttackVisualRef = useRef<((expectedToken?: number) => void) | null>(null);
-  const processedHarborEventIdsRef = useRef<Set<string>>((() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('pirate_processed_harbor_events') || '[]');
-      return new Set(Array.isArray(saved) ? saved.filter((id: any) => typeof id === 'string') : []);
-    } catch {
-      return new Set<string>();
-    }
-  })());
+  const processedHarborEventIdsRef = useRef<Set<string>>(new Set());
+  const lastActiveTimeRef = useRef<number>(0);
+  const stealCooldownsRef = useRef<Record<string, number>>({});
   const latestUserStateRef = useRef<any>({});
 
   // --- Network Online Connectivity & Anti-Desync State ---
@@ -745,22 +701,18 @@ export default function App() {
   }, []);
 
   // --- Profile Settings ---
-  const [username, setUsername] = useState(() => {
-    const saved = localStorage.getItem('pirate_username') || '';
-    return isDisallowedDefaultUsername(saved) ? '' : saved;
-  });
-  const [avatar, setAvatar] = useState(() => localStorage.getItem('pirate_avatar') || '☠️');
-  const [useCustomAvatarFrame, setUseCustomAvatarFrame] = useState(() => localStorage.getItem('pirate_custom_avatar_chosen') === 'true');
+  const [username, setUsername] = useState('');
+  const [avatar, setAvatar] = useState('☠️');
+  const [useCustomAvatarFrame, setUseCustomAvatarFrame] = useState(false);
   const [showProfileAvatarModal, setShowProfileAvatarModal] = useState(false);
-  const [server, setServer] = useState(() => localStorage.getItem('pirate_server') || 'سيرفر الأسطورة 1');
-  const [pirateClass, setPirateClass] = useState(() => localStorage.getItem('pirate_class') || 'صياد البحار');
+  const [server, setServer] = useState('سيرفر الأسطورة 1');
+  const [pirateClass, setPirateClass] = useState('صياد البحار');
 
   const getEffectiveUsername = () =>
     resolveRealUsername(
       username,
       auth.currentUser?.displayName,
-      localStorage.getItem('google_auth_name'),
-      extractEmailUsername(auth.currentUser?.email || localStorage.getItem('google_auth_email'))
+      extractEmailUsername(auth.currentUser?.email)
     );
 
   const renderInlineAvatar = (av?: string, sizePx = 28) => {
@@ -795,136 +747,20 @@ export default function App() {
   const [payingItem, setPayingItem] = useState<any | null>(null);
   const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
   const [paymentStep, setPaymentStep] = useState<'details' | 'loading' | 'success'>('details');
-  const [bgTheme, setBgTheme] = useState<string>(() => {
-    const saved = localStorage.getItem('pirate_bg_theme') || 'classic';
-    return ['classic', 'destroyed'].includes(saved) ? saved : 'classic';
-  });
-  const [profileTheme, setProfileTheme] = useState<string>(() => localStorage.getItem('pirate_profile_theme') || 'default');
+  const [bgTheme, setBgTheme] = useState<string>('classic');
+  const [profileTheme, setProfileTheme] = useState<string>('default');
 
   // --- Crew Services ---
-  const [crewServices, setCrewServices] = useState<Record<string, any>>(() => {
-    const saved = localStorage.getItem('pirate_crew_services');
-    return saved ? JSON.parse(saved) : {
-      luck: false,
-      sailors: false,
-      guide: false,
-      police: false,
-      thief: false,
-      merchant: false,
-      repairer_small: 5,
-      repairer_medium: 3,
-      repairer_large: 1,
-      repairer_legendary: 0,
-    };
-  });
-
-  useEffect(() => {
-    localStorage.setItem('pirate_crew_services', JSON.stringify(crewServices));
-  }, [crewServices]);
+  const [crewServices, setCrewServices] = useState<Record<string, any>>(DEFAULT_CREW_SERVICES);
 
   // --- Crew Inventory State (المخزن - أفراد الطاقم والشخصيات) ---
-  const [crewInventory, setCrewInventory] = useState<Record<string, number>>(() => {
-    const saved = localStorage.getItem('pirate_crew_inventory');
-    return saved ? JSON.parse(saved) : {
-      guide: 1,
-      luck: 1,
-      sailor: 0,
-      thief: 1,
-      cop: 1,
-      merchant: 0,
-      fixer_sm: 5,
-      fixer_md: 3,
-      fixer_lg: 1,
-      fixer_epic: 0,
-      market_expert: 1,
-      gold_fisher: 1,
-    };
-  });
-
-  useEffect(() => {
-    localStorage.setItem('pirate_crew_inventory', JSON.stringify(crewInventory));
-  }, [crewInventory]);
+  const [crewInventory, setCrewInventory] = useState<Record<string, number>>(DEFAULT_CREW_INVENTORY);
 
   // --- Shield Inventory State (المخزن - دروع الحماية) ---
-  const [shieldInventory, setShieldInventory] = useState<Record<string, number>>(() => {
-    const saved = localStorage.getItem('pirate_shield_inventory');
-    return saved ? JSON.parse(saved) : {
-      shield_4h: 1,
-      shield_1d: 0,
-      shield_2d: 0,
-      anti_nuke: 0,
-      anti_emp: 0,
-      disable_anti_range: 0,
-      disable_anti_core: 0,
-    };
-  });
-
-  useEffect(() => {
-    localStorage.setItem('pirate_shield_inventory', JSON.stringify(shieldInventory));
-  }, [shieldInventory]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_bg_theme', bgTheme);
-  }, [bgTheme]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_profile_theme', profileTheme);
-  }, [profileTheme]);
+  const [shieldInventory, setShieldInventory] = useState<Record<string, number>>(DEFAULT_SHIELD_INVENTORY);
 
   // --- Ships State ---
-  const [ships, setShips] = useState<ShipState[]>(() => {
-    const saved = localStorage.getItem('pirate_ships_v2');
-    if (saved) {
-      try {
-        const loaded = JSON.parse(saved);
-        if (Array.isArray(loaded)) {
-          // Keep exactly 3 ships, and ensure they all exist by default if not set
-          const sanitized = loaded.slice(0, 3).map((s: any) => {
-            const validCrew = sanitizeShipCrew(s.assignedCrew);
-            const dockById: Record<string, { l: string; t: string }> = {
-              s1: { l: '27%', t: '41%' },
-              s2: { l: '26%', t: '55%' },
-              s3: { l: '29%', t: '69%' },
-            };
-            const fishById: Record<string, { l: string; t: string }> = {
-              s1: { l: '55%', t: '41%' },
-              s2: { l: '55%', t: '55%' },
-              s3: { l: '56%', t: '69%' },
-            };
-            const targetPos = s.status === 'fishing' ? (fishById[s.id] || { l: '55%', t: '41%' }) : (dockById[s.id] || { l: '27%', t: '41%' });
-            return syncShipMetadata({
-              ...s,
-              exists: s.exists !== undefined ? s.exists : true,
-              assignedCrew: validCrew,
-              crewPower: validCrew.length * 15,
-              left: targetPos.l,
-              top: targetPos.t,
-              moving: false
-            });
-          });
-          if (sanitized.length > 0) {
-            while (sanitized.length < 3) {
-              const defaults = [
-                { id: 's1', name: 'قارب خشبي متهالك', status: 'docked', left: '27%', top: '41%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '00:30', power: 5, armor: 5, fishTypes: ['سردين', 'أنشوجة'], imgEmoji: '🛶' },
-                { id: 's2', name: 'قارب خشبي متهالك', status: 'docked', left: '26%', top: '55%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '00:30', power: 5, armor: 5, fishTypes: ['سردين', 'أنشوجة'], imgEmoji: '🛶' },
-                { id: 's3', name: 'قارب خشبي متهالك', status: 'docked', left: '29%', top: '69%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '00:30', power: 5, armor: 5, fishTypes: ['سردين', 'أنشوجة'], imgEmoji: '🛶' }
-              ];
-              const missingIdx = sanitized.length;
-              sanitized.push(defaults[missingIdx]);
-            }
-            return sanitized;
-          }
-        }
-      } catch (e) {
-        console.error("Error parsing ships storage:", e);
-      }
-    }
-    return [
-      { id: 's1', name: 'قارب خشبي متهالك', status: 'docked', left: '27%', top: '41%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '00:30', power: 5, armor: 5, fishTypes: ['سردين', 'أنشوجة'], imgEmoji: '🛶' },
-      { id: 's2', name: 'قارب خشبي متهالك', status: 'docked', left: '26%', top: '55%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '00:30', power: 5, armor: 5, fishTypes: ['سردين', 'أنشوجة'], imgEmoji: '🛶' },
-      { id: 's3', name: 'قارب خشبي متهالك', status: 'docked', left: '29%', top: '69%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '00:30', power: 5, armor: 5, fishTypes: ['سردين', 'أنشوجة'], imgEmoji: '🛶' },
-    ];
-  });
+  const [ships, setShips] = useState<ShipState[]>(DEFAULT_SHIPS);
 
   // Ensure crewServices are strictly in sync with ships' assignedCrew
   useEffect(() => {
@@ -969,7 +805,6 @@ export default function App() {
 
     if (changed) {
       setCrewServices(updated);
-      localStorage.setItem('pirate_crew_services', JSON.stringify(updated));
     }
   }, [ships]);
 
@@ -988,16 +823,9 @@ export default function App() {
   const [outgoingTribeJoinRequests, setOutgoingTribeJoinRequests] = useState<TribeJoinRequest[]>([]);
   const [incomingTribeInvitations, setIncomingTribeInvitations] = useState<TribeInvitation[]>([]);
   const notifiedTribeInviteIdsRef = useRef<Set<string>>(new Set());
-  const [tribeId, setTribeId] = useState<string>(() => localStorage.getItem('pirate_tribe_id') || '');
-  const [tribeName, setTribeName] = useState<string>(() => localStorage.getItem('pirate_tribe_name') || '');
-  const [tribes, setTribes] = useState<any[]>(() => {
-    try {
-      const saved = localStorage.getItem('pirate_local_tribes');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [tribeId, setTribeId] = useState<string>('');
+  const [tribeName, setTribeName] = useState<string>('');
+  const [tribes, setTribes] = useState<any[]>([]);
   const [showCreateTribeModal, setShowCreateTribeModal] = useState(false);
   const [newTribeName, setNewTribeName] = useState('');
   const [newTribeDesc, setNewTribeDesc] = useState('');
@@ -1005,95 +833,16 @@ export default function App() {
   const [friendSearchQuery, setFriendSearchQuery] = useState('');
 
   // --- Quests State ---
-  const [quests, setQuests] = useState<Quest[]>(() => {
-    try {
-      const saved = localStorage.getItem('pirate_quests');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return [
-      { id: 'q1', title: 'صياد الأنشوجة النشيط', target: 'أرسل السفن للصيد 3 مرات', progress: 0, max: 3, rewardGold: 100, rewardGems: 2, completed: false, claimed: false },
-      { id: 'q2', title: 'توسيع طاقم القيادة', target: 'قم بتعيين بحار واحد على الأقل', progress: 0, max: 1, rewardGold: 150, rewardGems: 5, completed: false, claimed: false },
-      { id: 'q3', title: 'دعم التحالف الحليف', target: 'تبرع للتحالف بـ 50 ذهب', progress: 0, max: 50, rewardGold: 80, rewardGems: 1, completed: false, claimed: false },
-    ];
-  });
-
-  useEffect(() => {
-    try { localStorage.setItem('pirate_quests', JSON.stringify(quests)); } catch {}
-  }, [quests]);
+  const [quests, setQuests] = useState<Quest[]>(DEFAULT_QUESTS);
 
   // --- Battle Reports State (Real gameplay data only) ---
-  const [battleReports, setBattleReports] = useState<BattleReport[]>(() => {
-    try {
-      const saved = localStorage.getItem('pirate_battle_reports');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return Array.isArray(parsed)
-          ? parsed.filter((r: any) => (r.opponentName || r.opponent) && !isDisallowedDefaultUsername(r.opponentName || r.opponent) && !r.id?.startsWith('mock_'))
-          : [];
-      }
-    } catch {}
-    return [];
-  });
-
-  useEffect(() => {
-    try { localStorage.setItem('pirate_battle_reports', JSON.stringify(battleReports)); } catch {}
-  }, [battleReports]);
+  const [battleReports, setBattleReports] = useState<BattleReport[]>([]);
 
   // --- War & Revenge Log (سجل الغارات والانتقام والدعوم - بيانات حقيقية 100% فقط) ---
   const [showWarLogModal, setShowWarLogModal] = useState<boolean>(false);
-  const [attackLogs, setAttackLogs] = useState<AttackLogItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('pirate_attack_logs');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return Array.isArray(parsed)
-          ? parsed.filter((a: any) => a.id && !a.id.startsWith('atk-') && !isDisallowedDefaultUsername(a.attackerName))
-          : [];
-      }
-    } catch {}
-    return [];
-  });
+  const [attackLogs, setAttackLogs] = useState<AttackLogItem[]>([]);
 
-  useEffect(() => {
-    try { localStorage.setItem('pirate_attack_logs', JSON.stringify(attackLogs)); } catch {}
-  }, [attackLogs]);
-
-  const [supportGifts, setSupportGifts] = useState<SupportGiftItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('pirate_support_gifts');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return Array.isArray(parsed)
-          ? parsed.filter((g: any) => g.id && !g.id.startsWith('gift-') && !isDisallowedDefaultUsername(g.senderName))
-          : [];
-      }
-    } catch {}
-    return [];
-  });
-
-  useEffect(() => {
-    try { localStorage.setItem('pirate_support_gifts', JSON.stringify(supportGifts)); } catch {}
-  }, [supportGifts]);
-
-  useEffect(() => {
-    try {
-      if (tribeId) localStorage.setItem('pirate_tribe_id', tribeId);
-      else localStorage.removeItem('pirate_tribe_id');
-      if (tribeName) localStorage.setItem('pirate_tribe_name', tribeName);
-      else localStorage.removeItem('pirate_tribe_name');
-    } catch {}
-  }, [tribeId, tribeName]);
-
-  useEffect(() => {
-    try {
-      if (Array.isArray(tribes) && tribes.length > 0) {
-        localStorage.setItem('pirate_local_tribes', JSON.stringify(tribes));
-      }
-    } catch {}
-  }, [tribes]);
+  const [supportGifts, setSupportGifts] = useState<SupportGiftItem[]>([]);
 
   // --- Real-time Real Players (Multiplayer) ---
   const [realPlayers, setRealPlayers] = useState<any[]>([]);
@@ -1200,13 +949,13 @@ export default function App() {
     }
   }, [currentNotification, notificationQueue.length]);
 
-  const queueNotification = (notif: GlobalNotification) => {
+  const queueNotification = useCallback((notif: GlobalNotification) => {
     const key = notif.id || `${notif.type}_${notif.title}_${notif.message}`;
     if (displayedNotifIds.current.has(key)) return;
     displayedNotifIds.current.add(key);
 
     setNotificationQueue(prev => [...prev, notif]);
-  };
+  }, []);
 
   const showInGameBanner = (notif: GlobalNotification) => {
     queueNotification(notif);
@@ -1217,11 +966,7 @@ export default function App() {
   }, []);
 
   const handleToggleNotifSound = () => {
-    setIsSfxMuted(prev => {
-      const next = !prev;
-      localStorage.setItem('pirate_sfx_muted', String(next));
-      return next;
-    });
+    setIsSfxMuted(prev => !prev);
   };
 
   const triggerGlobalNotification = async (params: {
@@ -1613,7 +1358,9 @@ export default function App() {
         icon: eventIcon,
         targetName,
         targetId: resolvedDefenderId
-      }).catch(() => {});
+      }).catch((err) => {
+        console.error('[Supabase TriggerGlobalNotification Error]:', err);
+      });
 
       return true;
     } catch (err: any) {
@@ -1781,13 +1528,11 @@ export default function App() {
     setWeapons(prev => {
       const curQty = prev.smallRocket !== undefined ? prev.smallRocket : (prev.small_missile ?? 0);
       const nextQty = Math.max(0, curQty - 1);
-      const updated = {
+      return {
         ...prev,
         smallRocket: nextQty,
         ...(prev.small_missile !== undefined ? { small_missile: nextQty } : {})
       };
-      localStorage.setItem('pirate_weapons', JSON.stringify(updated));
-      return updated;
     });
 
     const flatDamage = 1000;
@@ -1946,13 +1691,11 @@ export default function App() {
     setWeapons(prev => {
       const curQty = prev.mediumRocket !== undefined ? prev.mediumRocket : (prev.medium_missile ?? 0);
       const nextQty = Math.max(0, curQty - 1);
-      const updated = {
+      return {
         ...prev,
         mediumRocket: nextQty,
         ...(prev.medium_missile !== undefined ? { medium_missile: nextQty } : {})
       };
-      localStorage.setItem('pirate_weapons', JSON.stringify(updated));
-      return updated;
     });
 
     const flatDamage = 5000;
@@ -2111,13 +1854,11 @@ export default function App() {
     setWeapons(prev => {
       const curQty = prev.largeRocket !== undefined ? prev.largeRocket : (prev.large_missile ?? 0);
       const nextQty = Math.max(0, curQty - 1);
-      const updated = {
+      return {
         ...prev,
         largeRocket: nextQty,
         ...(prev.large_missile !== undefined ? { large_missile: nextQty } : {})
       };
-      localStorage.setItem('pirate_weapons', JSON.stringify(updated));
-      return updated;
     });
 
     const flatDamage = 10000;
@@ -2263,14 +2004,10 @@ export default function App() {
       message = `⚠️ مضاد القنبلة الإعلانية معطل\nعطلت مضاد القنبلة الإعلانية لدى القبطان @${targetSnapshot.username} لمدة 10 دقائق.`;
     }
 
-    setWeapons(prev => {
-      const updated = {
-        ...prev,
-        [weaponKey]: Math.max(0, (prev[weaponKey] ?? 0) - 1)
-      };
-      localStorage.setItem('pirate_weapons', JSON.stringify(updated));
-      return updated;
-    });
+    setWeapons(prev => ({
+      ...prev,
+      [weaponKey]: Math.max(0, (prev[weaponKey] ?? 0) - 1)
+    }));
 
     await createHarborEvent(targetDocId, 'DISABLE_DEFENSE', {
       defenseType: type,
@@ -2312,13 +2049,11 @@ export default function App() {
     setWeapons(prev => {
       const curQty = prev.adBomb !== undefined ? prev.adBomb : (prev.emp_bomb ?? 0);
       const nextQty = Math.max(0, curQty - 1);
-      const updated = {
+      return {
         ...prev,
         adBomb: nextQty,
         ...(prev.emp_bomb !== undefined ? { emp_bomb: nextQty } : {})
       };
-      localStorage.setItem('pirate_weapons', JSON.stringify(updated));
-      return updated;
     });
 
     playAtomicBombDropSound();
@@ -2560,13 +2295,11 @@ export default function App() {
     setWeapons(prev => {
       const curQty = prev.atomicBomb !== undefined ? prev.atomicBomb : (prev.nuke_bomb ?? 0);
       const nextQty = Math.max(0, curQty - 1);
-      const updated = {
+      return {
         ...prev,
         atomicBomb: nextQty,
         ...(prev.nuke_bomb !== undefined ? { nuke_bomb: nextQty } : {})
       };
-      localStorage.setItem('pirate_weapons', JSON.stringify(updated));
-      return updated;
     });
 
     const flatDamage = 99999999;
@@ -2725,7 +2458,7 @@ export default function App() {
           freshPlayer = { ...freshPlayer, ...merged };
         }
       } catch (err) {
-        console.warn("Could not fetch fresh user profile snapshot directly:", err);
+        console.error('[Supabase Profile Snapshot Fetch Error]:', err);
       }
     }
 
@@ -2750,15 +2483,13 @@ export default function App() {
   // --- Revenge & Counter-Attack Logic (نظام رد الهجوم والانتقام الفوري في محيط المهاجم) ---
   const handleRevenge = async (attackerName: string, attackId?: string, attackerIdOverride?: string) => {
     // 1. Mark as avenged in attack logs
-    setAttackLogs(prev => {
-      const updated = prev.map(a =>
+    setAttackLogs(prev =>
+      prev.map(a =>
         (attackId && a.id === attackId) || a.attackerName === attackerName
           ? { ...a, isAvenged: true }
           : a
-      );
-      try { localStorage.setItem('pirate_attack_logs', JSON.stringify(updated)); } catch {}
-      return updated;
-    });
+      )
+    );
 
     // 2. Close modal & dismiss banner
     setShowWarLogModal(false);
@@ -2827,11 +2558,7 @@ export default function App() {
 
   // --- Claim Support Gifts Logic (استلام الطواقم والصناديق الأسطورية) ---
   const handleClaimGift = (gift: SupportGiftItem) => {
-    setSupportGifts(prev => {
-      const updated = prev.map(g => g.id === gift.id ? { ...g, claimed: true } : g);
-      try { localStorage.setItem('pirate_support_gifts', JSON.stringify(updated)); } catch {}
-      return updated;
-    });
+    setSupportGifts(prev => prev.map(g => g.id === gift.id ? { ...g, claimed: true } : g));
 
     if (gift.rewards.gold) {
       setGold(prev => prev + gift.rewards.gold!);
@@ -2857,11 +2584,6 @@ export default function App() {
     setAttackLogs([]);
     setSupportGifts([]);
     setBattleReports([]);
-    try {
-      localStorage.removeItem('pirate_attack_logs');
-      localStorage.removeItem('pirate_support_gifts');
-      localStorage.removeItem('pirate_battle_reports');
-    } catch {}
     showToast('تم مسح وتفريغ السجلات بنجاح!', 'success');
   };
 
@@ -2981,135 +2703,53 @@ export default function App() {
   const [activeReport, setActiveReport] = useState<BattleReport | null>(null);
 
   const setShipExpectedFish = (shipId: string, fishName: string) => {
-    setShips(prev => {
-      const updated = prev.map(s => {
-        if (s.id === shipId) {
-          return {
-            ...s,
-            expectedFish: fishName
-          };
-        }
-        return s;
-      });
-      localStorage.setItem('pirate_ships_v2', JSON.stringify(updated));
-      return updated;
-    });
+    setShips(prev =>
+      prev.map(s => (s.id === shipId ? { ...s, expectedFish: fishName } : s))
+    );
     showToast(`🧭 تم توجيه المرشد لتوقع وصيد [${fishName}] بنجاح!`, 'success');
   };
 
   // --- Warehouses & Tower ---
-  const [fishStorageLevel, setFishStorageLevel] = useState<number>(() => {
-    return parseInt(localStorage.getItem('fish_storage_level') || '1');
-  });
-  const [shipTowerLevel, setShipTowerLevel] = useState<number>(() => {
-    return parseInt(localStorage.getItem('ship_tower_level') || '1');
-  });
+  const [fishStorageLevel, setFishStorageLevel] = useState<number>(DEFAULT_FISH_STORAGE_LEVEL);
+  const [shipTowerLevel, setShipTowerLevel] = useState<number>(DEFAULT_SHIP_TOWER_LEVEL);
   const [fishStorageModal, setFishStorageModal] = useState<boolean>(false);
-  const [fishInventory, setFishInventory] = useState<Record<string, number>>(() => {
-    const saved = localStorage.getItem('pirate_fish_inventory');
-    if (saved) return JSON.parse(saved);
-    return {
-      'أنشوجة المياه الدافئة 🐟': 15,
-      'سردين ملوك الأعماق 🐟': 8,
-    };
-  });
+  const [fishInventory, setFishInventory] = useState<Record<string, number>>(DEFAULT_FISH_INVENTORY);
+  const getTotalFish = useCallback((): number => {
+    return Object.values(fishInventory || {}).reduce<number>((sum, count) => sum + (Number(count) || 0), 0);
+  }, [fishInventory]);
 
   // --- Weapons and Red Gems States (Shabek 360 Shop) ---
-  const [redGems, setRedGems] = useState<number>(() => {
-    return parseInt(localStorage.getItem('pirate_red_gems') || '2450');
-  });
-  const [weapons, setWeapons] = useState<Record<string, number>>(() => {
-    const saved = localStorage.getItem('pirate_weapons');
-    const parsed = saved ? JSON.parse(saved) : {};
-    return {
-      smallRocket: parsed.smallRocket !== undefined ? parsed.smallRocket : 320,
-      mediumRocket: parsed.mediumRocket !== undefined ? parsed.mediumRocket : 902,
-      largeRocket: parsed.largeRocket !== undefined ? parsed.largeRocket : 6435,
-      atomicBomb: parsed.atomicBomb !== undefined ? parsed.atomicBomb : 795,
-      adBomb: parsed.adBomb !== undefined ? parsed.adBomb : 101,
-      antiRocketDisabler: parsed.antiRocketDisabler !== undefined ? parsed.antiRocketDisabler : 6,
-      antiNukeDisabler: parsed.antiNukeDisabler !== undefined ? parsed.antiNukeDisabler : 6,
-      antiAdDisabler: parsed.antiAdDisabler !== undefined ? parsed.antiAdDisabler : 7,
-      smallRepair: parsed.smallRepair !== undefined ? parsed.smallRepair : 2,
-      mediumRepair: parsed.mediumRepair !== undefined ? parsed.mediumRepair : 0,
-      largeRepair: parsed.largeRepair !== undefined ? parsed.largeRepair : 0,
-      legendaryRepair: parsed.legendaryRepair !== undefined ? parsed.legendaryRepair : 0,
-    };
-  });
+  const [redGems, setRedGems] = useState<number>(DEFAULT_RED_GEMS);
+  const [weapons, setWeapons] = useState<Record<string, number>>(DEFAULT_WEAPONS);
 
   // --- Audio Settings ---
   const [isMuted, setIsMuted] = useState(false);
-  const [isMusicMuted, setIsMusicMuted] = useState(() => {
-    const saved = localStorage.getItem('pirate_music_muted');
-    return saved !== null ? saved === 'true' : false;
-  });
-  const [isSfxMuted, setIsSfxMuted] = useState(() => {
-    const saved = localStorage.getItem('pirate_sfx_muted');
-    return saved !== null ? saved === 'true' : false;
-  });
+  const [isMusicMuted, setIsMusicMuted] = useState(false);
+  const [isSfxMuted, setIsSfxMuted] = useState(false);
 
   // --- Graphics & Visual Settings ---
-  const [lowGraphics, setLowGraphics] = useState(() => {
-    const saved = localStorage.getItem('pirate_low_graphics');
-    return saved !== null ? saved === 'true' : false;
-  });
+  const [lowGraphics, setLowGraphics] = useState(false);
 
   // --- Customized Settings Menu States ---
-  const [language, setLanguage] = useState(() => {
-    return localStorage.getItem('pirate_language') || 'ar';
-  });
-  const [showDeathBanners, setShowDeathBanners] = useState(() => {
-    const saved = localStorage.getItem('pirate_show_death_banners');
-    return saved !== null ? saved === 'true' : true;
-  });
-  const [showAttackNotifications, setShowAttackNotifications] = useState(() => {
-    const saved = localStorage.getItem('pirate_show_attack_notifications');
-    return saved !== null ? saved === 'true' : true;
-  });
-  const [showChestNotifications, setShowChestNotifications] = useState(() => {
-    const saved = localStorage.getItem('pirate_show_chest_notifications');
-    return saved !== null ? saved === 'true' : true;
-  });
-  const [showPopupAlerts, setShowPopupAlerts] = useState(() => {
-    const saved = localStorage.getItem('pirate_show_popup_alerts');
-    return saved !== null ? saved === 'true' : true;
-  });
-  const [disableAnimatedBackground, setDisableAnimatedBackground] = useState(() => {
-    const saved = localStorage.getItem('pirate_disable_animated_bg');
-    return saved !== null ? saved === 'true' : false;
-  });
-  const [powerSaver, setPowerSaver] = useState(() => {
-    const saved = localStorage.getItem('pirate_power_saver');
-    return saved !== null ? saved === 'true' : false;
-  });
-  const [showSoundTones, setShowSoundTones] = useState(() => {
-    const saved = localStorage.getItem('pirate_show_sound_tones');
-    return saved !== null ? saved === 'true' : true;
-  });
-  const [customizeIconFunctions, setCustomizeIconFunctions] = useState(() => {
-    const saved = localStorage.getItem('pirate_customize_icon_functions');
-    return saved !== null ? saved === 'true' : true;
-  });
-  const [showRelatedAlerts, setShowRelatedAlerts] = useState(() => {
-    const saved = localStorage.getItem('pirate_show_related_alerts');
-    return saved !== null ? saved === 'true' : true;
-  });
-  const [disableQuickChat, setDisableQuickChat] = useState(() => {
-    const saved = localStorage.getItem('pirate_disable_quick_chat');
-    return saved !== null ? saved === 'true' : false;
-  });
-  const [powerSaverLogin, setPowerSaverLogin] = useState(() => {
-    const saved = localStorage.getItem('pirate_power_saver_login');
-    return saved !== null ? saved === 'true' : false;
-  });
-  const [stopRogueAlliances, setStopRogueAlliances] = useState(() => {
-    const saved = localStorage.getItem('pirate_stop_rogue_alliances');
-    return saved !== null ? saved === 'true' : false;
-  });
-  const [heatingEnergyIndex, setHeatingEnergyIndex] = useState(() => {
-    const saved = localStorage.getItem('pirate_heating_energy_index');
-    return saved !== null ? saved === 'true' : false;
-  });
+  const [language, setLanguage] = useState('ar');
+  const [showDeathBanners, setShowDeathBanners] = useState(true);
+  const [showAttackNotifications, setShowAttackNotifications] = useState(true);
+  const [showChestNotifications, setShowChestNotifications] = useState(true);
+  const [showPopupAlerts, setShowPopupAlerts] = useState(true);
+  const [disableAnimatedBackground, setDisableAnimatedBackground] = useState(false);
+  const [powerSaver, setPowerSaver] = useState(false);
+  const [showSoundTones, setShowSoundTones] = useState(true);
+  const [customizeIconFunctions, setCustomizeIconFunctions] = useState(true);
+  const [showRelatedAlerts, setShowRelatedAlerts] = useState(true);
+  const [disableQuickChat, setDisableQuickChat] = useState(false);
+  const [powerSaverLogin, setPowerSaverLogin] = useState(false);
+  const [stopRogueAlliances, setStopRogueAlliances] = useState(false);
+  const [heatingEnergyIndex, setHeatingEnergyIndex] = useState(false);
+
+  useEffect(() => {
+    setExplosionAudioMuteState({ isMuted, isSfxMuted });
+    setNotificationAudioState({ isMuted, isSfxMuted, notifSoundEnabled: showSoundTones });
+  }, [isMuted, isSfxMuted, showSoundTones]);
 
   // --- Preloading & Optimization (Lazy & Deferred) ---
   useEffect(() => {
@@ -3158,50 +2798,6 @@ export default function App() {
 
     return () => clearTimeout(deferredTimer);
   }, []);
-
-  // Persistence effects for new settings
-  useEffect(() => {
-    localStorage.setItem('pirate_language', language);
-  }, [language]);
-  useEffect(() => {
-    localStorage.setItem('pirate_show_death_banners', showDeathBanners.toString());
-  }, [showDeathBanners]);
-  useEffect(() => {
-    localStorage.setItem('pirate_show_attack_notifications', showAttackNotifications.toString());
-  }, [showAttackNotifications]);
-  useEffect(() => {
-    localStorage.setItem('pirate_show_chest_notifications', showChestNotifications.toString());
-  }, [showChestNotifications]);
-  useEffect(() => {
-    localStorage.setItem('pirate_show_popup_alerts', showPopupAlerts.toString());
-  }, [showPopupAlerts]);
-  useEffect(() => {
-    localStorage.setItem('pirate_disable_animated_bg', disableAnimatedBackground.toString());
-  }, [disableAnimatedBackground]);
-  useEffect(() => {
-    localStorage.setItem('pirate_power_saver', powerSaver.toString());
-  }, [powerSaver]);
-  useEffect(() => {
-    localStorage.setItem('pirate_show_sound_tones', showSoundTones.toString());
-  }, [showSoundTones]);
-  useEffect(() => {
-    localStorage.setItem('pirate_customize_icon_functions', customizeIconFunctions.toString());
-  }, [customizeIconFunctions]);
-  useEffect(() => {
-    localStorage.setItem('pirate_show_related_alerts', showRelatedAlerts.toString());
-  }, [showRelatedAlerts]);
-  useEffect(() => {
-    localStorage.setItem('pirate_disable_quick_chat', disableQuickChat.toString());
-  }, [disableQuickChat]);
-  useEffect(() => {
-    localStorage.setItem('pirate_power_saver_login', powerSaverLogin.toString());
-  }, [powerSaverLogin]);
-  useEffect(() => {
-    localStorage.setItem('pirate_stop_rogue_alliances', stopRogueAlliances.toString());
-  }, [stopRogueAlliances]);
-  useEffect(() => {
-    localStorage.setItem('pirate_heating_energy_index', heatingEnergyIndex.toString());
-  }, [heatingEnergyIndex]);
 
   // Sub-modals for settings interactions
   const [activeSettingsModal, setActiveSettingsModal] = useState<'email' | 'password' | 'ticket' | 'icons' | 'delete' | null>(null);
@@ -3341,15 +2937,12 @@ export default function App() {
   };
 
   // --- Dynamic Weather States & Engine ---
-  const [weather, setWeather] = useState<'clear' | 'rain' | 'fog' | 'storm'>(() => {
-    return (localStorage.getItem('pirate_weather') as 'clear' | 'rain' | 'fog' | 'storm') || 'clear';
-  });
+  const [weather, setWeather] = useState<'clear' | 'rain' | 'fog' | 'storm'>('clear');
   const [weatherNotify, setWeatherNotify] = useState<string | null>(null);
   const [lightningActive, setLightningActive] = useState<boolean>(false);
 
   const changeWeather = (newWeather: 'clear' | 'rain' | 'fog' | 'storm') => {
     setWeather(newWeather);
-    localStorage.setItem('pirate_weather', newWeather);
 
     let message = '';
     switch (newWeather) {
@@ -3431,14 +3024,11 @@ export default function App() {
   }, [weather, lowGraphics]);
 
   // --- Dynamic Tide & Ebb (المد والجزر) ---
-  const [tide, setTide] = useState<'low' | 'incoming' | 'high' | 'outgoing'>(() => {
-    return (localStorage.getItem('pirate_tide') as 'low' | 'incoming' | 'high' | 'outgoing') || 'high';
-  });
+  const [tide, setTide] = useState<'low' | 'incoming' | 'high' | 'outgoing'>('high');
   const [tideNotify, setTideNotify] = useState<string | null>(null);
 
   const changeTide = (newTide: 'low' | 'incoming' | 'high' | 'outgoing') => {
     setTide(newTide);
-    localStorage.setItem('pirate_tide', newTide);
 
     let message = '';
     switch (newTide) {
@@ -3528,84 +3118,7 @@ export default function App() {
     .reduce((acc, s) => acc + ((s.speedLevel || 1) - 1) * 1 + ((s.capacityLevel || 1) - 1) * 1 + ((s.defenseLevel || 1) - 1) * 4, 0);
   const playerPower = 10 + activeShipsCount * 5 + crewPowerTotal + (pirateClass === 'مقاتل الأساطيل' ? 15 : 0) + (shipTowerLevel - 1) * 10 + shipUpgradesPower;
 
-  // --- Save states on change ---
-  useEffect(() => {
-    localStorage.setItem('gold', gold.toString());
-  }, [gold]);
-
-  useEffect(() => {
-    localStorage.setItem('gems', gems.toString());
-  }, [gems]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_exp', exp.toString());
-  }, [exp]);
-
-  useEffect(() => {
-    const cleanToStore = ships.map(s => ({ ...s, moving: false }));
-    localStorage.setItem('pirate_ships_v2', JSON.stringify(cleanToStore));
-  }, [ships]);
-
-  useEffect(() => {
-    if (username && !isDisallowedDefaultUsername(username)) {
-      localStorage.setItem('pirate_username', username);
-    } else {
-      localStorage.removeItem('pirate_username');
-    }
-  }, [username]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_avatar', avatar);
-  }, [avatar]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_server', server);
-  }, [server]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_class', pirateClass);
-  }, [pirateClass]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_is_logged_in', isLoggedIn.toString());
-  }, [isLoggedIn]);
-
-  useEffect(() => {
-    localStorage.setItem('fish_storage_level', fishStorageLevel.toString());
-  }, [fishStorageLevel]);
-
-  useEffect(() => {
-    localStorage.setItem('ship_tower_level', shipTowerLevel.toString());
-  }, [shipTowerLevel]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_fish_inventory', JSON.stringify(fishInventory));
-  }, [fishInventory]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_red_gems', redGems.toString());
-  }, [redGems]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_weapons', JSON.stringify(weapons));
-  }, [weapons]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_music_muted', isMusicMuted.toString());
-  }, [isMusicMuted]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_sfx_muted', isSfxMuted.toString());
-  }, [isSfxMuted]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_low_graphics', lowGraphics.toString());
-  }, [lowGraphics]);
-
-  useEffect(() => {
-    localStorage.setItem('pirate_port_destroyed', portDestroyed.toString());
-  }, [portDestroyed]);
-
+  // --- Direct Supabase persistence handles all player state changes ---
   useEffect(() => {
     if (portDestroyed && activeTab === 'harbor') {
       const triggerPortExplosions = () => {
@@ -3693,10 +3206,6 @@ export default function App() {
     }));
   }, [isLoggedIn]);
 
-  useEffect(() => {
-    localStorage.setItem('pirate_battle_reports', JSON.stringify(battleReports));
-  }, [battleReports]);
-
   // --- Handle global clicks to close custom menus ---
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -3750,7 +3259,7 @@ export default function App() {
   };
 
   const buildCurrentUserPayload = (userEmailOverride?: string) => {
-    const cleanUserEmail = (userEmailOverride || auth.currentUser?.email || localStorage.getItem('google_auth_email') || '').toLowerCase().trim();
+    const cleanUserEmail = (userEmailOverride || auth.currentUser?.email || '').toLowerCase().trim();
     const activeTribeSnapshot = tribeId ? (tribes.find(t => t.id === tribeId) || null) : null;
     const resolvedUsername = getEffectiveUsername();
 
@@ -3788,6 +3297,8 @@ export default function App() {
       bgTheme,
       profileTheme,
       processedHarborEventIds: Array.from(processedHarborEventIdsRef.current).slice(-120),
+      lastActiveTime: lastActiveTimeRef.current || Date.now(),
+      stealCooldowns: stealCooldownsRef.current,
       settings: {
         language,
         showDeathBanners,
@@ -3821,10 +3332,16 @@ export default function App() {
     lastDbData.current = data;
     justLoadedFromFirestore.current = true;
 
+    if (typeof data.lastActiveTime === 'number' && data.lastActiveTime > 0) {
+      lastActiveTimeRef.current = data.lastActiveTime;
+    }
+    if (data.stealCooldowns && typeof data.stealCooldowns === 'object') {
+      stealCooldownsRef.current = { ...stealCooldownsRef.current, ...data.stealCooldowns };
+    }
+
     const nextResolvedUsername = resolveRealUsername(
       data.username,
       auth.currentUser?.displayName,
-      localStorage.getItem('google_auth_name'),
       data.displayName,
       extractEmailUsername(data.email || auth.currentUser?.email)
     );
@@ -3845,8 +3362,15 @@ export default function App() {
     if (typeof data.gems === 'number') setGems(data.gems);
     else if (isInitial) setGems(DEFAULT_GEMS);
 
-    if (typeof data.exp === 'number') setExp(data.exp);
-    else if (isInitial) setExp(DEFAULT_EXP);
+    if (typeof data.exp === 'number') {
+      if (isInitial) {
+        prevPlayerLevel.current = Math.floor(data.exp / 100) + 1;
+      }
+      setExp(data.exp);
+    } else if (isInitial) {
+      prevPlayerLevel.current = Math.floor(DEFAULT_EXP / 100) + 1;
+      setExp(DEFAULT_EXP);
+    }
 
     if (typeof data.redGems === 'number') setRedGems(data.redGems);
     else if (isInitial) setRedGems(DEFAULT_RED_GEMS);
@@ -3865,16 +3389,8 @@ export default function App() {
         return syncShipMetadata({ ...s, moving: false, left: nextPos.l, top: nextPos.t });
       });
       setShips(synced);
-      try {
-        localStorage.setItem('pirate_ships_v2', JSON.stringify(synced));
-        localStorage.setItem('pirate_ships', JSON.stringify(synced));
-      } catch {}
     } else if (isInitial) {
       setShips(DEFAULT_SHIPS);
-      try {
-        localStorage.setItem('pirate_ships_v2', JSON.stringify(DEFAULT_SHIPS));
-        localStorage.setItem('pirate_ships', JSON.stringify(DEFAULT_SHIPS));
-      } catch {}
     }
 
     if (Array.isArray(data.crew) && data.crew.length > 0) {
@@ -3891,18 +3407,14 @@ export default function App() {
       const extraQuests = data.quests.filter((sq: any) => !DEFAULT_QUESTS.some(dq => dq.id === sq.id));
       const finalQuests = [...mergedQuests, ...extraQuests];
       setQuests(finalQuests);
-      try { localStorage.setItem('pirate_quests', JSON.stringify(finalQuests)); } catch {}
     } else if (isInitial) {
       setQuests(DEFAULT_QUESTS);
-      try { localStorage.setItem('pirate_quests', JSON.stringify(DEFAULT_QUESTS)); } catch {}
     }
 
     if (Array.isArray(data.battleReports)) {
       setBattleReports(data.battleReports);
-      try { localStorage.setItem('pirate_battle_reports', JSON.stringify(data.battleReports)); } catch {}
     } else if (isInitial) {
       setBattleReports([]);
-      try { localStorage.removeItem('pirate_battle_reports'); } catch {}
     }
 
     if (Array.isArray(data.processedHarborEventIds)) {
@@ -3913,25 +3425,18 @@ export default function App() {
           if (typeof id === 'string') processedHarborEventIdsRef.current.add(id);
         });
       }
-      try {
-        localStorage.setItem('pirate_processed_harbor_events', JSON.stringify(Array.from(processedHarborEventIdsRef.current).slice(-120)));
-      } catch {}
     }
 
     if (Array.isArray(data.attackLogs)) {
       setAttackLogs(data.attackLogs);
-      try { localStorage.setItem('pirate_attack_logs', JSON.stringify(data.attackLogs)); } catch {}
     } else if (isInitial) {
       setAttackLogs([]);
-      try { localStorage.removeItem('pirate_attack_logs'); } catch {}
     }
 
     if (Array.isArray(data.supportGifts)) {
       setSupportGifts(data.supportGifts);
-      try { localStorage.setItem('pirate_support_gifts', JSON.stringify(data.supportGifts)); } catch {}
     } else if (isInitial) {
       setSupportGifts([]);
-      try { localStorage.removeItem('pirate_support_gifts'); } catch {}
     }
 
     if (data.fishInventory && typeof data.fishInventory === 'object') {
@@ -3971,24 +3476,14 @@ export default function App() {
 
     if (typeof data.tribeId === 'string') {
       setTribeId(data.tribeId);
-      try {
-        if (data.tribeId) localStorage.setItem('pirate_tribe_id', data.tribeId);
-        else localStorage.removeItem('pirate_tribe_id');
-      } catch {}
     } else if (isInitial) {
       setTribeId('');
-      try { localStorage.removeItem('pirate_tribe_id'); } catch {}
     }
 
     if (typeof data.tribeName === 'string') {
       setTribeName(data.tribeName);
-      try {
-        if (data.tribeName) localStorage.setItem('pirate_tribe_name', data.tribeName);
-        else localStorage.removeItem('pirate_tribe_name');
-      } catch {}
     } else if (isInitial) {
       setTribeName('');
-      try { localStorage.removeItem('pirate_tribe_name'); } catch {}
     }
 
     if (data.tribeSnapshot && typeof data.tribeSnapshot === 'object' && data.tribeSnapshot.id) {
@@ -4004,33 +3499,21 @@ export default function App() {
 
     if (typeof data.portDestroyed === 'boolean') {
       setPortDestroyed(data.portDestroyed);
-      try { localStorage.setItem('pirate_port_destroyed', data.portDestroyed.toString()); } catch {}
     } else if (isInitial) {
       setPortDestroyed(false);
-      try { localStorage.setItem('pirate_port_destroyed', 'false'); } catch {}
     }
 
     if (data.activeAd !== undefined) {
       setActiveAd(data.activeAd || null);
-      try {
-        if (data.activeAd) localStorage.setItem('pirate_active_ad', data.activeAd);
-        else localStorage.removeItem('pirate_active_ad');
-      } catch {}
     } else if (isInitial) {
       setActiveAd(null);
-      try { localStorage.removeItem('pirate_active_ad'); } catch {}
     }
 
     if (data.harborSign !== undefined) {
       const validSign = getValidHarborSign(data.harborSign);
       setHarborSign(validSign);
-      try {
-        if (validSign) localStorage.setItem('pirate_harbor_sign', JSON.stringify(validSign));
-        else localStorage.removeItem('pirate_harbor_sign');
-      } catch {}
     } else if (isInitial) {
       setHarborSign(null);
-      try { localStorage.removeItem('pirate_harbor_sign'); } catch {}
     }
 
     if (data.bgTheme && ['classic', 'destroyed'].includes(data.bgTheme)) {
@@ -4102,15 +3585,15 @@ export default function App() {
       });
       return bestDoc;
     } catch (err) {
-      console.warn('[Supabase Email Account Lookup Notice]:', err);
+      console.error('[Supabase Email Account Lookup Error]:', err);
       return null;
     }
   };
 
   const loadAndSubscribeUserDoc = async (user: any, opts?: { forceTakeoverSession?: boolean }) => {
     if (!user) return;
-    const cleanEmail = (user.email || localStorage.getItem('google_auth_email') || '').toLowerCase().trim();
-    const isActivelyLoggingIn = Boolean(opts?.forceTakeoverSession || localStorage.getItem('pirate_login_in_progress') === 'true');
+    const cleanEmail = (user.email || '').toLowerCase().trim();
+    const isActivelyLoggingIn = Boolean(opts?.forceTakeoverSession || isLoginInProgress());
     if (unsubUserSnapshot.current) {
       try { unsubUserSnapshot.current(); } catch {}
       unsubUserSnapshot.current = null;
@@ -4128,7 +3611,7 @@ export default function App() {
           const localSessionId = getLocalSessionId();
           const serverStatus = data.sessionStatus;
 
-          if (localStorage.getItem('pirate_login_in_progress') !== 'true') {
+          if (!isLoginInProgress()) {
             if ((serverDeviceId && localDeviceId && serverDeviceId !== localDeviceId) || serverStatus === 'EXPIRED') {
               handleTerminateOldSession({
                 newDevice: data.lastLoginDevice || 'جهاز أو متصفح آخر',
@@ -4209,7 +3692,6 @@ export default function App() {
         if (isDisallowedDefaultUsername(data.username)) {
           const recoveredName = resolveRealUsername(
             user.displayName,
-            localStorage.getItem('google_auth_name'),
             data.displayName,
             extractEmailUsername(cleanEmail)
           );
@@ -4274,8 +3756,7 @@ export default function App() {
           setUserDocReadyUid(user.uid);
         } else {
           // Truly new user: initialize isolated complete initial document in Supabase
-          const storedName = localStorage.getItem('google_auth_name') || localStorage.getItem('pirate_username') || '';
-          const initialUsername = resolveRealUsername(user.displayName, storedName, extractEmailUsername(cleanEmail));
+          const initialUsername = resolveRealUsername(user.displayName, extractEmailUsername(cleanEmail));
           const nowIso = new Date().toISOString();
 
           const initialData = {
@@ -4347,7 +3828,7 @@ export default function App() {
   handleRecoverSessionRef.current = async () => {
     setIsRecoveringSession(true);
     try {
-      const targetUid = auth.currentUser?.uid || localStorage.getItem('google_auth_uid');
+      const targetUid = auth.currentUser?.uid || activeAuthUidRef.current;
       if (!targetUid) {
         setSessionTerminationNotice(null);
         isSessionTerminated.current = false;
@@ -4372,7 +3853,6 @@ export default function App() {
       isLoadedFromFirebase.current = true;
       activeAuthUidRef.current = targetUid;
       setUserDocReadyUid(targetUid);
-      localStorage.setItem('pirate_is_logged_in', 'true');
 
       if (unsubUserSnapshot.current) {
         try { unsubUserSnapshot.current(); } catch {}
@@ -4396,7 +3876,7 @@ export default function App() {
           applyFirestoreUserData(snapData, { isInitialLoad: false });
         },
         (err) => {
-          console.warn('[Supabase Recovery Listener Warning]:', err);
+          console.error('[Supabase Recovery Listener Error]:', err);
         }
       );
 
@@ -4409,7 +3889,7 @@ export default function App() {
     }
   };
 
-  // --- Firebase Loading Effect with real-time onSnapshot ---
+  // --- Firebase Auth State & Direct Supabase Sync ---
   useEffect(() => {
     const quickTimer = setTimeout(() => {
       setLoadingFirebase(false);
@@ -4420,14 +3900,6 @@ export default function App() {
       if (user) {
         setCurrentUser(user);
         await loadAndSubscribeUserDocRef.current?.(user);
-
-        // Automatically trigger migration from Firestore to Supabase in background
-        runAutomaticFirestoreToSupabaseMigration().then(res => {
-          if (res.success && (res.report.users > 0 || res.report.tribes > 0 || res.report.chats > 0 || res.report.harborEvents > 0)) {
-            console.log('[AutoMigration Report]:', res.report);
-            showToast(`✅ تم نقل بيانات Firebase القديمة إلى Supabase (اللاعبون: ${res.report.users}, القبائل: ${res.report.tribes}, الشات: ${res.report.chats}, الأحداث: ${res.report.harborEvents})`, 'success');
-          }
-        }).catch(err => console.warn('[AutoMigration Background Notice]:', err));
       } else {
         setCurrentUser(null);
         setIsLoggedIn(false);
@@ -4463,7 +3935,9 @@ export default function App() {
         userId: user.uid,
         ...currentData,
         updatedAt: new Date().toISOString()
-      }).catch(() => {});
+      }).catch((err) => {
+        console.error('[Supabase BeforeUnload Save Error]:', err);
+      });
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
@@ -4483,7 +3957,7 @@ export default function App() {
   useEffect(() => {
     const checkSessionActivity = async () => {
       const user = auth.currentUser;
-      if (!user || isSessionTerminated.current || localStorage.getItem('pirate_login_in_progress') === 'true') return;
+      if (!user || isSessionTerminated.current || isLoginInProgress()) return;
       const res = await verifyActiveSession(user.uid);
       if (!res.isValid) {
         handleTerminateOldSession({
@@ -4555,7 +4029,7 @@ export default function App() {
         });
       } catch (error) {
         if (isVersionConflictError(error)) {
-          console.warn("Auto-save skipped due to concurrent update:", error);
+          console.error('[Supabase Auto-Save Version Conflict]:', error);
           return;
         }
         console.error('[Supabase Auto-Save Error]:', error);
@@ -4589,7 +4063,7 @@ export default function App() {
   // --- Active Account & Email Cloud Synchronization ---
   const handleSyncAccount = async () => {
     const user = auth.currentUser;
-    const userEmail = user?.email || localStorage.getItem('google_auth_email') || '';
+    const userEmail = user?.email || '';
 
     if (!user && !userEmail) {
       showToast('⚠️ يرجى تسجيل الدخول أولاً لمزامنة الحساب والبريد.', 'error');
@@ -4649,10 +4123,6 @@ export default function App() {
           updatedAt: new Date().toISOString()
         });
 
-        if (cleanUserEmail) {
-          localStorage.setItem('google_auth_email', cleanUserEmail);
-        }
-
         showToast('✅ تم مزامنة بيانات الحساب والبريد الإلكتروني بنجاح مع Supabase!', 'success');
       } else if (targetUid) {
         const currentData = {
@@ -4679,15 +4149,44 @@ export default function App() {
   const usernameRef = useRef<string>(username);
   usernameRef.current = username;
 
-  // --- Supabase Real-Time Chat & Fetch ---
+  // --- Supabase Real-Time Chat & Fetch (Direct, Zero Cache) ---
   useEffect(() => {
     if (!isLoggedIn || !currentUser) return;
 
     let isMounted = true;
+    const mapRowToChatMessage = (row: any): ChatMessage => {
+      const currentUid = auth.currentUser?.uid || currentUser.uid || '';
+      const msgUserId = row.user_id || '';
+      const timeStr = row.created_at
+        ? new Date(row.created_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+        : '';
+      return {
+        id: String(row.id),
+        sender: resolveRealUsername(row.user_name) || 'قبطان',
+        senderId: msgUserId,
+        avatar: row.user_avatar || '⚓',
+        text: row.message || '',
+        time: timeStr,
+        userId: msgUserId,
+        createdAt: row.created_at || '',
+        status: 'sent',
+        isMe: !!currentUid && msgUserId === currentUid
+      };
+    };
+
+    const sortChatsChronologically = (list: ChatMessage[]) =>
+      [...list].sort((a, b) => {
+        const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        if (tA !== tB) return tA - tB;
+        return a.id.localeCompare(b.id);
+      });
+
     const fetchChats = async () => {
       const { data, error } = await supabase
         .from('chats')
         .select('*')
+        .or('channel.eq.global,channel.is.null')
         .order('created_at', { ascending: false })
         .limit(50);
 
@@ -4698,78 +4197,44 @@ export default function App() {
       }
 
       if (!isMounted || !data) return;
-
-      const msgs: ChatMessage[] = data.map((row: any) => {
-        const currentUid = auth.currentUser?.uid || currentUser.uid || localStorage.getItem('pirate_local_uid') || '';
-        const msgUserId = row.user_id || '';
-        const timeStr = row.created_at ? new Date(row.created_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '';
-        return {
-          id: String(row.id),
-          sender: resolveRealUsername(row.user_name) || 'قبطان',
-          senderId: msgUserId,
-          avatar: row.user_avatar || '⚓',
-          text: row.message || '',
-          time: timeStr,
-          userId: msgUserId,
-          createdAt: row.created_at || '',
-          status: 'sent',
-          isMe: !!currentUid && msgUserId === currentUid
-        };
-      });
-
-      msgs.sort((a, b) => {
-        const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        if (tA !== tB) return tA - tB;
-        return a.id.localeCompare(b.id);
-      });
-
-      setChatMessages(msgs);
+      setChatMessages(sortChatsChronologically(data.map(mapRowToChatMessage)));
     };
 
     fetchChats();
 
-    // Supabase Realtime subscription
-    const channel = supabase
-      .channel('public:chats')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'chats' },
-        (payload) => {
-          const row = payload.new;
-          if (!row) return;
-          const currentUid = auth.currentUser?.uid || currentUser.uid || localStorage.getItem('pirate_local_uid') || '';
-          const msgUserId = row.user_id || '';
-          const timeStr = row.created_at ? new Date(row.created_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '';
-          const newMsg: ChatMessage = {
-            id: String(row.id),
-            sender: resolveRealUsername(row.user_name) || 'قبطان',
-            senderId: msgUserId,
-            avatar: row.user_avatar || '⚓',
-            text: row.message || '',
-            time: timeStr,
-            userId: msgUserId,
-            createdAt: row.created_at || '',
-            status: 'sent',
-            isMe: !!currentUid && msgUserId === currentUid
-          };
-
-          setChatMessages(prev => {
-            if (prev.some(m => m.id === newMsg.id)) return prev;
-            return [...prev, newMsg].sort((a, b) => {
-              const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-              const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-              if (tA !== tB) return tA - tB;
-              return a.id.localeCompare(b.id);
-            });
-          });
+    // Direct Supabase Realtime subscription for INSERT, UPDATE, DELETE on chats
+    const unsubscribeChats = subscribeToChats(
+      'global-chats',
+      (eventType, newRow, oldRow) => {
+        if (!isMounted) return;
+        if (eventType === 'DELETE') {
+          const deletedId = oldRow?.id ? String(oldRow.id) : '';
+          if (deletedId) {
+            setChatMessages(prev => prev.filter(m => m.id !== deletedId));
+          }
+          return;
         }
-      )
-      .subscribe();
+        if (!newRow) return;
+        if (newRow.channel && newRow.channel !== 'global') return;
+        const mapped = mapRowToChatMessage(newRow);
+        setChatMessages(prev => {
+          const idx = prev.findIndex(m => m.id === mapped.id);
+          if (idx >= 0) {
+            const next = [...prev];
+            next[idx] = mapped;
+            return sortChatsChronologically(next);
+          }
+          return sortChatsChronologically([...prev, mapped]);
+        });
+      },
+      (err) => {
+        console.error('[Supabase Global Chat Realtime Error]:', err);
+      }
+    );
 
     return () => {
       isMounted = false;
-      supabase.removeChannel(channel);
+      unsubscribeChats();
     };
   }, [isLoggedIn, currentUser?.uid, showToast]);
 
@@ -4881,7 +4346,7 @@ export default function App() {
 
     uidAliasToCanonicalRef.current = aliasMap;
 
-    const cleanMyEmail = (currentUser.email || localStorage.getItem('google_auth_email') || '').toLowerCase().trim();
+    const cleanMyEmail = (currentUser.email || '').toLowerCase().trim();
     const myAliases: string[] = [];
     for (const p of playerList) {
       if (p.id === currentUser.uid) continue;
@@ -5033,11 +4498,17 @@ export default function App() {
       .then((rows) => rows.forEach((ev) => handleGlobalNotifEvent(ev)))
       .catch((err) => console.error('[Supabase GlobalNotifs Fetch Error]:', err));
 
-    const unsubscribe = subscribeToHarborEvents('global-notifs', (eventType, ev) => {
-      if (eventType === 'INSERT') {
-        handleGlobalNotifEvent(ev);
+    const unsubscribe = subscribeToHarborEvents(
+      'global-notifs',
+      (eventType, ev) => {
+        if (eventType === 'INSERT' || eventType === 'UPDATE') {
+          handleGlobalNotifEvent(ev);
+        }
+      },
+      (err) => {
+        console.error('[Supabase GlobalNotifs Realtime Error]:', err);
       }
-    });
+    );
 
     return () => {
       unsubscribe();
@@ -5135,24 +4606,25 @@ export default function App() {
 
     loadInitial();
 
-    const unsubscribe = subscribeToHarborEvents('global-bombings', (eventType, ev, rawRow) => {
-      if (eventType === 'DELETE') {
-        if (rawRow?.id) eventsById.delete(String(rawRow.id));
-        emitBombingFeed();
-        return;
+    const unsubscribe = subscribeToHarborEvents(
+      'global-bombings',
+      (eventType, ev, rawRow) => {
+        if (eventType === 'DELETE') {
+          if (rawRow?.id) eventsById.delete(String(rawRow.id));
+          emitBombingFeed();
+          return;
+        }
+        if (ev && (ev.type === 'ATOMIC_BOMB' || ev.type === 'AD_BOMB')) {
+          eventsById.set(ev.id, ev);
+          emitBombingFeed();
+        }
+      },
+      (err) => {
+        console.error('[Supabase GlobalBombings Realtime Error]:', err);
       }
-      if (ev && (ev.type === 'ATOMIC_BOMB' || ev.type === 'AD_BOMB')) {
-        eventsById.set(ev.id, ev);
-        emitBombingFeed();
-      }
-    });
-
-    const intervalId = window.setInterval(() => {
-      if (!document.hidden) loadInitial();
-    }, 20000);
+    );
 
     return () => {
-      window.clearInterval(intervalId);
       unsubscribe();
     };
   }, [isLoggedIn, currentUser]);
@@ -5353,7 +4825,7 @@ export default function App() {
     if (!isLoggedIn || !currentUser || userDocReadyUid !== currentUser.uid) return;
 
     const aliasSet = new Set(myAliasUids);
-    const cleanMyEmail = (currentUser.email || localStorage.getItem('google_auth_email') || '').toLowerCase().trim();
+    const cleanMyEmail = (currentUser.email || '').toLowerCase().trim();
 
     const processHarborChanges = (events: Array<Record<string, any>>) => {
       if (!events || events.length === 0) return;
@@ -5420,7 +4892,7 @@ export default function App() {
           updateHarborEvent(evId, {
             status: 'PROCESSED',
             processedAt: new Date().toISOString(),
-          }).catch((err) => console.warn('[Supabase Mark HarborEvent Processed Warning]:', err));
+          }).catch((err) => console.error('[Supabase Mark HarborEvent Processed Error]:', err));
         }
 
         try {
@@ -5830,10 +5302,6 @@ export default function App() {
             if (approvedTribeId) {
               setTribeId(approvedTribeId);
               setTribeName(approvedTribeName);
-              try {
-                localStorage.setItem('pirate_tribe_id', approvedTribeId);
-                localStorage.setItem('pirate_tribe_name', approvedTribeName);
-              } catch {}
               if (approvedTribeSnap) {
                 setTribes(prev => {
                   const exists = prev.some(t => t.id === approvedTribeId);
@@ -5891,13 +5359,6 @@ export default function App() {
                     membersCount: nextMembers.length,
                     lastUpdated: new Date().toISOString(),
                   };
-                  try {
-                    const stored = JSON.parse(localStorage.getItem('pirate_local_tribes') || '[]');
-                    const nextStored = stored.some((st: any) => st.id === updatedT.id)
-                      ? stored.map((st: any) => (st.id === updatedT.id ? updatedT : st))
-                      : [updatedT, ...stored];
-                    localStorage.setItem('pirate_local_tribes', JSON.stringify(nextStored));
-                  } catch {}
                   runSerializedUserDocOp(currentUser.uid, () =>
                     upsertUserDoc(currentUser.uid, {
                       tribeSnapshot: updatedT,
@@ -5943,7 +5404,6 @@ export default function App() {
       if (!processedListChanged) return;
 
       const persistedEventIds = Array.from(processedHarborEventIdsRef.current).slice(-120);
-      try { localStorage.setItem('pirate_processed_harbor_events', JSON.stringify(persistedEventIds)); } catch {}
 
       const dbPatch: Record<string, any> = {
         processedHarborEventIds: persistedEventIds,
@@ -5953,50 +5413,38 @@ export default function App() {
       if (shipsChanged) {
         setShips(workingShips);
         dbPatch.ships = workingShips;
-        try {
-          localStorage.setItem('pirate_ships_v2', JSON.stringify(workingShips));
-          localStorage.setItem('pirate_ships', JSON.stringify(workingShips));
-        } catch {}
       }
       if (portChanged) {
         setPortDestroyed(workingPortDestroyed);
         dbPatch.portDestroyed = workingPortDestroyed;
-        try { localStorage.setItem('pirate_port_destroyed', workingPortDestroyed ? 'true' : 'false'); } catch {}
       }
       if (reportsChanged) {
         setBattleReports(workingReports);
         dbPatch.battleReports = workingReports;
-        try { localStorage.setItem('pirate_battle_reports', JSON.stringify(workingReports)); } catch {}
       }
       if (attackLogsChanged) {
         setAttackLogs(workingAttackLogs);
         dbPatch.attackLogs = workingAttackLogs;
-        try { localStorage.setItem('pirate_attack_logs', JSON.stringify(workingAttackLogs)); } catch {}
       }
       if (goldChanged) {
         setGold(workingGold);
         dbPatch.gold = workingGold;
-        try { localStorage.setItem('gold', String(workingGold)); } catch {}
       }
       if (gemsChanged) {
         setGems(workingGems);
         dbPatch.gems = workingGems;
-        try { localStorage.setItem('gems', String(workingGems)); } catch {}
       }
       if (redGemsChanged) {
         setRedGems(workingRedGems);
         dbPatch.redGems = workingRedGems;
-        try { localStorage.setItem('pirate_red_gems', String(workingRedGems)); } catch {}
       }
       if (adChanged && workingActiveAd) {
         setActiveAd(workingActiveAd);
         dbPatch.activeAd = workingActiveAd;
-        try { localStorage.setItem('pirate_active_ad', workingActiveAd); } catch {}
       }
       if (harborSignChanged && workingHarborSign) {
         setHarborSign(workingHarborSign);
         dbPatch.harborSign = workingHarborSign;
-        try { localStorage.setItem('pirate_harbor_sign', JSON.stringify(workingHarborSign)); } catch {}
       }
 
       latestUserStateRef.current = {
@@ -6046,17 +5494,18 @@ export default function App() {
 
     loadPendingEvents();
 
-    const unsubRealtime = subscribeToHarborEvents('harbor-defender', (eventType, ev) => {
-      if (eventType === 'DELETE' || !ev) return;
-      processHarborChanges([ev]);
-    });
-
-    const intervalId = window.setInterval(() => {
-      if (!document.hidden) loadPendingEvents();
-    }, 15000);
+    const unsubRealtime = subscribeToHarborEvents(
+      'harbor-defender',
+      (eventType, ev) => {
+        if (eventType === 'DELETE' || !ev) return;
+        processHarborChanges([ev]);
+      },
+      (err) => {
+        console.error('[Supabase HarborDefender Realtime Error]:', err);
+      }
+    );
 
     return () => {
-      window.clearInterval(intervalId);
       unsubRealtime();
     };
   }, [isLoggedIn, currentUser, userDocReadyUid, myAliasKey, playHarborAttackVisual]);
@@ -6172,13 +5621,25 @@ export default function App() {
         rows.forEach((r) => visitedEventsMap.set(r.id, r));
         applySignDocs(Array.from(visitedEventsMap.values()));
       })
-      .catch((err) => console.warn('[Supabase VisitedHarborSign Fetch Warning]:', err));
+      .catch((err) => console.error('[Supabase VisitedHarborSign Fetch Error]:', err));
 
-    const unsubscribe = subscribeToHarborEvents('visited-harbor-sign', (eventType, ev) => {
-      if (eventType === 'DELETE' || !ev || ev.defenderId !== targetDocId) return;
-      visitedEventsMap.set(ev.id, ev);
-      applySignDocs(Array.from(visitedEventsMap.values()));
-    });
+    const unsubscribe = subscribeToHarborEvents(
+      'visited-harbor-sign',
+      (eventType, ev, rawRow) => {
+        if (eventType === 'DELETE') {
+          if (rawRow?.id && visitedEventsMap.delete(String(rawRow.id))) {
+            applySignDocs(Array.from(visitedEventsMap.values()));
+          }
+          return;
+        }
+        if (!ev || ev.defenderId !== targetDocId) return;
+        visitedEventsMap.set(ev.id, ev);
+        applySignDocs(Array.from(visitedEventsMap.values()));
+      },
+      (err) => {
+        console.error('[Supabase VisitedHarborSign Realtime Error]:', err);
+      }
+    );
 
     return () => {
       unsubscribe();
@@ -6239,10 +5700,10 @@ export default function App() {
                 upsertUserDoc(currentUser.uid, { friends: updated })
               );
             } catch (e) {
-              console.warn('[Supabase Update Accepted Friends Warning]:', e);
+              console.error('[Supabase Update Accepted Friends Error]:', e);
             }
           }
-          deleteHarborEvent(ev.id).catch(() => {});
+          deleteHarborEvent(ev.id).catch((err) => console.error('[Supabase Delete FriendEvent Error]:', err));
         }
       }
       setFriendRequests(prev => (JSON.stringify(prev) === JSON.stringify(incoming) ? prev : incoming));
@@ -6256,11 +5717,17 @@ export default function App() {
 
     loadFriendEvents();
 
-    const unsubscribe = subscribeToHarborEvents('friend-requests', (_eventType, ev) => {
-      if (!ev || ev.type === 'FRIEND_REQUEST') {
-        loadFriendEvents();
+    const unsubscribe = subscribeToHarborEvents(
+      'friend-requests',
+      (_eventType, ev, rawRow) => {
+        if (!ev || ev.type === 'FRIEND_REQUEST' || rawRow?.type === 'FRIEND_REQUEST') {
+          loadFriendEvents();
+        }
+      },
+      (err) => {
+        console.error('[Supabase FriendRequests Realtime Error]:', err);
       }
-    });
+    );
 
     return () => {
       unsubscribe();
@@ -6279,7 +5746,7 @@ export default function App() {
 
     const processDocs = (docsData: Array<{ id: string; data: any }>) => {
       const aliasSet = new Set(myAliasUids);
-      const cleanMyEmail = (currentUser.email || localStorage.getItem('google_auth_email') || '').toLowerCase().trim();
+      const cleanMyEmail = (currentUser.email || '').toLowerCase().trim();
       const incomingList: TribeJoinRequest[] = [];
       const outgoingList: TribeJoinRequest[] = [];
       const inviteList: TribeInvitation[] = [];
@@ -6382,17 +5849,24 @@ export default function App() {
         attRows.forEach((ev) => merged.set(ev.id, ev));
         processDocs(Array.from(merged.entries()).map(([id, data]) => ({ id, data })));
       } catch (err) {
-        console.warn('[Supabase Tribe Social Listener Warning]:', err);
+        console.error('[Supabase Tribe Social Listener Error]:', err);
       }
     };
 
     void loadTribeSocialEvents();
 
-    const unsubSocial = subscribeToHarborEvents('tribe-social', (_eventType, ev) => {
-      if (!ev || ev.type === 'TRIBE_JOIN_REQUEST' || ev.type === 'TRIBE_INVITE') {
-        void loadTribeSocialEvents();
+    const unsubSocial = subscribeToHarborEvents(
+      'tribe-social',
+      (_eventType, ev, rawRow) => {
+        const evType = ev?.type || rawRow?.type;
+        if (!ev || evType === 'TRIBE_JOIN_REQUEST' || evType === 'TRIBE_INVITE') {
+          void loadTribeSocialEvents();
+        }
+      },
+      (err) => {
+        console.error('[Supabase Tribe Social Realtime Error]:', err);
       }
-    });
+    );
 
     return () => {
       unsubSocial();
@@ -6400,45 +5874,50 @@ export default function App() {
   }, [isLoggedIn, currentUser, userDocReadyUid, myAliasKey, queueNotification, showToast]);
 
   // --- Synchronize Inspected Player State in Real-Time ---
-  useEffect(() => {
-    if (inspectedPlayer) {
-      const targetId = getTargetDefenderId(inspectedPlayer);
-      const updated = realPlayers.find(p => p.id === targetId || p.userId === targetId || p.userId === inspectedPlayer.userId);
-      if (updated) {
-        const currentSig = JSON.stringify({
-          g: inspectedPlayer.gold,
-          s: inspectedPlayer.ships,
-          pd: inspectedPlayer.portDestroyed
-        });
-        const updatedSig = JSON.stringify({
-          g: updated.gold,
-          s: updated.ships,
-          pd: updated.portDestroyed
-        });
-        if (currentSig !== updatedSig) {
-          setInspectedPlayer(updated);
-        }
+  const selectedVisitedShipRef = useRef(selectedVisitedShip);
+  selectedVisitedShipRef.current = selectedVisitedShip;
 
-        // Update selected visited ship details if open
-        if (selectedVisitedShip) {
-          const updatedShip = updated.ships?.find((s: any) => s.id === selectedVisitedShip.id);
-          if (updatedShip && JSON.stringify(updatedShip) !== JSON.stringify(selectedVisitedShip)) {
-            setSelectedVisitedShip(updatedShip);
-          }
-        }
+  useEffect(() => {
+    const currentInspected = inspectedPlayerRef.current;
+    if (!currentInspected) return;
+    const targetId = getTargetDefenderId(currentInspected);
+    const updated = realPlayers.find(
+      p => p.id === targetId || p.userId === targetId || p.userId === currentInspected.userId
+    );
+    if (!updated) return;
+
+    const currentSig = JSON.stringify({
+      g: currentInspected.gold,
+      s: currentInspected.ships,
+      pd: currentInspected.portDestroyed
+    });
+    const updatedSig = JSON.stringify({
+      g: updated.gold,
+      s: updated.ships,
+      pd: updated.portDestroyed
+    });
+    if (currentSig !== updatedSig) {
+      setInspectedPlayer(updated);
+    }
+
+    const currentVisitedShip = selectedVisitedShipRef.current;
+    if (currentVisitedShip) {
+      const updatedShip = updated.ships?.find((s: any) => s.id === currentVisitedShip.id);
+      if (updatedShip && JSON.stringify(updatedShip) !== JSON.stringify(currentVisitedShip)) {
+        setSelectedVisitedShip(updatedShip);
       }
     }
-  }, [realPlayers, inspectedPlayer?.userId, inspectedPlayer?.id, inspectedPlayer?.gold, inspectedPlayer?.portDestroyed, selectedVisitedShip?.id]);
+  }, [realPlayers]);
 
   // --- Handle Login ---
   const handleLoginSuccess = async (user: string, av: string, serv: string, pCl: string) => {
     isSessionTerminated.current = false;
     setSessionTerminationNotice(null);
-    localStorage.removeItem('pirate_login_in_progress');
+    setLoginInProgress(false);
 
     const authUser = auth.currentUser;
     if (!isLoadedFromFirebase.current || (authUser && activeAuthUidRef.current !== authUser.uid)) {
-      const resolvedLoginName = resolveRealUsername(user, authUser?.displayName, localStorage.getItem('google_auth_name'), extractEmailUsername(authUser?.email));
+      const resolvedLoginName = resolveRealUsername(user, authUser?.displayName, extractEmailUsername(authUser?.email));
       if (resolvedLoginName) setUsername(resolvedLoginName);
       setAvatar(av);
       setServer(serv);
@@ -6479,10 +5958,6 @@ export default function App() {
       }
 
       setUsername(cleanName);
-      try {
-        localStorage.setItem('pirate_username', cleanName);
-        localStorage.setItem('google_auth_name', cleanName);
-      } catch {}
 
       await updateProfile(currentAuthUser, { displayName: cleanName }).catch(() => {});
       const nowIso = new Date().toISOString();
@@ -6532,8 +6007,8 @@ export default function App() {
     }
 
     const user = auth.currentUser;
-    const token = localStorage.getItem('google_auth_token') || '';
-    const cleanEmail = (user?.email || localStorage.getItem('google_auth_email') || '').toLowerCase().trim();
+    const token = user ? await user.getIdToken().catch(() => '') : '';
+    const cleanEmail = (user?.email || '').toLowerCase().trim();
 
     // 1. Ensure latest player progress & achievements are securely preserved in Supabase database
     if (user) {
@@ -6547,7 +6022,7 @@ export default function App() {
         };
         await upsertUserDoc(user.uid, currentData);
       } catch (saveErr: any) {
-        console.warn('[Supabase Logout Snapshot Error]:', saveErr);
+        console.error('[Supabase Logout Snapshot Error]:', saveErr);
       }
     }
 
@@ -6566,20 +6041,13 @@ export default function App() {
         })
       });
     } catch (apiErr) {
-      console.warn("Logout API call error:", apiErr);
+      console.error("Logout API call error:", apiErr);
     }
 
-    // 3. Clear user tokens and session keys from localStorage
-    localStorage.setItem('pirate_is_logged_in', 'false');
-    localStorage.removeItem('google_auth_token');
-    localStorage.removeItem('google_auth_email');
-    localStorage.removeItem('google_auth_name');
-    localStorage.removeItem('google_auth_avatar');
-
-    // 4. Reset React states to defaults
+    // 3. Reset React states to defaults
     resetStateToDefaults();
 
-    // 5. Sign out from Firebase Auth
+    // 4. Sign out from Firebase Auth
     try {
       await auth.signOut();
     } catch (err) {
@@ -6596,8 +6064,8 @@ export default function App() {
   // --- Permanent Account Deletion ---
   const handleDeleteAccountPermanently = async () => {
     const user = auth.currentUser;
-    const storedEmail = localStorage.getItem('google_auth_email') || '';
-    const token = localStorage.getItem('google_auth_token') || '';
+    const storedEmail = user?.email || '';
+    const token = user ? await user.getIdToken().catch(() => '') : '';
 
     if (!user && !storedEmail) {
       showToast('⚠️ لا يوجد حساب متصل لحذفه.', 'error');
@@ -6637,7 +6105,7 @@ export default function App() {
           })
         });
       } catch (apiDelErr) {
-        console.warn("Delete account server API error:", apiDelErr);
+        console.error("Delete account server API error:", apiDelErr);
       }
 
       // 2. Clean up user from tribe if member or leader
@@ -6647,12 +6115,12 @@ export default function App() {
           if (tData) {
             const updatedMembers = (tData.members || []).filter((m: any) => m !== uid && (typeof m === 'string' ? m !== uid : m.userId !== uid && m.id !== uid));
             if (updatedMembers.length === 0) {
-              await deleteTribeDoc(tribeId).catch(() => {});
+              await deleteTribeDoc(tribeId).catch((err) => console.error('[Supabase Delete Tribe Error]:', err));
             } else {
               await updateTribeDoc(tribeId, {
                 members: updatedMembers,
                 membersCount: updatedMembers.length
-              }).catch(() => {});
+              }).catch((err) => console.error('[Supabase Update Tribe Error]:', err));
             }
           }
         } catch (tErr) {
@@ -6679,7 +6147,7 @@ export default function App() {
             const docUserId = d.userId || dId;
 
             if (docUserId === uid || dId === uid || (cleanEmail && dEmail && dEmail === cleanEmail)) {
-              if (dId) await deleteUserDoc(dId).catch(() => {});
+              if (dId) await deleteUserDoc(dId).catch((err) => console.error('[Supabase Delete Residual User Error]:', err));
             }
           }
         } catch (scanErr: any) {
@@ -6692,17 +6160,10 @@ export default function App() {
       setFriends([]);
       setFriendRequests([]);
 
-      // 6. Clear all storage keys completely
-      localStorage.setItem('pirate_is_logged_in', 'false');
-      localStorage.removeItem('google_auth_token');
-      localStorage.removeItem('google_auth_email');
-      localStorage.removeItem('google_auth_name');
-      localStorage.removeItem('google_auth_avatar');
-
-      // 7. Reset React states completely
+      // 6. Reset React states completely
       resetStateToDefaults();
 
-      // 8. Delete Firebase Auth User & Sign Out
+      // 7. Delete Firebase Auth User & Sign Out
       if (user) {
         try {
           await user.delete();
@@ -6878,7 +6339,7 @@ export default function App() {
     const fishingDurationMs = selectedShip ? getShipFishingDurationMs(selectedShip) : 30000;
     notifiedReadyShipsRef.current.delete(targetShipId);
     collectingAutoShipsRef.current.delete(targetShipId);
-    localStorage.setItem('pirate_last_active_time', String(now));
+    lastActiveTimeRef.current = now;
     setTimerNow(now);
 
     setShips(prev =>
@@ -7010,7 +6471,7 @@ export default function App() {
         notifiedReadyShipsRef.current.delete(targetShipId);
         collectingAutoShipsRef.current.delete(targetShipId);
         autoDockReadyAtRef.current[targetShipId] = Date.now() + 1500;
-        localStorage.setItem('pirate_last_active_time', String(Date.now()));
+        lastActiveTimeRef.current = Date.now();
 
         setShips(prev =>
           prev.map(s => {
@@ -7038,14 +6499,10 @@ export default function App() {
 
         // Add all caught fish directly to fish inventory without any automatic selling
         if (totalAmount > 0) {
-          setFishInventory(prev => {
-            const nextInv = {
-              ...prev,
-              [fishInfo.fullName]: ((prev[fishInfo.fullName] as number) || 0) + (totalAmount as number)
-            };
-            localStorage.setItem('pirate_fish_inventory', JSON.stringify(nextInv));
-            return nextInv;
-          });
+          setFishInventory(prev => ({
+            ...prev,
+            [fishInfo.fullName]: ((prev[fishInfo.fullName] as number) || 0) + (totalAmount as number)
+          }));
         }
 
         setExp(prev => prev + expReward);
@@ -7116,17 +6573,21 @@ export default function App() {
 
   // --- Offline Auto-Fishing & Gathering Progress Catch-Up Engine ---
   const processOfflineAutoHarvest = useCallback(() => {
-    const lastActiveStr = localStorage.getItem('pirate_last_active_time');
+    const lastActive = lastActiveTimeRef.current;
     const now = Date.now();
-    localStorage.setItem('pirate_last_active_time', String(now));
+    lastActiveTimeRef.current = now;
 
-    if (!lastActiveStr) return;
-    const lastActive = Number(lastActiveStr);
     if (!lastActive || isNaN(lastActive)) return;
 
     const elapsedSeconds = Math.floor((now - lastActive) / 1000);
     // If less than 4 seconds elapsed, normal online loop handles it
     if (elapsedSeconds < 4) return;
+    if (auth.currentUser) {
+      const uid = auth.currentUser.uid;
+      runSerializedUserDocOp(uid, () =>
+        upsertUserDoc(uid, { lastActiveTime: now, updatedAt: new Date().toISOString() })
+      ).catch((err) => console.error('[Supabase LastActiveTime Save Error]:', err));
+    }
 
     const cappedSeconds = Math.min(86400, elapsedSeconds); // Process up to 24 hours of offline activity
 
@@ -7205,17 +6666,12 @@ export default function App() {
         Object.entries(inventoryUpdates).forEach(([name, count]) => {
           nextInv[name] = (nextInv[name] || 0) + count;
         });
-        localStorage.setItem('pirate_fish_inventory', JSON.stringify(nextInv));
         return nextInv;
       });
     }
 
     if (totalGainedExp > 0) {
-      setExp(prev => {
-        const nextExp = prev + totalGainedExp;
-        localStorage.setItem('pirate_exp', String(nextExp));
-        return nextExp;
-      });
+      setExp(prev => prev + totalGainedExp);
     }
 
     if (totalFittingFish > 0) {
@@ -7223,7 +6679,7 @@ export default function App() {
       const msg = `🔱 مرحباً بعودتك أيها القبطان! واصل أسطولك الصيد التلقائي أثناء غيابك (${awayMinutes} دقيقة) وتم جمع 🐟 +${totalFittingFish.toLocaleString()} سمكة وحفظها في بيت السمك لبيعها لاحقاً! ✨`;
       showToast(msg, 'success');
     }
-  }, [ships, fishStorageLevel, pirateClass, getTotalFish, showToast]);
+  }, [ships, pirateClass, showToast]);
 
   // Trigger offline progress on initial load
   const hasProcessedOfflineRef = useRef(false);
@@ -7242,12 +6698,12 @@ export default function App() {
         // Unfreeze any ship that got throttled while tab was in background
         setShips(prev => prev.map(s => ({ ...s, moving: false, lastMoveTime: 0 })));
       } else {
-        localStorage.setItem('pirate_last_active_time', String(Date.now()));
+        lastActiveTimeRef.current = Date.now();
       }
     };
 
     const handleBeforeUnload = () => {
-      localStorage.setItem('pirate_last_active_time', String(Date.now()));
+      lastActiveTimeRef.current = Date.now();
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -7495,16 +6951,11 @@ export default function App() {
     const activeUpdatedShips = updatedShips.filter(s => s.exists);
     const stillAllDestroyed = activeUpdatedShips.length > 0 && activeUpdatedShips.every(s => typeof s.heart === 'number' && s.heart <= 0);
     setPortDestroyed(stillAllDestroyed);
-    localStorage.setItem('pirate_port_destroyed', stillAllDestroyed ? 'true' : 'false');
 
     setShips(updatedShips);
     setCrewServices(updatedCrewServices);
     setGold(newGold);
     setGems(newGems);
-
-    localStorage.setItem('pirate_ships_v2', JSON.stringify(updatedShips));
-    localStorage.setItem('pirate_ships', JSON.stringify(updatedShips));
-    localStorage.setItem('pirate_crew_services', JSON.stringify(updatedCrewServices));
 
     // Persist immediately to Supabase via serialized queue
     if (auth.currentUser) {
@@ -7617,8 +7068,6 @@ export default function App() {
         setGold(prev => prev + 250);
         setShips(updatedShips);
         setCrewServices(updatedCrewServices);
-        localStorage.setItem('pirate_ships_v2', JSON.stringify(updatedShips));
-        localStorage.setItem('pirate_crew_services', JSON.stringify(updatedCrewServices));
       }
     });
 
@@ -7628,8 +7077,6 @@ export default function App() {
       }
       setShips(updatedShips);
       setCrewServices(updatedCrewServices);
-      localStorage.setItem('pirate_ships_v2', JSON.stringify(updatedShips));
-      localStorage.setItem('pirate_crew_services', JSON.stringify(updatedCrewServices));
       setConfirmModal(false);
 
       // Trigger ship destruction/sell explosion at its coordinate
@@ -7887,8 +7334,6 @@ export default function App() {
         setGold(prev => prev - spec.price);
         setShips(updatedShips);
         setCrewServices(updatedCrewServices);
-        localStorage.setItem('pirate_ships_v2', JSON.stringify(updatedShips));
-        localStorage.setItem('pirate_crew_services', JSON.stringify(updatedCrewServices));
       }
     });
 
@@ -7898,8 +7343,6 @@ export default function App() {
       }
       setShips(updatedShips);
       setCrewServices(updatedCrewServices);
-      localStorage.setItem('pirate_ships_v2', JSON.stringify(updatedShips));
-      localStorage.setItem('pirate_crew_services', JSON.stringify(updatedCrewServices));
       setUpgradeTargetSpec(null);
       if (spec.level === 0) {
         alert(`🎉 تم تفكيك وإعادة تعيين السفينة بنجاح إلى ${spec.name} (مستوى 0) وإخلاء طواقمها!`);
@@ -7926,7 +7369,7 @@ export default function App() {
    * تضمن:
    * 1. التحقق من الرصيد والاتصال بالإنترنت قبل أي إجراء.
    * 2. إضافة العنصر المشتري فوراً إلى المخزن المناسب (الأسلحة، أفراد الطاقم، الدروع).
-   * 3. مزامنة فورية بين المتجر والمخزن (React state + Firestore + localStorage).
+   * 3. مزامنة فورية بين المتجر والمخزن (React state + Supabase).
    * 4. الحفاظ الصارم على الرصيد وعدم خصم أي ذهب أو جواهر إذا تعثرت العملية.
    */
   const handlePurchase = async (params: {
@@ -8165,12 +7608,6 @@ export default function App() {
     setCrewServices(updatedCrewServices);
     setShips(updatedShips);
 
-    localStorage.setItem('pirate_weapons', JSON.stringify(updatedWeapons));
-    localStorage.setItem('pirate_crew_inventory', JSON.stringify(updatedCrewInventory));
-    localStorage.setItem('pirate_shield_inventory', JSON.stringify(updatedShieldInventory));
-    localStorage.setItem('pirate_crew_services', JSON.stringify(updatedCrewServices));
-    localStorage.setItem('pirate_ships_v2', JSON.stringify(updatedShips));
-
     const qtyText = quantity > 1 ? ` (${quantity.toLocaleString()}x)` : '';
     alert(`🎉 تم الشراء بنجاح عبر المعاملة الذرية!\nتم خصم الرصيد وإضافة [${itemName}]${qtyText} مباشرة إلى مخزنك.`);
     return true;
@@ -8229,7 +7666,6 @@ export default function App() {
         }
         return s;
       });
-      localStorage.setItem('pirate_ships_v2', JSON.stringify(updated));
       return updated;
     });
   };
@@ -8247,8 +7683,8 @@ export default function App() {
 
   const assignCrewToAllShips = (key: string) => {
     const normalizedKey = normalizeCrewMemberKey(key);
-    setShips(prev => {
-      const updated = prev.map(s => {
+    setShips(prev =>
+      prev.map(s => {
         if (s.exists) {
           const currentCrew = s.assignedCrew || [];
           const newCrew = currentCrew.includes(normalizedKey) ? currentCrew : [...currentCrew, normalizedKey];
@@ -8260,50 +7696,38 @@ export default function App() {
           };
         }
         return s;
-      });
-      localStorage.setItem('pirate_ships_v2', JSON.stringify(updated));
-      return updated;
-    });
+      })
+    );
 
-    setCrewServices(prev => {
-      const updated = {
-        ...prev,
-        [normalizedKey]: true,
-        [key]: true,
-        ...(normalizedKey === 'cop' ? { police: true } : {}),
-        ...(normalizedKey === 'sailor' ? { sailors: true } : {}),
-        ...(normalizedKey === 'golden_hunter' ? { gold_fisher: true } : {}),
-      };
-      localStorage.setItem('pirate_crew_services', JSON.stringify(updated));
-      return updated;
-    });
+    setCrewServices(prev => ({
+      ...prev,
+      [normalizedKey]: true,
+      [key]: true,
+      ...(normalizedKey === 'cop' ? { police: true } : {}),
+      ...(normalizedKey === 'sailor' ? { sailors: true } : {}),
+      ...(normalizedKey === 'golden_hunter' ? { gold_fisher: true } : {}),
+    }));
   };
 
   const unassignCrewFromAllShips = (key: string) => {
     const normalizedKey = normalizeCrewMemberKey(key);
-    setShips(prev => {
-      const updated = prev.map(s => {
+    setShips(prev =>
+      prev.map(s => {
         const currentCrew = s.assignedCrew || [];
         return {
           ...s,
           assignedCrew: currentCrew.filter(c => c !== normalizedKey && c !== key),
           crewPower: Math.max(0, (s.crewPower || 0) - (currentCrew.includes(normalizedKey) ? 15 : 0))
         };
-      });
-      localStorage.setItem('pirate_ships_v2', JSON.stringify(updated));
-      return updated;
-    });
+      })
+    );
 
-    setCrewServices(cs => {
-      const newCs = {
-        ...cs,
-        [normalizedKey]: false,
-        [key]: false,
-        ...(normalizedKey === 'golden_hunter' ? { gold_fisher: false } : {})
-      };
-      localStorage.setItem('pirate_crew_services', JSON.stringify(newCs));
-      return newCs;
-    });
+    setCrewServices(cs => ({
+      ...cs,
+      [normalizedKey]: false,
+      [key]: false,
+      ...(normalizedKey === 'golden_hunter' ? { gold_fisher: false } : {})
+    }));
   };
 
   const unassignCrewFromShip = (key: string, shipId: string) => {
@@ -8320,17 +7744,12 @@ export default function App() {
         }
         return s;
       });
-      localStorage.setItem('pirate_ships_v2', JSON.stringify(updated));
 
       // If removing Golden Hunter, check if any other ship still has it
       if (normalizedKey === 'golden_hunter') {
         const stillAssignedElsewhere = updated.some(s => s.assignedCrew?.includes('golden_hunter') || s.assignedCrew?.includes('gold_fisher'));
         if (!stillAssignedElsewhere) {
-          setCrewServices(cs => {
-            const newCs = { ...cs, golden_hunter: false, gold_fisher: false };
-            localStorage.setItem('pirate_crew_services', JSON.stringify(newCs));
-            return newCs;
-          });
+          setCrewServices(cs => ({ ...cs, golden_hunter: false, gold_fisher: false }));
         }
       }
 
@@ -8342,8 +7761,8 @@ export default function App() {
     const normalizedKey = key === 'police' ? 'cop' : key === 'sailors' ? 'sailor' : key === 'gold_fisher' ? 'golden_hunter' : key;
     const targetShip = ships.find(s => s.id === toShipId);
     const targetName = targetShip?.name || 'السفينة الجديدة';
-    setShips(prev => {
-      const updated = prev.map(s => {
+    setShips(prev =>
+      prev.map(s => {
         if (s.id === fromShipId) {
           const currentCrew = s.assignedCrew || [];
           return {
@@ -8362,10 +7781,8 @@ export default function App() {
           };
         }
         return s;
-      });
-      localStorage.setItem('pirate_ships_v2', JSON.stringify(updated));
-      return updated;
-    });
+      })
+    );
     alert(`⚓ تم نقل الطاقم بنجاح إلى ظهر سفينة [${targetName}]!`);
   };
 
@@ -8614,19 +8031,13 @@ export default function App() {
           status: 'TRIBE_APPROVED',
           processedAt: nowIso,
         });
-      } catch {
-        deleteHarborEvent(req.id).catch(() => {});
+      } catch (updErr) {
+        console.error('[Supabase Approve Tribe Update Error]:', updErr);
+        deleteHarborEvent(req.id).catch((delErr) => console.error('[Supabase Approve Tribe Delete Error]:', delErr));
       }
 
-      // 2. Update tribe roster in state, localStorage, leader userDoc, and Supabase tribes table
+      // 2. Update tribe roster in state, leader userDoc, and Supabase tribes table
       setTribes((prev) => prev.map((t) => (t.id === updatedTribe.id ? updatedTribe : t)));
-      try {
-        const stored = JSON.parse(localStorage.getItem('pirate_local_tribes') || '[]');
-        const updatedStored = stored.some((t: any) => t.id === updatedTribe.id)
-          ? stored.map((t: any) => (t.id === updatedTribe.id ? updatedTribe : t))
-          : [updatedTribe, ...stored];
-        localStorage.setItem('pirate_local_tribes', JSON.stringify(updatedStored));
-      } catch {}
 
       runSerializedUserDocOp(currentUser.uid, () =>
         upsertUserDoc(currentUser.uid, {
@@ -8688,8 +8099,9 @@ export default function App() {
           status: 'TRIBE_REJECTED',
           processedAt: nowIso,
         });
-      } catch {
-        deleteHarborEvent(req.id).catch(() => {});
+      } catch (updErr) {
+        console.error('[Supabase Reject Tribe Update Error]:', updErr);
+        deleteHarborEvent(req.id).catch((delErr) => console.error('[Supabase Reject Tribe Delete Error]:', delErr));
       }
 
       const applicantPlayer = realPlayers.find(
@@ -8723,7 +8135,7 @@ export default function App() {
       await deleteHarborEvent(req.id);
       showToast(`تم إلغاء طلب الانضمام إلى قبيلة [${req.tribeName}].`, 'info');
     } catch (err) {
-      console.warn('Cancel tribe join request notice:', err);
+      console.error('[Supabase Cancel Tribe Join Error]:', err);
     }
   };
 
@@ -8795,8 +8207,9 @@ export default function App() {
           status: 'TRIBE_INVITE_ACCEPTED',
           processedAt: nowIso,
         });
-      } catch {
-        deleteHarborEvent(inv.id).catch(() => {});
+      } catch (updErr) {
+        console.error('[Supabase Accept Tribe Invite Update Error]:', updErr);
+        deleteHarborEvent(inv.id).catch((delErr) => console.error('[Supabase Accept Tribe Invite Delete Error]:', delErr));
       }
 
       if (!isInvitedByLeaderOrOfficial && resolvedLeaderId && resolvedLeaderId !== currentUser.uid) {
@@ -8854,10 +8267,6 @@ export default function App() {
 
       setTribeId(updatedTribe.id);
       setTribeName(updatedTribe.name);
-      try {
-        localStorage.setItem('pirate_tribe_id', updatedTribe.id);
-        localStorage.setItem('pirate_tribe_name', updatedTribe.name);
-      } catch {}
 
       setTribes((prev) => {
         const exists = prev.some((t) => t.id === updatedTribe.id);
@@ -8929,8 +8338,9 @@ export default function App() {
           status: 'TRIBE_INVITE_DECLINED',
           processedAt: nowIso,
         });
-      } catch {
-        deleteHarborEvent(inv.id).catch(() => {});
+      } catch (updErr) {
+        console.error('[Supabase Decline Tribe Invite Update Error]:', updErr);
+        deleteHarborEvent(inv.id).catch((delErr) => console.error('[Supabase Decline Tribe Invite Delete Error]:', delErr));
       }
 
       const inviterUid = resolveCanonicalUid(inv.inviterId) || inv.inviterId;
@@ -11396,7 +10806,7 @@ export default function App() {
           <SettingsView
             language={language}
             setLanguage={setLanguage}
-            userEmail={auth.currentUser?.email || localStorage.getItem('google_auth_email') || 'ttwk29818@gmail.com'}
+            userEmail={auth.currentUser?.email || 'ttwk29818@gmail.com'}
             handleSyncAccount={handleSyncAccount}
             isMusicMuted={isMusicMuted}
             setIsMusicMuted={setIsMusicMuted}
@@ -15466,16 +14876,15 @@ export default function App() {
                         }
 
                         const targetUid = getTargetDefenderId(inspectedPlayer);
-                        const cooldownKey = `last_steal_${targetUid}`;
-                        const lastSteal = localStorage.getItem(cooldownKey);
+                        const lastSteal = stealCooldownsRef.current[targetUid] || 0;
                         const now = Date.now();
-                        if (lastSteal && now - parseInt(lastSteal) < 60000) {
+                        if (lastSteal && now - lastSteal < 60000) {
                           alert(`⚠️ لا يمكنك سرقة هذا القبطان مجدداً إلا بعد مرور دقيقة واحدة للحماية!`);
                           return;
                         }
 
                         setSelectedVisitedShip(null);
-                        localStorage.setItem(cooldownKey, now.toString());
+                        stealCooldownsRef.current[targetUid] = now;
 
                         const hasPolice = !!(inspectedPlayer.crewServices?.police || inspectedPlayer.crewServices?.cop);
 
@@ -15502,7 +14911,11 @@ export default function App() {
                           if (auth.currentUser) {
                             const uid = auth.currentUser.uid;
                             await runSerializedUserDocOp(uid, () =>
-                              upsertUserDoc(uid, {}, { increments: { gold: amount } })
+                              upsertUserDoc(
+                                uid,
+                                { stealCooldowns: { ...stealCooldownsRef.current } },
+                                { increments: { gold: amount } }
+                              )
                             );
                           }
 
@@ -15681,14 +15094,10 @@ export default function App() {
                                       }
 
                                       // Deduct repairer count
-                                      setCrewServices(prev => {
-                                        const updated = {
-                                          ...prev,
-                                          [rep.key]: Math.max(0, (prev[rep.key] || 0) - 1)
-                                        };
-                                        localStorage.setItem('pirate_crew_services', JSON.stringify(updated));
-                                        return updated;
-                                      });
+                                      setCrewServices(prev => ({
+                                        ...prev,
+                                        [rep.key]: Math.max(0, (prev[rep.key] || 0) - 1)
+                                      }));
 
                                       if (isLegendary) {
                                         playLegendaryRepairSound();
@@ -17615,7 +17024,6 @@ export default function App() {
               onLocalApply: () => {
                 setFishInventory(nextInv);
                 setGold(prev => prev + totalEarned);
-                localStorage.setItem('pirate_fish_inventory', JSON.stringify(nextInv));
               }
             });
 
@@ -17624,7 +17032,6 @@ export default function App() {
                 setGold(res.newGold);
               }
               setFishInventory(nextInv);
-              localStorage.setItem('pirate_fish_inventory', JSON.stringify(nextInv));
               window.dispatchEvent(new CustomEvent('spawn-pirate-particles', {
                 detail: { x: window.innerWidth / 2, y: window.innerHeight / 2, type: 'gold-gain', count: 30 }
               }));
@@ -17644,7 +17051,6 @@ export default function App() {
               onLocalApply: () => {
                 setFishInventory(emptyInv);
                 setGold(prev => prev + totalEarned);
-                localStorage.setItem('pirate_fish_inventory', JSON.stringify(emptyInv));
               }
             });
 
@@ -17653,7 +17059,6 @@ export default function App() {
                 setGold(res.newGold);
               }
               setFishInventory(emptyInv);
-              localStorage.setItem('pirate_fish_inventory', JSON.stringify(emptyInv));
               window.dispatchEvent(new CustomEvent('spawn-pirate-particles', {
                 detail: { x: window.innerWidth / 2, y: window.innerHeight / 2, type: 'gold-gain', count: 40 }
               }));
@@ -18049,16 +17454,11 @@ export default function App() {
         username={getEffectiveUsername() || username}
         pirateClass={pirateClass}
         level={Math.max(1, Math.floor(Math.sqrt(exp || 0) / 10) + 1)}
-        googlePhotoUrl={auth.currentUser?.photoURL || localStorage.getItem('google_auth_avatar')}
+        googlePhotoUrl={auth.currentUser?.photoURL || null}
         onUpdateUsername={handleUpdateUsername}
         onSelectAvatar={(nextAvatar, isCustom) => {
           setAvatar(nextAvatar);
           setUseCustomAvatarFrame(isCustom);
-          if (isCustom) {
-            localStorage.setItem('pirate_custom_avatar_chosen', 'true');
-          } else {
-            localStorage.removeItem('pirate_custom_avatar_chosen');
-          }
         }}
         onClose={() => setShowProfileAvatarModal(false)}
       />
@@ -18204,10 +17604,8 @@ export default function App() {
 
                 const newGems = Math.max(0, gems - REBUILD_COST_GEMS);
                 setGems(newGems);
-                localStorage.setItem('gems', newGems.toString());
 
                 setPortDestroyed(false);
-                localStorage.setItem('pirate_port_destroyed', 'false');
 
                 const restoredShips = ships.map(s => {
                   const maxH = getShipMaxHeart(s);
@@ -18221,7 +17619,6 @@ export default function App() {
                   };
                 });
                 setShips(restoredShips);
-                localStorage.setItem('pirate_ships', JSON.stringify(restoredShips));
 
                 // Cancel any pending auto-save to avoid race conditions
                 if (saveTimeoutRef.current) {

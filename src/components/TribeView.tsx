@@ -1,9 +1,12 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { supabase } from '../supabase';
 import {
   findTribeByName,
   createTribeDoc,
   updateTribeDoc,
   upsertUserDoc,
+  insertChatMessage,
+  subscribeToChats,
 } from '../services/supabaseDb';
 import { TribeJoinRequest, TribeInvitation } from '../types';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
@@ -1006,42 +1009,88 @@ export default function TribeView({
   const [showManageEmblemPicker, setShowManageEmblemPicker] = useState(false);
   const [showJoinInvitesPanel, setShowJoinInvitesPanel] = useState(false);
   const [statementDraft, setStatementDraft] = useState('');
-  const [myTribeDonations, setMyTribeDonations] = useState<number>(() => {
-    try {
-      return Number(localStorage.getItem('pirate_my_tribe_donations') || '0') || 0;
-    } catch {
-      return 0;
-    }
-  });
-  const [invitedPlayerIds, setInvitedPlayerIds] = useState<string[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem('pirate_tribe_invites') || '[]');
-    } catch {
-      return [];
-    }
-  });
+  const [myTribeDonations, setMyTribeDonations] = useState<number>(0);
+  const [invitedPlayerIds, setInvitedPlayerIds] = useState<string[]>([]);
   const [tribeMessageInput, setTribeMessageInput] = useState('');
   const [isChatInputFocused, setIsChatInputFocused] = useState(false);
-  const [tribeAnnouncements, setTribeAnnouncements] = useState<Array<{ id: string; sender: string; text: string; time: string }>>(() => {
-    try {
-      const key = tribeId ? `pirate_tribe_chat_${tribeId}` : '';
-      return key ? JSON.parse(localStorage.getItem(key) || '[]') : [];
-    } catch {
-      return [];
-    }
-  });
+  const [tribeAnnouncements, setTribeAnnouncements] = useState<Array<{ id: string; sender: string; text: string; time: string }>>([]);
 
   useEffect(() => {
     if (!tribeId) {
       setTribeAnnouncements([]);
       return;
     }
-    try {
-      const saved = JSON.parse(localStorage.getItem(`pirate_tribe_chat_${tribeId}`) || '[]');
-      if (Array.isArray(saved)) setTribeAnnouncements(saved);
-    } catch {
-      setTribeAnnouncements([]);
-    }
+
+    const tribeChannel = `tribe_${tribeId}`;
+    let isMounted = true;
+
+    const loadTribeChats = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('chats')
+          .select('*')
+          .eq('channel', tribeChannel)
+          .order('created_at', { ascending: false })
+          .limit(50);
+
+        if (error) {
+          console.error('[Supabase Tribe Chat Fetch Error]:', error);
+          return;
+        }
+        if (!isMounted) return;
+        const mapped = (data || []).map((row: any) => ({
+          id: String(row.id),
+          sender: String(row.user_name || 'قبطان'),
+          text: String(row.message || ''),
+          time: row.created_at
+            ? new Date(row.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+            : '',
+        }));
+        setTribeAnnouncements(mapped);
+      } catch (err) {
+        console.error('[Supabase Tribe Chat Exception]:', err);
+      }
+    };
+
+    void loadTribeChats();
+
+    const unsubscribe = subscribeToChats(
+      `tribe-chat-${tribeId}`,
+      (eventType, newRow, oldRow) => {
+        if (!isMounted) return;
+        if (eventType === 'DELETE') {
+          const oldId = oldRow?.id ? String(oldRow.id) : null;
+          if (oldId) {
+            setTribeAnnouncements((prev) => prev.filter((item) => item.id !== oldId));
+          }
+          return;
+        }
+        if (!newRow || newRow.channel !== tribeChannel) return;
+        const entry = {
+          id: String(newRow.id),
+          sender: String(newRow.user_name || 'قبطان'),
+          text: String(newRow.message || ''),
+          time: newRow.created_at
+            ? new Date(newRow.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+            : '',
+        };
+        setTribeAnnouncements((prev) => {
+          const exists = prev.some((item) => item.id === entry.id);
+          if (exists) {
+            return prev.map((item) => (item.id === entry.id ? entry : item));
+          }
+          return [entry, ...prev].slice(0, 50);
+        });
+      },
+      (err) => {
+        console.error('[Supabase Tribe Chat Realtime Error]:', err);
+      }
+    );
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
   }, [tribeId]);
 
   const tribeRootRef = useRef<HTMLDivElement | null>(null);
@@ -1053,7 +1102,7 @@ export default function TribeView({
     }
   }, [hasJoinedTribe, screenMode]);
 
-  // Seed default official tribe into directory list if missing (runs once per mount / user change)
+  // Ensure default official tribe exists in Supabase directory if missing (runs once per mount / user change)
   const hasSeededOfficialRef = useRef(false);
   useEffect(() => {
     if (hasSeededOfficialRef.current) return;
@@ -1063,21 +1112,6 @@ export default function TribeView({
       return;
     }
     hasSeededOfficialRef.current = true;
-
-    let parsedLocal: any[] = [];
-    try {
-      const stored = localStorage.getItem('pirate_local_tribes');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          parsedLocal = parsed;
-        }
-      }
-    } catch {}
-
-    const hasOfficialInLocal = parsedLocal.some(
-      (t) => t && (t.name === 'ملوك الأعماق' || t.id === 'official_depth_kings')
-    );
 
     const realCreatedAt = new Date().toISOString();
     const officialTribe = {
@@ -1096,45 +1130,23 @@ export default function TribeView({
       createdAt: realCreatedAt,
     };
 
-    const toMerge = hasOfficialInLocal ? parsedLocal : [officialTribe, ...parsedLocal];
-
     if (setTribes) {
       setTribes((prev) => {
-        const map = new Map<string, any>();
-        prev.forEach((t) => map.set(t.id, t));
-        let changed = false;
-        toMerge.forEach((t) => {
-          if (t && t.id && !map.has(t.id)) {
-            map.set(t.id, t);
-            changed = true;
-          }
-        });
-        return changed ? Array.from(map.values()) : prev;
+        if (prev.some((t) => t.id === officialTribe.id || t.name === 'ملوك الأعماق')) return prev;
+        return [officialTribe, ...prev];
       });
     }
 
-    if (!hasOfficialInLocal) {
-      try {
-        const curList = JSON.parse(localStorage.getItem('pirate_local_tribes') || '[]');
-        if (Array.isArray(curList) && !curList.some((t: any) => t?.name === 'ملوك الأعماق' || t?.id === 'official_depth_kings')) {
-          localStorage.setItem('pirate_local_tribes', JSON.stringify([officialTribe, ...curList]));
-        }
-      } catch {}
-    }
-
     if (currentUser?.uid) {
-      const alreadyKnown = tribes.some((t) => t?.name === 'ملوك الأعماق');
-      if (!alreadyKnown) {
-        findTribeByName('ملوك الأعماق')
-          .then((existing) => {
-            if (!existing) {
-              return createTribeDoc(officialTribe);
-            }
-          })
-          .catch((err) => {
-            console.error('[Supabase TribeView Official Tribe Sync Error]:', err);
-          });
-      }
+      findTribeByName('ملوك الأعماق')
+        .then((existing) => {
+          if (!existing) {
+            return createTribeDoc(officialTribe);
+          }
+        })
+        .catch((err) => {
+          console.error('[Supabase TribeView Official Tribe Sync Error]:', err);
+        });
     }
   }, [currentUser?.uid, setTribes]);
 
@@ -1297,14 +1309,6 @@ export default function TribeView({
       );
     }
     try {
-      const stored = JSON.parse(localStorage.getItem('pirate_local_tribes') || '[]');
-      const exists = stored.some((t: any) => t.id === currentTribe.id);
-      const updated = exists
-        ? stored.map((t: any) => (t.id === currentTribe.id ? { ...t, ...fullPatch } : t))
-        : [{ ...currentTribe, ...fullPatch }, ...stored];
-      localStorage.setItem('pirate_local_tribes', JSON.stringify(updated));
-    } catch {}
-    try {
       await updateTribeDoc(currentTribe.id, fullPatch);
     } catch (err) {
       console.error('[Supabase TribeView Update Error]:', err);
@@ -1318,9 +1322,6 @@ export default function TribeView({
       return;
     }
     setTribeName(trimmed);
-    try {
-      localStorage.setItem('pirate_tribe_name', trimmed);
-    } catch {}
     if (currentUser?.uid) {
       upsertUserDoc(currentUser.uid, { tribeName: trimmed }).catch((err) => {
         console.error('[Supabase TribeView SaveName User Error]:', err);
@@ -1353,11 +1354,7 @@ export default function TribeView({
       return;
     }
     if (!invitedPlayerIds.includes(pId)) {
-      const next = [...invitedPlayerIds, pId];
-      setInvitedPlayerIds(next);
-      try {
-        localStorage.setItem('pirate_tribe_invites', JSON.stringify(next));
-      } catch {}
+      setInvitedPlayerIds((prev) => [...prev, pId]);
     }
     if (onSendTribeInvite) {
       await onSendTribeInvite(player, currentTribe);
@@ -1379,13 +1376,7 @@ export default function TribeView({
     }
 
     setGold((prev) => Math.max(0, prev - amount));
-    setMyTribeDonations((prev) => {
-      const next = prev + amount;
-      try {
-        localStorage.setItem('pirate_my_tribe_donations', String(next));
-      } catch {}
-      return next;
-    });
+    setMyTribeDonations((prev) => prev + amount);
 
     const nextDonations = (currentTribe.donations || 0) + amount;
     const nextPower = (currentTribe.power || 0) + amount;
@@ -1413,22 +1404,6 @@ export default function TribeView({
         )
       );
     }
-    try {
-      const stored = JSON.parse(localStorage.getItem('pirate_local_tribes') || '[]');
-      const updated = stored.map((t: any) =>
-        t.id === currentTribe.id
-          ? {
-              ...t,
-              donations: nextDonations,
-              power: nextPower,
-              level: nextLevel,
-              maxMembers: nextMaxMembers,
-              lastUpdated: nowIso,
-            }
-          : t
-      );
-      localStorage.setItem('pirate_local_tribes', JSON.stringify(updated));
-    } catch {}
 
     if (currentUser?.uid) {
       try {
@@ -1525,14 +1500,6 @@ export default function TribeView({
     setTribeId(tribeUniqueId);
     setTribeName(newTribe.name);
 
-    try {
-      const stored = JSON.parse(localStorage.getItem('pirate_local_tribes') || '[]');
-      localStorage.setItem('pirate_local_tribes', JSON.stringify([newTribe, ...stored]));
-      localStorage.setItem('pirate_tribe_id', tribeUniqueId);
-      localStorage.setItem('pirate_tribe_name', newTribe.name);
-      localStorage.setItem('pirate_my_tribe_donations', '0');
-    } catch {}
-
     setMyTribeDonations(0);
     setNewTribeNameInput('');
     setNewTribeDescInput('');
@@ -1594,10 +1561,6 @@ export default function TribeView({
     if (isMember) {
       setTribeId('');
       setTribeName('');
-      try {
-        localStorage.removeItem('pirate_tribe_id');
-        localStorage.removeItem('pirate_tribe_name');
-      } catch {}
 
       if (currentUser?.uid) {
         upsertUserDoc(currentUser.uid, {
@@ -1623,7 +1586,9 @@ export default function TribeView({
       setScreenMode('menu');
       if (showToast) showToast(`تمت مغادرة قبيلة [${targetTribe.name}].`, 'info');
       if (joinTribe) {
-        joinTribe(targetTribe).catch(() => {});
+        joinTribe(targetTribe).catch((err) => {
+          console.error('[Supabase TribeView Leave Handler Error]:', err);
+        });
       }
       return;
     }
@@ -1661,10 +1626,6 @@ export default function TribeView({
     if (isNpcOfficial || isSelfLeader) {
       setTribeId(targetTribe.id);
       setTribeName(targetTribe.name);
-      try {
-        localStorage.setItem('pirate_tribe_id', targetTribe.id);
-        localStorage.setItem('pirate_tribe_name', targetTribe.name);
-      } catch {}
 
       if (currentUser?.uid) {
         upsertUserDoc(currentUser.uid, {
@@ -1693,7 +1654,9 @@ export default function TribeView({
     }
 
     if (joinTribe) {
-      joinTribe(targetTribe).catch(() => {});
+      joinTribe(targetTribe).catch((err) => {
+        console.error('[Supabase Join Tribe Error]:', err);
+      });
     }
   };
 
@@ -3589,25 +3552,34 @@ export default function TribeView({
 
             {/* Sub-Tab 4: شات القبيلة */}
             {manageTab === 'message' && (() => {
-              const handleSendTribeChat = () => {
+              const handleSendTribeChat = async () => {
                 const msg = tribeMessageInput.trim();
-                if (!msg) return;
-                const entry = {
-                  id: String(Date.now()),
-                  sender: resolveRealUsername(username, currentUser?.displayName, extractEmailUsername(currentUser?.email)),
-                  text: msg,
-                  time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-                };
-                setTribeAnnouncements((prev) => {
-                  const next = [entry, ...prev];
-                  try {
-                    if (currentTribe?.id) {
-                      localStorage.setItem(`pirate_tribe_chat_${currentTribe.id}`, JSON.stringify(next));
-                    }
-                  } catch {}
-                  return next;
-                });
+                if (!msg || !currentTribe?.id) return;
+                const senderName = resolveRealUsername(username, currentUser?.displayName, extractEmailUsername(currentUser?.email));
                 setTribeMessageInput('');
+                try {
+                  const inserted = await insertChatMessage({
+                    userId: currentUser?.uid || 'anon',
+                    userName: senderName,
+                    userAvatar: currentTribe.emblem || '👑',
+                    message: msg,
+                    channel: `tribe_${currentTribe.id}`,
+                  });
+                  if (inserted) {
+                    const entry = {
+                      id: String(inserted.id),
+                      sender: senderName,
+                      text: msg,
+                      time: new Date(inserted.created_at || Date.now()).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+                    };
+                    setTribeAnnouncements((prev) =>
+                      prev.some((p) => p.id === entry.id) ? prev : [entry, ...prev].slice(0, 50)
+                    );
+                  }
+                } catch (err) {
+                  console.error('[Supabase Tribe Chat Send Error]:', err);
+                  if (showToast) showToast('⚠️ تعذر إرسال رسالة القبيلة إلى الخادم!', 'error');
+                }
                 if (sendChatMessage) {
                   sendChatMessage(`قبيلة [${currentTribe.name}]`, currentTribe.emblem || '👑', `@${username}: ${msg}`);
                 }

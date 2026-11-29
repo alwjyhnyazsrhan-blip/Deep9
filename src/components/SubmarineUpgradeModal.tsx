@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { X, ShieldCheck, AlertTriangle, CheckCircle2, Sparkles, ArrowLeft } from 'lucide-react';
 import { ShipState } from '../types';
 import {
@@ -33,8 +33,9 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
   initialShipId,
   onClose,
 }) => {
-  const ownedSubmarines = ships.filter(
-    (s) => s.exists && typeof s.level === 'number' && s.level >= 32 && s.level <= 37
+  const ownedSubmarines = useMemo(
+    () => ships.filter((s) => s.exists && typeof s.level === 'number' && s.level >= 32 && s.level <= 37),
+    [ships]
   );
 
   const [selectedShipId, setSelectedShipId] = useState<string>(() => {
@@ -150,9 +151,6 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
       onLocalApply: () => {
         setGold((prev) => prev - rule.cost);
         setShips(updatedShips);
-        try {
-          localStorage.setItem('pirate_ships_v2', JSON.stringify(updatedShips));
-        } catch {}
       },
     });
 
@@ -166,9 +164,6 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
       setGold(res.newGold);
     }
     setShips(updatedShips);
-    try {
-      localStorage.setItem('pirate_ships_v2', JSON.stringify(updatedShips));
-    } catch {}
 
     if (succeeded) {
       setAttemptResult({

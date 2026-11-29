@@ -869,10 +869,6 @@ async function startServer() {
               window.opener.postMessage(responsePayload, '*');
               window.close();
             } else {
-              localStorage.setItem('google_auth_token', responsePayload.token);
-              localStorage.setItem('google_auth_email', responsePayload.user.email);
-              localStorage.setItem('google_auth_name', responsePayload.user.name);
-              localStorage.setItem('google_auth_avatar', responsePayload.user.avatarImg || '');
               window.location.href = '/';
             }
           </script>

@@ -256,11 +256,6 @@ export default function PirateShop({
 
   const filteredRecharge = RECHARGE_PACKAGES;
 
-  const getPendingStorageKey = useCallback(() => {
-    const uid = auth.currentUser?.uid || 'anon';
-    return `kingofdeep_pending_recharge_${uid}`;
-  }, []);
-
   const loadPaymentConfig = useCallback(async (): Promise<PaymentConfigState> => {
     try {
       const resp = await fetch('/api/payments/config');
@@ -353,8 +348,6 @@ export default function PirateShop({
           },
         });
 
-        localStorage.removeItem(getPendingStorageKey());
-
         if (!txRes.success) {
           setPaymentError(txRes.error || 'تعذر قيد الجواهر بعد التحقق من الدفع.');
           setPaymentStep('error');
@@ -377,7 +370,7 @@ export default function PirateShop({
         return false;
       }
     },
-    [getPendingStorageKey, setGems, setWeapons, weapons]
+    [setGems, setWeapons, weapons]
   );
 
   useEffect(() => {
@@ -404,20 +397,8 @@ export default function PirateShop({
     }
 
     if ((providerParam === 'stripe' || providerParam === 'moyasar') && auth.currentUser) {
-      let gatewayId = sessionParam || '';
-      let pkgId = packageParam || '';
-      if (!gatewayId) {
-        try {
-          const savedRaw = localStorage.getItem(getPendingStorageKey());
-          if (savedRaw) {
-            const saved = JSON.parse(savedRaw);
-            gatewayId = saved?.gatewayId || '';
-            pkgId = pkgId || saved?.packageId || '';
-          }
-        } catch {
-          // ignore
-        }
-      }
+      const gatewayId = sessionParam || checkoutOrder?.gatewayId || '';
+      const pkgId = packageParam || checkoutOrder?.packageId || '';
       const matchedPkg = RECHARGE_PACKAGES.find((p) => p.id === pkgId) || RECHARGE_PACKAGES[0];
       if (gatewayId && matchedPkg) {
         setShopSubTab('recharge');
@@ -431,7 +412,7 @@ export default function PirateShop({
       }
       window.history.replaceState({}, '', window.location.pathname);
     }
-  }, [getPendingStorageKey, verifyAndCreditOrder]);
+  }, [checkoutOrder?.gatewayId, checkoutOrder?.packageId, verifyAndCreditOrder]);
 
   const handlePay = async (pkg: RechargePackage) => {
     if (!isNetworkOnline()) {
@@ -513,7 +494,6 @@ export default function PirateShop({
         title: payingItem.title,
         price: payingItem.price,
       };
-      localStorage.setItem(getPendingStorageKey(), JSON.stringify(pending));
       setCheckoutOrder(pending);
       setPaymentStep('checkout');
     } catch {
@@ -534,8 +514,7 @@ export default function PirateShop({
       });
       return;
     }
-    const savedRaw = localStorage.getItem(getPendingStorageKey());
-    if (!savedRaw) {
+    if (!checkoutOrder?.gatewayId || !checkoutOrder?.provider || !checkoutOrder?.packageId) {
       setRestoreBanner({
         type: 'info',
         message: 'لا توجد أي فواتير دفع حقيقية معلقة بانتظار التأكيد على هذا الحساب.',
@@ -543,17 +522,10 @@ export default function PirateShop({
       return;
     }
     try {
-      const saved: PendingCheckoutOrder = JSON.parse(savedRaw);
-      if (!saved?.gatewayId || !saved?.provider || !saved?.packageId) {
-        localStorage.removeItem(getPendingStorageKey());
-        setRestoreBanner({ type: 'info', message: 'لا توجد عمليات دفع صالحة للاسترجاع.' });
-        return;
-      }
       setIsRestoringOrder(true);
-      const pkg = RECHARGE_PACKAGES.find((p) => p.id === saved.packageId) || RECHARGE_PACKAGES[0];
+      const pkg = RECHARGE_PACKAGES.find((p) => p.id === checkoutOrder.packageId) || RECHARGE_PACKAGES[0];
       setPayingItem(pkg);
-      setCheckoutOrder(saved);
-      const ok = await verifyAndCreditOrder(saved);
+      const ok = await verifyAndCreditOrder(checkoutOrder);
       if (ok) {
         setRestoreBanner({
           type: 'success',
@@ -1112,11 +1084,7 @@ export default function PirateShop({
                         if (gems >= item.price) {
                           setGems(prev => prev - item.price);
                           if (setShieldInventory) {
-                            setShieldInventory(prev => {
-                              const next = { ...prev, [item.key]: (prev[item.key] || 0) + 1 };
-                              try { localStorage.setItem('pirate_shield_inventory', JSON.stringify(next)); } catch (e) {}
-                              return next;
-                            });
+                            setShieldInventory(prev => ({ ...prev, [item.key]: (prev[item.key] || 0) + 1 }));
                           }
                           alert(`🛡️ تم شراء [${item.title}] وإضافته للمخزن بنجاح!`);
                         } else {

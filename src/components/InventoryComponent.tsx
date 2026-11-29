@@ -500,42 +500,30 @@ export default function InventoryComponent({
   const [activeTab, setActiveTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>('crew');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Local inventory quantities fallback for crew buffs & shields
-  const [localCrewInventory, setLocalCrewInventory] = useState<Record<string, number>>(() => {
-    try {
-      const saved = localStorage.getItem('pirate_crew_inventory');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {}
-    return {
-      guide: 1,
-      luck: 1,
-      sailor: 0,
-      thief: 1,
-      cop: 1,
-      merchant: 0,
-      fixer_sm: 0,
-      fixer_md: 0,
-      fixer_lg: 0,
-      fixer_epic: 0,
-      market_expert: 1,
-      gold_fisher: 1,
-    };
+  // Crew buffs & shields state when uncontrolled
+  const [localCrewInventory, setLocalCrewInventory] = useState<Record<string, number>>({
+    guide: 1,
+    luck: 1,
+    sailor: 0,
+    thief: 1,
+    cop: 1,
+    merchant: 0,
+    fixer_sm: 0,
+    fixer_md: 0,
+    fixer_lg: 0,
+    fixer_epic: 0,
+    market_expert: 1,
+    gold_fisher: 1,
   });
 
-  const [localShieldInventory, setLocalShieldInventory] = useState<Record<string, number>>(() => {
-    try {
-      const saved = localStorage.getItem('pirate_shield_inventory');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {}
-    return {
-      shield_4h: 1,
-      shield_1d: 0,
-      shield_2d: 0,
-      anti_nuke: 0,
-      anti_emp: 0,
-      disable_anti_range: 0,
-      disable_anti_core: 0,
-    };
+  const [localShieldInventory, setLocalShieldInventory] = useState<Record<string, number>>({
+    shield_4h: 1,
+    shield_1d: 0,
+    shield_2d: 0,
+    anti_nuke: 0,
+    anti_emp: 0,
+    disable_anti_range: 0,
+    disable_anti_core: 0,
   });
 
   const crewInventory = propCrewInventory || localCrewInventory;
@@ -549,30 +537,8 @@ export default function InventoryComponent({
   const [invCrewBuyMultipliers, setInvCrewBuyMultipliers] = useState<Record<string, number>>({});
   const [globalInvCrewMultiplier, setGlobalInvCrewMultiplier] = useState<number>(1);
 
-  // Pokedex / Discovery Log state
-  const [pokedexData, setPokedexData] = useState<PokedexFish[]>(() => {
-    try {
-      const saved = localStorage.getItem('aamaaq_pokedex_collection');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return INITIAL_POKEDEX_CATALOG;
-  });
-
-  // Save to localStorage when pokedexData updates
-  useEffect(() => {
-    try {
-      localStorage.setItem('aamaaq_pokedex_collection', JSON.stringify(pokedexData));
-    } catch (e) {
-      console.error(e);
-    }
-  }, [pokedexData]);
+  // Pokedex / Discovery Log state (in-memory)
+  const [pokedexData, setPokedexData] = useState<PokedexFish[]>(INITIAL_POKEDEX_CATALOG);
 
   // Pokedex filter & search
   const [pokedexFilter, setPokedexFilter] = useState<'all' | 'discovered' | 'undiscovered' | 'common' | 'rare' | 'legendary'>('all');
@@ -592,59 +558,47 @@ export default function InventoryComponent({
       showToast(`⚠️ لا تمتلك [${name}]! يمكن شراؤه من المتجر.`);
       return;
     }
-    setCrewInventory(prev => {
-      const next = {
-        ...prev,
-        [id]: Math.max(0, (prev[id] || 0) - 1),
-        ...(id === 'cop' ? { police: Math.max(0, (prev.police || prev.cop || 0) - 1) } : {}),
-        ...(id === 'police' ? { cop: Math.max(0, (prev.cop || prev.police || 0) - 1) } : {}),
-        ...(id === 'sailor' ? { sailors: Math.max(0, (prev.sailors || prev.sailor || 0) - 1) } : {}),
-        ...(id === 'sailors' ? { sailor: Math.max(0, (prev.sailor || prev.sailors || 0) - 1) } : {}),
-        ...(id === 'gold_fisher' ? { golden_hunter: Math.max(0, (prev.golden_hunter || prev.gold_fisher || 0) - 1) } : {}),
-        ...(id === 'golden_hunter' ? { gold_fisher: Math.max(0, (prev.gold_fisher || prev.golden_hunter || 0) - 1) } : {})
-      };
-      localStorage.setItem('pirate_crew_inventory', JSON.stringify(next));
-      return next;
-    });
+    setCrewInventory(prev => ({
+      ...prev,
+      [id]: Math.max(0, (prev[id] || 0) - 1),
+      ...(id === 'cop' ? { police: Math.max(0, (prev.police || prev.cop || 0) - 1) } : {}),
+      ...(id === 'police' ? { cop: Math.max(0, (prev.cop || prev.police || 0) - 1) } : {}),
+      ...(id === 'sailor' ? { sailors: Math.max(0, (prev.sailors || prev.sailor || 0) - 1) } : {}),
+      ...(id === 'sailors' ? { sailor: Math.max(0, (prev.sailor || prev.sailors || 0) - 1) } : {}),
+      ...(id === 'gold_fisher' ? { golden_hunter: Math.max(0, (prev.golden_hunter || prev.gold_fisher || 0) - 1) } : {}),
+      ...(id === 'golden_hunter' ? { gold_fisher: Math.max(0, (prev.gold_fisher || prev.golden_hunter || 0) - 1) } : {})
+    }));
 
-    setCrewServices(prev => {
-      const next = {
-        ...prev,
-        [id]: true,
-        ...(id === 'cop' ? { police: true } : {}),
-        ...(id === 'police' ? { cop: true } : {}),
-        ...(id === 'sailor' ? { sailors: true } : {}),
-        ...(id === 'sailors' ? { sailor: true } : {}),
-        ...(id === 'gold_fisher' ? { golden_hunter: true } : {}),
-        ...(id === 'golden_hunter' ? { gold_fisher: true } : {})
-      };
-      localStorage.setItem('pirate_crew_services', JSON.stringify(next));
-      return next;
-    });
+    setCrewServices(prev => ({
+      ...prev,
+      [id]: true,
+      ...(id === 'cop' ? { police: true } : {}),
+      ...(id === 'police' ? { cop: true } : {}),
+      ...(id === 'sailor' ? { sailors: true } : {}),
+      ...(id === 'sailors' ? { sailor: true } : {}),
+      ...(id === 'gold_fisher' ? { golden_hunter: true } : {}),
+      ...(id === 'golden_hunter' ? { gold_fisher: true } : {})
+    }));
     showToast(`✅ تم استخدام [${name}] بنجاح وتفعيل خصائصه في أسطولك!`);
   };
 
   const buyOrUseWeapon = async (id: string, name: string, price: number, costType: 'gold' | 'gems' = 'gold') => {
     const currentQty = weapons[id] || (id === 'adBomb' ? weapons.emp_bomb : 0) || (id === 'emp_bomb' ? weapons.adBomb : 0) || (id === 'atomicBomb' ? weapons.nuke_bomb : 0) || (id === 'nuke_bomb' ? weapons.atomicBomb : 0) || (id === 'smallRocket' ? weapons.small_missile : 0) || (id === 'small_missile' ? weapons.smallRocket : 0) || (id === 'mediumRocket' ? weapons.medium_missile : 0) || (id === 'medium_missile' ? weapons.mediumRocket : 0) || (id === 'largeRocket' ? weapons.large_missile : 0) || (id === 'large_missile' ? weapons.largeRocket : 0) || 0;
     if (currentQty > 0) {
-      setWeapons(prev => {
-        const next = {
-          ...prev,
-          [id]: Math.max(0, (prev[id] || 0) - 1),
-          ...(id === 'adBomb' ? { emp_bomb: Math.max(0, (prev.emp_bomb || prev.adBomb || 0) - 1) } : {}),
-          ...(id === 'emp_bomb' ? { adBomb: Math.max(0, (prev.adBomb || prev.emp_bomb || 0) - 1) } : {}),
-          ...(id === 'atomicBomb' ? { nuke_bomb: Math.max(0, (prev.nuke_bomb || prev.atomicBomb || 0) - 1) } : {}),
-          ...(id === 'nuke_bomb' ? { atomicBomb: Math.max(0, (prev.atomicBomb || prev.nuke_bomb || 0) - 1) } : {}),
-          ...(id === 'smallRocket' ? { small_missile: Math.max(0, (prev.small_missile || prev.smallRocket || 0) - 1) } : {}),
-          ...(id === 'small_missile' ? { smallRocket: Math.max(0, (prev.smallRocket || prev.small_missile || 0) - 1) } : {}),
-          ...(id === 'mediumRocket' ? { medium_missile: Math.max(0, (prev.medium_missile || prev.mediumRocket || 0) - 1) } : {}),
-          ...(id === 'medium_missile' ? { mediumRocket: Math.max(0, (prev.mediumRocket || prev.medium_missile || 0) - 1) } : {}),
-          ...(id === 'largeRocket' ? { large_missile: Math.max(0, (prev.large_missile || prev.largeRocket || 0) - 1) } : {}),
-          ...(id === 'large_missile' ? { largeRocket: Math.max(0, (prev.largeRocket || prev.large_missile || 0) - 1) } : {})
-        };
-        localStorage.setItem('pirate_weapons', JSON.stringify(next));
-        return next;
-      });
+      setWeapons(prev => ({
+        ...prev,
+        [id]: Math.max(0, (prev[id] || 0) - 1),
+        ...(id === 'adBomb' ? { emp_bomb: Math.max(0, (prev.emp_bomb || prev.adBomb || 0) - 1) } : {}),
+        ...(id === 'emp_bomb' ? { adBomb: Math.max(0, (prev.adBomb || prev.emp_bomb || 0) - 1) } : {}),
+        ...(id === 'atomicBomb' ? { nuke_bomb: Math.max(0, (prev.nuke_bomb || prev.atomicBomb || 0) - 1) } : {}),
+        ...(id === 'nuke_bomb' ? { atomicBomb: Math.max(0, (prev.atomicBomb || prev.nuke_bomb || 0) - 1) } : {}),
+        ...(id === 'smallRocket' ? { small_missile: Math.max(0, (prev.small_missile || prev.smallRocket || 0) - 1) } : {}),
+        ...(id === 'small_missile' ? { smallRocket: Math.max(0, (prev.smallRocket || prev.small_missile || 0) - 1) } : {}),
+        ...(id === 'mediumRocket' ? { medium_missile: Math.max(0, (prev.medium_missile || prev.mediumRocket || 0) - 1) } : {}),
+        ...(id === 'medium_missile' ? { mediumRocket: Math.max(0, (prev.mediumRocket || prev.medium_missile || 0) - 1) } : {}),
+        ...(id === 'largeRocket' ? { large_missile: Math.max(0, (prev.large_missile || prev.largeRocket || 0) - 1) } : {}),
+        ...(id === 'large_missile' ? { largeRocket: Math.max(0, (prev.largeRocket || prev.large_missile || 0) - 1) } : {})
+      }));
       showToast(`🚀 تم إطلاق [${name}] على الأهداف بنجاح!`);
     } else {
       if (handlePurchase) {
@@ -659,19 +613,15 @@ export default function InventoryComponent({
         if (costType === 'gems') {
           if (gems >= price) {
             setGems(prev => prev - price);
-            setWeapons(prev => {
-              const next = {
-                ...prev,
-                [id]: (prev[id] || 0) + 1,
-                ...(id === 'adBomb' ? { emp_bomb: (prev.emp_bomb || 0) + 1 } : {}),
-                ...(id === 'atomicBomb' ? { nuke_bomb: (prev.nuke_bomb || 0) + 1 } : {}),
-                ...(id === 'smallRocket' ? { small_missile: (prev.small_missile || 0) + 1 } : {}),
-                ...(id === 'mediumRocket' ? { medium_missile: (prev.medium_missile || 0) + 1 } : {}),
-                ...(id === 'largeRocket' ? { large_missile: (prev.large_missile || 0) + 1 } : {})
-              };
-              localStorage.setItem('pirate_weapons', JSON.stringify(next));
-              return next;
-            });
+            setWeapons(prev => ({
+              ...prev,
+              [id]: (prev[id] || 0) + 1,
+              ...(id === 'adBomb' ? { emp_bomb: (prev.emp_bomb || 0) + 1 } : {}),
+              ...(id === 'atomicBomb' ? { nuke_bomb: (prev.nuke_bomb || 0) + 1 } : {}),
+              ...(id === 'smallRocket' ? { small_missile: (prev.small_missile || 0) + 1 } : {}),
+              ...(id === 'mediumRocket' ? { medium_missile: (prev.medium_missile || 0) + 1 } : {}),
+              ...(id === 'largeRocket' ? { large_missile: (prev.large_missile || 0) + 1 } : {})
+            }));
             showToast(`💎 تم شراء [${name}] بمبلغ ${price} جوهرة!`);
           } else {
             showToast(`❌ الجواهر غير كافية! تحتاج إلى ${price} 💎 جوهرة.`);
@@ -679,19 +629,15 @@ export default function InventoryComponent({
         } else {
           if (gold >= price) {
             setGold(prev => prev - price);
-            setWeapons(prev => {
-              const next = {
-                ...prev,
-                [id]: (prev[id] || 0) + 1,
-                ...(id === 'adBomb' ? { emp_bomb: (prev.emp_bomb || 0) + 1 } : {}),
-                ...(id === 'atomicBomb' ? { nuke_bomb: (prev.nuke_bomb || 0) + 1 } : {}),
-                ...(id === 'smallRocket' ? { small_missile: (prev.small_missile || 0) + 1 } : {}),
-                ...(id === 'mediumRocket' ? { medium_missile: (prev.medium_missile || 0) + 1 } : {}),
-                ...(id === 'largeRocket' ? { large_missile: (prev.large_missile || 0) + 1 } : {})
-              };
-              localStorage.setItem('pirate_weapons', JSON.stringify(next));
-              return next;
-            });
+            setWeapons(prev => ({
+              ...prev,
+              [id]: (prev[id] || 0) + 1,
+              ...(id === 'adBomb' ? { emp_bomb: (prev.emp_bomb || 0) + 1 } : {}),
+              ...(id === 'atomicBomb' ? { nuke_bomb: (prev.nuke_bomb || 0) + 1 } : {}),
+              ...(id === 'smallRocket' ? { small_missile: (prev.small_missile || 0) + 1 } : {}),
+              ...(id === 'mediumRocket' ? { medium_missile: (prev.medium_missile || 0) + 1 } : {}),
+              ...(id === 'largeRocket' ? { large_missile: (prev.large_missile || 0) + 1 } : {})
+            }));
             showToast(`🪙 تم شراء [${name}] بمبلغ ${price.toLocaleString()} ذهب!`);
           } else {
             showToast(`❌ الذهب غير كافٍ! تحتاج إلى ${price.toLocaleString()} 🪙 ذهب.`);
@@ -716,19 +662,15 @@ export default function InventoryComponent({
       if (costType === 'gems') {
         if (gems >= totalPrice) {
           setGems(prev => prev - totalPrice);
-          setWeapons(prev => {
-            const next = {
-              ...prev,
-              [id]: (prev[id] || 0) + quantity,
-              ...(id === 'adBomb' ? { emp_bomb: (prev.emp_bomb || 0) + quantity } : {}),
-              ...(id === 'atomicBomb' ? { nuke_bomb: (prev.nuke_bomb || 0) + quantity } : {}),
-              ...(id === 'smallRocket' ? { small_missile: (prev.small_missile || 0) + quantity } : {}),
-              ...(id === 'mediumRocket' ? { medium_missile: (prev.medium_missile || 0) + quantity } : {}),
-              ...(id === 'largeRocket' ? { large_missile: (prev.large_missile || 0) + quantity } : {})
-            };
-            localStorage.setItem('pirate_weapons', JSON.stringify(next));
-            return next;
-          });
+          setWeapons(prev => ({
+            ...prev,
+            [id]: (prev[id] || 0) + quantity,
+            ...(id === 'adBomb' ? { emp_bomb: (prev.emp_bomb || 0) + quantity } : {}),
+            ...(id === 'atomicBomb' ? { nuke_bomb: (prev.nuke_bomb || 0) + quantity } : {}),
+            ...(id === 'smallRocket' ? { small_missile: (prev.small_missile || 0) + quantity } : {}),
+            ...(id === 'mediumRocket' ? { medium_missile: (prev.medium_missile || 0) + quantity } : {}),
+            ...(id === 'largeRocket' ? { large_missile: (prev.large_missile || 0) + quantity } : {})
+          }));
           showToast(`💎 تم شراء (${quantity}x) من [${name}] بمبلغ ${totalPrice} جوهرة!`);
         } else {
           showToast(`❌ الجواهر غير كافية! تحتاج إلى ${totalPrice} 💎 جوهرة.`);
@@ -736,19 +678,15 @@ export default function InventoryComponent({
       } else {
         if (gold >= totalPrice) {
           setGold(prev => prev - totalPrice);
-          setWeapons(prev => {
-            const next = {
-              ...prev,
-              [id]: (prev[id] || 0) + quantity,
-              ...(id === 'adBomb' ? { emp_bomb: (prev.emp_bomb || 0) + quantity } : {}),
-              ...(id === 'atomicBomb' ? { nuke_bomb: (prev.nuke_bomb || 0) + quantity } : {}),
-              ...(id === 'smallRocket' ? { small_missile: (prev.small_missile || 0) + quantity } : {}),
-              ...(id === 'mediumRocket' ? { medium_missile: (prev.medium_missile || 0) + quantity } : {}),
-              ...(id === 'largeRocket' ? { large_missile: (prev.large_missile || 0) + quantity } : {})
-            };
-            localStorage.setItem('pirate_weapons', JSON.stringify(next));
-            return next;
-          });
+          setWeapons(prev => ({
+            ...prev,
+            [id]: (prev[id] || 0) + quantity,
+            ...(id === 'adBomb' ? { emp_bomb: (prev.emp_bomb || 0) + quantity } : {}),
+            ...(id === 'atomicBomb' ? { nuke_bomb: (prev.nuke_bomb || 0) + quantity } : {}),
+            ...(id === 'smallRocket' ? { small_missile: (prev.small_missile || 0) + quantity } : {}),
+            ...(id === 'mediumRocket' ? { medium_missile: (prev.medium_missile || 0) + quantity } : {}),
+            ...(id === 'largeRocket' ? { large_missile: (prev.large_missile || 0) + quantity } : {})
+          }));
           showToast(`🪙 تم شراء (${quantity}x) من [${name}] بمبلغ ${totalPrice.toLocaleString()} ذهب!`);
         } else {
           showToast(`❌ الذهب غير كافٍ! تحتاج إلى ${totalPrice.toLocaleString()} 🪙 ذهب.`);
@@ -772,14 +710,10 @@ export default function InventoryComponent({
       if (costType === 'gems') {
         if (gems >= totalPrice) {
           setGems(prev => prev - totalPrice);
-          setCrewInventory(prev => {
-            const next = {
-              ...prev,
-              [id]: (prev[id] || 0) + quantity
-            };
-            localStorage.setItem('pirate_crew_inventory', JSON.stringify(next));
-            return next;
-          });
+          setCrewInventory(prev => ({
+            ...prev,
+            [id]: (prev[id] || 0) + quantity
+          }));
           showToast(`💎 تم شراء وتوظيف (${quantity}x) من [${name}] بمبلغ ${totalPrice} جوهرة!`);
         } else {
           showToast(`❌ الجواهر غير كافية! تحتاج إلى ${totalPrice} 💎 جوهرة.`);
@@ -787,14 +721,10 @@ export default function InventoryComponent({
       } else {
         if (gold >= totalPrice) {
           setGold(prev => prev - totalPrice);
-          setCrewInventory(prev => {
-            const next = {
-              ...prev,
-              [id]: (prev[id] || 0) + quantity
-            };
-            localStorage.setItem('pirate_crew_inventory', JSON.stringify(next));
-            return next;
-          });
+          setCrewInventory(prev => ({
+            ...prev,
+            [id]: (prev[id] || 0) + quantity
+          }));
           showToast(`🪙 تم شراء وتوظيف (${quantity}x) من [${name}] بمبلغ ${totalPrice.toLocaleString()} ذهب!`);
         } else {
           showToast(`❌ الذهب غير كافٍ! تحتاج إلى ${totalPrice.toLocaleString()} 🪙 ذهب.`);
@@ -809,11 +739,7 @@ export default function InventoryComponent({
       showToast(`⚠️ لا تمتلك [${name}]! يمكنك شراؤه من متجر الحصون.`);
       return;
     }
-    setShieldInventory(prev => {
-      const next = { ...prev, [id]: Math.max(0, (prev[id] || 0) - 1) };
-      localStorage.setItem('pirate_shield_inventory', JSON.stringify(next));
-      return next;
-    });
+    setShieldInventory(prev => ({ ...prev, [id]: Math.max(0, (prev[id] || 0) - 1) }));
     showToast(`🛡️ تم تفعيل درع الحماية [${name}] وتأمينه على مينائك!`);
   };
 

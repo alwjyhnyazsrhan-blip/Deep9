@@ -77,21 +77,17 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
     }
     const normKey = normalizeCrewId(crewId);
     if (setShips) {
-      setShips(prev => {
-        const updated = prev.map(s => {
-          if (s.id === shipId) {
-            const current = s.assignedCrew || [];
-            return {
-              ...s,
-              assignedCrew: current.filter(c => c !== normKey && c !== crewId),
-              crewPower: Math.max(0, (s.crewPower || 0) - 15)
-            };
-          }
-          return s;
-        });
-        localStorage.setItem('pirate_ships_v2', JSON.stringify(updated));
-        return updated;
-      });
+      setShips(prev => prev.map(s => {
+        if (s.id === shipId) {
+          const current = s.assignedCrew || [];
+          return {
+            ...s,
+            assignedCrew: current.filter(c => c !== normKey && c !== crewId),
+            crewPower: Math.max(0, (s.crewPower || 0) - 15)
+          };
+        }
+        return s;
+      }));
     }
   };
 
@@ -102,18 +98,14 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
     }
     const normKey = normalizeCrewId(crewId);
     if (setShips) {
-      setShips(prev => {
-        const updated = prev.map(s => {
-          const current = s.assignedCrew || [];
-          return {
-            ...s,
-            assignedCrew: current.filter(c => c !== normKey && c !== crewId),
-            crewPower: Math.max(0, (s.crewPower || 0) - (current.includes(normKey) ? 15 : 0))
-          };
-        });
-        localStorage.setItem('pirate_ships_v2', JSON.stringify(updated));
-        return updated;
-      });
+      setShips(prev => prev.map(s => {
+        const current = s.assignedCrew || [];
+        return {
+          ...s,
+          assignedCrew: current.filter(c => c !== normKey && c !== crewId),
+          crewPower: Math.max(0, (s.crewPower || 0) - (current.includes(normKey) ? 15 : 0))
+        };
+      }));
     }
     if (setCrewServices) {
       setCrewServices(prev => {
@@ -122,7 +114,6 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
           updated.golden_hunter = false;
           updated.gold_fisher = false;
         }
-        localStorage.setItem('pirate_crew_services', JSON.stringify(updated));
         return updated;
       });
     }
@@ -130,19 +121,15 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
 
   const handleSelectExpectedFish = (shipId: string, fishName: string) => {
     if (setShips) {
-      setShips(prev => {
-        const updated = prev.map(s => {
-          if (s.id === shipId) {
-            return {
-              ...s,
-              expectedFish: fishName
-            };
-          }
-          return s;
-        });
-        localStorage.setItem('pirate_ships_v2', JSON.stringify(updated));
-        return updated;
-      });
+      setShips(prev => prev.map(s => {
+        if (s.id === shipId) {
+          return {
+            ...s,
+            expectedFish: fishName
+          };
+        }
+        return s;
+      }));
     }
   };
 
@@ -153,23 +140,19 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
     }
     const normKey = normalizeCrewId(crewId);
     if (setShips) {
-      setShips(prev => {
-        const updated = prev.map(s => {
-          if (s.exists) {
-            const current = s.assignedCrew || [];
-            const newCrew = current.includes(normKey) ? current : [...current, normKey];
-            return {
-              ...s,
-              assignedCrew: newCrew,
-              crewPower: (s.crewPower || 0) + (current.includes(normKey) ? 0 : 15),
-              autoFishingPaused: false
-            };
-          }
-          return s;
-        });
-        localStorage.setItem('pirate_ships_v2', JSON.stringify(updated));
-        return updated;
-      });
+      setShips(prev => prev.map(s => {
+        if (s.exists) {
+          const current = s.assignedCrew || [];
+          const newCrew = current.includes(normKey) ? current : [...current, normKey];
+          return {
+            ...s,
+            assignedCrew: newCrew,
+            crewPower: (s.crewPower || 0) + (current.includes(normKey) ? 0 : 15),
+            autoFishingPaused: false
+          };
+        }
+        return s;
+      }));
     }
     if (setCrewServices) {
       setCrewServices(prev => {
@@ -178,7 +161,6 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
           updated.golden_hunter = true;
           updated.gold_fisher = true;
         }
-        localStorage.setItem('pirate_crew_services', JSON.stringify(updated));
         return updated;
       });
     }
@@ -210,9 +192,6 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
         return s;
       });
       if (!needsUpdate) return prev;
-      try {
-        localStorage.setItem('pirate_ships_v2', JSON.stringify(cleaned));
-      } catch {}
       return cleaned;
     });
   }, [isOpen, setShips]);
@@ -1102,11 +1081,7 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                                 onToggleAutoFishing(selectedShipId);
                               } else {
                                 if (setShips) {
-                                  setShips(prev => {
-                                    const updated = prev.map(s => ({ ...s, autoFishingPaused: !s.autoFishingPaused }));
-                                    localStorage.setItem('pirate_ships_v2', JSON.stringify(updated));
-                                    return updated;
-                                  });
+                                  setShips(prev => prev.map(s => ({ ...s, autoFishingPaused: !s.autoFishingPaused })));
                                 }
                               }
                             }}

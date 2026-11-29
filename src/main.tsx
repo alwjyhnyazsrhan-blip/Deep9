@@ -35,16 +35,6 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
     }
   };
 
-  handleResetStorage = () => {
-    try {
-      localStorage.clear();
-      sessionStorage.clear();
-    } catch (e) {
-      console.warn('Could not clear storage:', e);
-    }
-    this.handleReload();
-  };
-
   render() {
     if (this.state.hasError) {
       return (
@@ -75,7 +65,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
               تعذر استئناف رحلة اللعبة
             </h2>
             <p style={{ fontSize: '13px', color: '#94a3b8', lineHeight: '1.6', marginBottom: '16px' }}>
-              حدث تعذر غير متوقع أثناء تشغيل واجهة اللعبة. اضغط على زر التحديث لتفريغ الذاكرة المؤقتة واستئناف التشغيل.
+              حدث تعذر غير متوقع أثناء تشغيل واجهة اللعبة. اضغط على زر التحديث لإعادة التحميل من السيرفر مباشرة.
             </p>
             <div style={{
               background: 'rgba(0,0,0,0.4)',
@@ -105,21 +95,6 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
                 }}
               >
                 تحديث اللعبة 🔄
-              </button>
-              <button
-                onClick={this.handleResetStorage}
-                style={{
-                  background: 'rgba(239, 68, 68, 0.2)',
-                  color: '#fca5a5',
-                  border: '1px solid #ef4444',
-                  padding: '10px 16px',
-                  borderRadius: '10px',
-                  fontWeight: 'bold',
-                  fontSize: '13px',
-                  cursor: 'pointer'
-                }}
-              >
-                إعادة ضبط الذاكرة ⚙️
               </button>
             </div>
           </div>

@@ -89,15 +89,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [showReportModal, setShowReportModal] = useState(false);
   const [selectedWhisperPlayer, setSelectedWhisperPlayer] = useState<string>('');
 
-  // Blocked users
-  const [blockedUsers, setBlockedUsers] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('blocked_chat_users');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Blocked users (in-memory session list)
+  const [blockedUsers, setBlockedUsers] = useState<string[]>([]);
   const [userToBlock, setUserToBlock] = useState('');
 
   // Report state
@@ -132,11 +125,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
     if (!blockedUsers.includes(cleanName)) {
       const updated = [...blockedUsers, cleanName];
       setBlockedUsers(updated);
-      try {
-        localStorage.setItem('blocked_chat_users', JSON.stringify(updated));
-      } catch (e) {
-        console.error(e);
-      }
       if (showToast) {
         showToast(`تم حظر اللاعب @${cleanName} بنجاح`, 'success');
       }
@@ -147,11 +135,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const handleUnblockUser = (username: string) => {
     const updated = blockedUsers.filter(u => u !== username);
     setBlockedUsers(updated);
-    try {
-      localStorage.setItem('blocked_chat_users', JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
-    }
     if (showToast) {
       showToast(`تم إلغاء حظر @${username}`, 'success');
     }

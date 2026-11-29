@@ -126,7 +126,9 @@ export async function findUsersByEmail(email: string, max = 10): Promise<Record<
       .select('*')
       .filter('data->>email', 'eq', cleanEmail)
       .limit(max);
-    if (!jsonErr && Array.isArray(jsonRows)) {
+    if (jsonErr) {
+      handleSupabaseError(jsonErr, OperationType.LIST, 'users');
+    } else if (Array.isArray(jsonRows)) {
       rows = jsonRows;
     }
   }
@@ -156,7 +158,9 @@ export async function findUsersByUsername(username: string, max = 5): Promise<Re
       .select('*')
       .filter('data->>username', 'eq', cleanName)
       .limit(max);
-    if (!jsonErr && Array.isArray(jsonRows)) {
+    if (jsonErr) {
+      handleSupabaseError(jsonErr, OperationType.LIST, 'users');
+    } else if (Array.isArray(jsonRows)) {
       rows = jsonRows;
     }
   }
@@ -283,8 +287,8 @@ export function subscribeToUserDoc(
     )
     .subscribe((status, err) => {
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        console.warn(`[Supabase UserDoc Realtime] Status: ${status}`, err);
-        if (onError && err) onError(err);
+        console.error(`[Supabase UserDoc Realtime Error] Status: ${status}`, err);
+        if (onError) onError(err || new Error(`UserDoc realtime ${status}`));
       }
     });
 
@@ -337,20 +341,16 @@ export function subscribeToAllUsers(
       }
     })
     .subscribe((status, err) => {
-      if (status === 'CHANNEL_ERROR' && onError) {
-        onError(err || new Error('Users realtime channel error'));
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        console.error(`[Supabase Users Realtime Error] Status: ${status}`, err);
+        if (onError) {
+          onError(err || new Error(`Users realtime channel ${status}`));
+        }
       }
     });
 
-  // Periodic background refresh in case Realtime publication isn't enabled on users table
-  const intervalId = window.setInterval(() => {
-    if (typeof document !== 'undefined' && document.hidden) return;
-    void loadInitial();
-  }, 20000);
-
   return () => {
     isMounted = false;
-    window.clearInterval(intervalId);
     supabase.removeChannel(channel);
   };
 }
@@ -471,7 +471,7 @@ export async function updateTribeDoc(
   increments?: Record<string, number>
 ): Promise<Record<string, any> | null> {
   if (!tribeId) return null;
-  const existing = await getTribeDoc(tribeId).catch(() => null);
+  const existing = await getTribeDoc(tribeId);
   if (!existing) return null;
 
   const nowIso = patch.lastUpdated || new Date().toISOString();
@@ -550,19 +550,16 @@ export function subscribeToTribes(
       }
     })
     .subscribe((status, err) => {
-      if (status === 'CHANNEL_ERROR' && onError) {
-        onError(err || new Error('Tribes realtime channel error'));
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        console.error(`[Supabase Tribes Realtime Error] Status: ${status}`, err);
+        if (onError) {
+          onError(err || new Error(`Tribes realtime channel ${status}`));
+        }
       }
     });
 
-  const intervalId = window.setInterval(() => {
-    if (typeof document !== 'undefined' && document.hidden) return;
-    void loadInitial();
-  }, 20000);
-
   return () => {
     isMounted = false;
-    window.clearInterval(intervalId);
     supabase.removeChannel(channel);
   };
 }
@@ -587,13 +584,19 @@ export function rowToHarborEvent(row: any): Record<string, any> | null {
     attackerAvatar: jsonData.attackerAvatar || '⚓',
     payload: payloadObj,
     status: jsonData.status || 'PENDING',
-    createdAt: row.created_at || jsonData.createdAt || row.updated_at || new Date().toISOString(),
+    createdAt: jsonData.createdAt || row.created_at || row.updated_at || new Date().toISOString(),
   };
 }
 
-function isMissingCreatedAtColumnError(err: any): boolean {
+let harborEventsSupportsUpdatedAt = true;
+
+function isMissingHarborColumnError(err: any, columnName = 'updated_at'): boolean {
+  const code = String(err?.code || '').toUpperCase();
   const msg = String(err?.message || '').toLowerCase();
-  return err?.code === 'PGRST204' || (msg.includes('created_at') && msg.includes('schema cache'));
+  const col = columnName.toLowerCase();
+  if (code === 'PGRST204') return msg.includes(col) || msg.includes('schema cache');
+  if (code === '42703') return msg.includes(col) || msg.includes('does not exist');
+  return msg.includes(col) && (msg.includes('schema cache') || msg.includes('does not exist'));
 }
 
 export async function insertHarborEvent(params: {
@@ -622,27 +625,29 @@ export async function insertHarborEvent(params: {
     createdAt: nowIso,
   };
 
-  const rowWithCreatedAt: Record<string, any> = {
+  const baseRow: Record<string, any> = {
     id: eventId,
     type: params.type,
     attacker_id: params.attackerId || null,
     target_id: params.defenderId || null,
     data: fullData,
-    created_at: nowIso,
   };
+
+  const rowToInsert: Record<string, any> = harborEventsSupportsUpdatedAt
+    ? { ...baseRow, updated_at: nowIso }
+    : baseRow;
 
   let { data, error } = await supabase
     .from('harbor_events')
-    .insert([rowWithCreatedAt])
+    .insert([rowToInsert])
     .select('*')
     .single();
 
-  if (error && isMissingCreatedAtColumnError(error)) {
-    console.warn('[Supabase HarborEvents Notice]: Retrying insert without created_at column:', error.message);
-    const { created_at: _omit, ...rowWithoutCreatedAt } = rowWithCreatedAt;
+  if (error && harborEventsSupportsUpdatedAt && isMissingHarborColumnError(error, 'updated_at')) {
+    harborEventsSupportsUpdatedAt = false;
     const retry = await supabase
       .from('harbor_events')
-      .insert([rowWithoutCreatedAt])
+      .insert([baseRow])
       .select('*')
       .single();
     data = retry.data;
@@ -703,9 +708,9 @@ export async function deleteHarborEvent(eventId: string): Promise<void> {
 async function safeSelectHarborEvents(
   buildQuery: (withOrder: boolean) => any
 ): Promise<Record<string, any>[]> {
-  let { data, error } = await buildQuery(true);
-  if (error && isMissingCreatedAtColumnError(error)) {
-    console.warn('[Supabase HarborEvents Notice]: Missing created_at column, fetching unsorted and sorting locally.');
+  let { data, error } = await buildQuery(harborEventsSupportsUpdatedAt);
+  if (error && harborEventsSupportsUpdatedAt && isMissingHarborColumnError(error, 'updated_at')) {
+    harborEventsSupportsUpdatedAt = false;
     const retry = await buildQuery(false);
     data = retry.data;
     error = retry.error;
@@ -728,7 +733,7 @@ export async function listHarborEventsByDefender(
 
   return safeSelectHarborEvents((withOrder) => {
     let q = supabase.from('harbor_events').select('*').in('target_id', cleanIds);
-    if (withOrder) q = q.order('created_at', { ascending: false });
+    if (withOrder) q = q.order('updated_at', { ascending: false });
     return q.limit(limitCount);
   });
 }
@@ -741,7 +746,7 @@ export async function listHarborEventsByAttacker(
 
   return safeSelectHarborEvents((withOrder) => {
     let q = supabase.from('harbor_events').select('*').eq('attacker_id', attackerId);
-    if (withOrder) q = q.order('created_at', { ascending: false });
+    if (withOrder) q = q.order('updated_at', { ascending: false });
     return q.limit(limitCount);
   });
 }
@@ -754,14 +759,15 @@ export async function listHarborEventsByTypes(
 
   return safeSelectHarborEvents((withOrder) => {
     let q = supabase.from('harbor_events').select('*').in('type', types);
-    if (withOrder) q = q.order('created_at', { ascending: false });
+    if (withOrder) q = q.order('updated_at', { ascending: false });
     return q.limit(limitCount);
   });
 }
 
 export function subscribeToHarborEvents(
   channelName: string,
-  onChange: (eventType: 'INSERT' | 'UPDATE' | 'DELETE', ev: Record<string, any> | null, rawRow?: any) => void
+  onChange: (eventType: 'INSERT' | 'UPDATE' | 'DELETE', ev: Record<string, any> | null, rawRow?: any) => void,
+  onError?: (err: any) => void
 ): () => void {
   const channel = supabase
     .channel(`${channelName}-${Math.random().toString(36).slice(2, 8)}`)
@@ -774,8 +780,9 @@ export function subscribeToHarborEvents(
       onChange(payload.eventType as 'INSERT' | 'UPDATE', ev, payload.new);
     })
     .subscribe((status, err) => {
-      if (status === 'CHANNEL_ERROR') {
-        console.warn(`[Supabase HarborEvents Realtime] ${channelName} error:`, err);
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        console.error(`[Supabase HarborEvents Realtime Error] (${channelName}) Status: ${status}`, err);
+        if (onError) onError(err || new Error(`HarborEvents realtime ${status}`));
       }
     });
 
@@ -820,4 +827,26 @@ export async function insertChatMessage(params: {
   }
 
   return data;
+}
+
+export function subscribeToChats(
+  channelName: string,
+  onChange: (eventType: 'INSERT' | 'UPDATE' | 'DELETE', newRow: any, oldRow?: any) => void,
+  onError?: (err: any) => void
+): () => void {
+  const channel = supabase
+    .channel(`${channelName}-${Math.random().toString(36).slice(2, 8)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'chats' }, (payload) => {
+      onChange(payload.eventType as 'INSERT' | 'UPDATE' | 'DELETE', payload.new, payload.old);
+    })
+    .subscribe((status, err) => {
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        console.error(`[Supabase Chats Realtime Error] (${channelName}) Status: ${status}`, err);
+        if (onError) onError(err || new Error(`Chats realtime ${status}`));
+      }
+    });
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
 }

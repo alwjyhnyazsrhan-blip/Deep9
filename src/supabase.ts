@@ -5,25 +5,34 @@ const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJ
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
-    persistSession: true,
-    autoRefreshToken: true,
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
   },
   realtime: {
     params: {
-      eventsPerSecond: 10,
+      eventsPerSecond: 20,
     },
   },
 });
 
-// Test Supabase connection on startup and log any error explicitly without hiding
+// Test Supabase connection on startup across all core tables and log any error explicitly without hiding
 export async function testSupabaseConnection() {
   try {
-    console.log('[Supabase] Testing primary database connection to:', SUPABASE_URL);
-    const { data, error } = await supabase.from('users').select('id').limit(1);
-    if (error) {
-      console.error('[Supabase Connection Error]:', JSON.stringify(error, null, 2));
-    } else {
-      console.log('[Supabase Connection Success!]: Connected to Supabase primary database successfully. Sample:', data);
+    console.log('[Supabase] Testing direct database connection (no local cache) to:', SUPABASE_URL);
+    const tables = ['users', 'tribes', 'chats', 'harbor_events'] as const;
+    const results = await Promise.all(
+      tables.map(async (table) => {
+        const { data, error } = await supabase.from(table).select('id').limit(1);
+        if (error) {
+          console.error(`[Supabase Connection Error - ${table}]:`, JSON.stringify(error, null, 2), error);
+        }
+        return { table, ok: !error, sampleCount: data?.length ?? 0 };
+      })
+    );
+    const allOk = results.every((r) => r.ok);
+    if (allOk) {
+      console.log('[Supabase Connection Success!]: Connected directly to users, tribes, chats, and harbor_events.');
     }
   } catch (err) {
     console.error('[Supabase Connection Exception]:', err);
@@ -47,9 +56,27 @@ export interface SupabaseErrorInfo {
   table: string | null;
 }
 
+function extractSupabaseErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === 'object') {
+    const obj = error as Record<string, unknown>;
+    if (typeof obj.message === 'string' && obj.message) {
+      const code = typeof obj.code === 'string' ? ` (${obj.code})` : '';
+      const hint = typeof obj.hint === 'string' && obj.hint ? ` — ${obj.hint}` : '';
+      return `${obj.message}${code}${hint}`;
+    }
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return String(error);
+    }
+  }
+  return String(error);
+}
+
 export function handleSupabaseError(error: unknown, operationType: OperationType, table: string | null): SupabaseErrorInfo {
   const errInfo: SupabaseErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: extractSupabaseErrorMessage(error),
     operationType,
     table,
   };

@@ -17,13 +17,17 @@ export interface DeviceDetails {
   formatted: string;
 }
 
-const SESSION_STORAGE_KEY = 'pirate_game_active_session_id';
-const DEVICE_STORAGE_KEY = 'pirate_game_device_id';
-const SESSION_DEVICE_KEY = 'pirate_game_device_name';
-const SESSION_STATUS_KEY = 'pirate_game_session_status';
+let inMemorySessionId: string | null = null;
+let inMemoryDeviceId: string | null = null;
+let inMemoryLoginInProgress = false;
 
-let lastSessionVerifyAt = 0;
-const SESSION_VERIFY_TTL_MS = 3 * 60 * 1000;
+export function setLoginInProgress(active: boolean): void {
+  inMemoryLoginInProgress = active;
+}
+
+export function isLoginInProgress(): boolean {
+  return inMemoryLoginInProgress;
+}
 
 function generateUUID(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -32,17 +36,30 @@ function generateUUID(): string {
   return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
 }
 
-export function getOrCreateDeviceId(): string {
-  try {
-    let devId = localStorage.getItem(DEVICE_STORAGE_KEY);
-    if (!devId || devId.trim() === '') {
-      devId = `dev_${Date.now()}_${generateUUID()}`;
-      localStorage.setItem(DEVICE_STORAGE_KEY, devId);
-    }
-    return devId;
-  } catch {
-    return `dev_fallback_${Date.now()}`;
+function hashFingerprint(input: string): string {
+  let hash1 = 0x811c9dc5;
+  let hash2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    hash1 ^= ch;
+    hash1 = Math.imul(hash1, 0x01000193);
+    hash2 ^= ch;
+    hash2 = Math.imul(hash2, 0x85ebca6b);
   }
+  return `${(hash1 >>> 0).toString(36)}_${(hash2 >>> 0).toString(36)}`;
+}
+
+export function getOrCreateDeviceId(): string {
+  if (inMemoryDeviceId) return inMemoryDeviceId;
+  if (typeof navigator === 'undefined') {
+    inMemoryDeviceId = 'dev_ssr';
+    return inMemoryDeviceId;
+  }
+  const tz = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone || '' : '';
+  const scr = typeof screen !== 'undefined' ? `${screen.width}x${screen.height}x${screen.colorDepth}` : '';
+  const raw = `${navigator.userAgent || ''}|${navigator.platform || ''}|${navigator.language || ''}|${scr}|${tz}`;
+  inMemoryDeviceId = `dev_${hashFingerprint(raw)}`;
+  return inMemoryDeviceId;
 }
 
 export function getDeviceDetails(): DeviceDetails {
@@ -93,31 +110,15 @@ export function generateSessionId(): string {
 }
 
 export function getLocalSessionId(): string | null {
-  try {
-    return localStorage.getItem(SESSION_STORAGE_KEY);
-  } catch {
-    return null;
-  }
+  return inMemorySessionId;
 }
 
 export function setLocalSessionId(sessionId: string): void {
-  try {
-    localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
-    localStorage.setItem(SESSION_DEVICE_KEY, getClientDeviceInfo());
-    localStorage.setItem(SESSION_STATUS_KEY, 'ACTIVE');
-  } catch (e) {
-    console.warn('Failed to store session ID in localStorage', e);
-  }
+  inMemorySessionId = sessionId;
 }
 
 export function clearLocalSessionId(): void {
-  try {
-    localStorage.removeItem(SESSION_STORAGE_KEY);
-    localStorage.removeItem(SESSION_DEVICE_KEY);
-    localStorage.setItem(SESSION_STATUS_KEY, 'EXPIRED');
-  } catch (e) {
-    console.warn('Failed to clear session ID from localStorage', e);
-  }
+  inMemorySessionId = null;
 }
 
 /**
@@ -130,7 +131,6 @@ export async function registerNewUserSession(userId: string): Promise<{ sessionI
   const now = new Date().toISOString();
 
   setLocalSessionId(newSessionId);
-  lastSessionVerifyAt = Date.now();
 
   try {
     await upsertUserDoc(userId, {
@@ -143,7 +143,7 @@ export async function registerNewUserSession(userId: string): Promise<{ sessionI
       updatedAt: now,
     });
   } catch (error: any) {
-    console.error('[SESSION] Error registering session in Supabase:', error?.message || error);
+    console.error('[SESSION] Error registering session in Supabase:', error?.message || error, error);
   }
 
   return { sessionId: newSessionId, deviceId };
@@ -161,7 +161,6 @@ export async function recoverSessionFromDevice(
   const now = new Date().toISOString();
 
   setLocalSessionId(newSessionId);
-  lastSessionVerifyAt = Date.now();
 
   const saved = await upsertUserDoc(userId, {
     currentSessionId: newSessionId,
@@ -177,11 +176,11 @@ export async function recoverSessionFromDevice(
 }
 
 /**
- * Verifies if the current browser/device holds the active session recorded in Supabase.
+ * Verifies directly against Supabase if the current browser/device holds the active session.
  */
 export async function verifyActiveSession(
   userId?: string,
-  force: boolean = false
+  _force: boolean = false
 ): Promise<{
   isValid: boolean;
   activeSessionId?: string;
@@ -190,17 +189,11 @@ export async function verifyActiveSession(
   isSameDevice?: boolean;
   error?: string;
 }> {
-  const now = Date.now();
-  if (!force && now - lastSessionVerifyAt < SESSION_VERIFY_TTL_MS) {
-    return { isValid: true, isSameDevice: true };
-  }
-
   const targetUid = userId || auth.currentUser?.uid;
   if (!targetUid) {
     return { isValid: true };
   }
 
-  lastSessionVerifyAt = now;
   const localDeviceId = getOrCreateDeviceId();
   const localSessionId = getLocalSessionId();
 
@@ -223,7 +216,9 @@ export async function verifyActiveSession(
         sessionStatus: 'ACTIVE',
         lastLoginDevice: getClientDeviceInfo(),
         sessionUpdatedAt: new Date().toISOString(),
-      }).catch(() => {});
+      }).catch((err) => {
+        console.error('[SESSION] Failed to initialize missing session in Supabase:', err);
+      });
       setLocalSessionId(newSessionId);
       return { isValid: true, activeSessionId: newSessionId, isSameDevice: true };
     }
@@ -249,7 +244,7 @@ export async function verifyActiveSession(
       isSameDevice: false,
     };
   } catch (error: any) {
-    console.warn('[SESSION] Note while checking session status in Supabase:', error?.message || error);
+    console.error('[SESSION] Error verifying session status in Supabase:', error?.message || error, error);
     return {
       isValid: true,
       localSessionId,
@@ -300,7 +295,7 @@ export function listenToActiveSession(
       }
     },
     (err) => {
-      console.warn('[SESSION] Real-time Supabase session listener error:', err);
+      console.error('[SESSION] Real-time Supabase session listener error:', err);
     }
   );
 }

@@ -201,9 +201,7 @@ export default function ShipWarehouse({
           setShips(newShips);
           if (updatedCrewServices && setCrewServices) {
             setCrewServices(updatedCrewServices);
-            localStorage.setItem('pirate_crew_services', JSON.stringify(updatedCrewServices));
           }
-          localStorage.setItem('pirate_ships_v2', JSON.stringify(newShips));
         }
       });
 
@@ -214,9 +212,7 @@ export default function ShipWarehouse({
         setShips(newShips);
         if (updatedCrewServices && setCrewServices) {
           setCrewServices(updatedCrewServices);
-          localStorage.setItem('pirate_crew_services', JSON.stringify(updatedCrewServices));
         }
-        localStorage.setItem('pirate_ships_v2', JSON.stringify(newShips));
         alert(`💵 تم تفكيك وإعادة تعيين السفينة بنجاح إلى المستوى 0 وإخلاء طواقمها، وتأكيد إضافة 🪙 ${refund.toLocaleString('en-US')} ذهب ذرياً!`);
       }
     }

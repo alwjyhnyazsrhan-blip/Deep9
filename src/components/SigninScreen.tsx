@@ -3,7 +3,7 @@ import { auth } from '../firebase';
 import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { findUsersByEmail, findUsersByUsername, getUserDoc } from '../services/supabaseDb';
 import { Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
-import { registerNewUserSession } from '../services/sessionManager';
+import { registerNewUserSession, setLoginInProgress } from '../services/sessionManager';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
 
 interface SigninScreenProps {
@@ -34,7 +34,7 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
         const { idToken, email: tunnelEmail, displayName, photoURL } = event.data;
         setGoogleLoading(true);
         setError('');
-        localStorage.setItem('pirate_login_in_progress', 'true');
+        setLoginInProgress(true);
         try {
           const { GoogleAuthProvider, signInWithCredential } = await import('firebase/auth');
           const credential = GoogleAuthProvider.credential(idToken);
@@ -46,31 +46,19 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
               result.user.displayName,
               extractEmailUsername(result.user.email)
             );
-            const token = await result.user.getIdToken();
 
-            localStorage.setItem('google_auth_token', token);
-            localStorage.setItem('google_auth_email', result.user.email);
-            if (name) {
-              localStorage.setItem('google_auth_name', name);
-              localStorage.setItem('pirate_username', name);
-            }
-            localStorage.setItem('google_auth_uid', result.user.uid);
-            if (photoURL || result.user.photoURL) {
-              localStorage.setItem('google_auth_avatar', photoURL || result.user.photoURL || '');
-            }
-
-            // Register fresh active session in Firestore, terminating all other devices
+            // Register fresh active session directly in Supabase, terminating all other devices
             await registerNewUserSession(result.user.uid);
-            localStorage.removeItem('pirate_login_in_progress');
+            setLoginInProgress(false);
 
             onSuccess(name, result.user.email);
           }
         } catch (err: any) {
-          localStorage.removeItem('pirate_login_in_progress');
+          setLoginInProgress(false);
           console.error('Tunnel signin credential error:', err);
           setError('فشل إكمال تسجيل الدخول: ' + (err.message || String(err)));
         } finally {
-          localStorage.removeItem('pirate_login_in_progress');
+          setLoginInProgress(false);
           setGoogleLoading(false);
         }
       } else if (event.data && event.data.type === 'GOOGLE_TUNNEL_ERROR') {
@@ -141,7 +129,7 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
 
     setFallbackLoading(true);
     setError('');
-    localStorage.setItem('pirate_login_in_progress', 'true');
+    setLoginInProgress(true);
 
     const shadowPassword = generateShadowPassword(googleEmailFallback);
     const displayName = googleEmailFallback.split('@')[0];
@@ -151,18 +139,9 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
       const result = await signInWithEmailAndPassword(auth, googleEmailFallback.trim(), shadowPassword);
       if (result.user && result.user.email) {
         const name = resolveRealUsername(result.user.displayName, displayName, extractEmailUsername(result.user.email));
-        const token = await result.user.getIdToken();
-
-        localStorage.setItem('google_auth_token', token);
-        localStorage.setItem('google_auth_email', result.user.email);
-        if (name) {
-          localStorage.setItem('google_auth_name', name);
-          localStorage.setItem('pirate_username', name);
-        }
-        localStorage.setItem('google_auth_uid', result.user.uid);
 
         await registerNewUserSession(result.user.uid);
-        localStorage.removeItem('pirate_login_in_progress');
+        setLoginInProgress(false);
 
         setFallbackSuccess(true);
         setTimeout(() => {
@@ -175,8 +154,6 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
       if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password') {
         try {
           const { createUserWithEmailAndPassword, updateProfile } = await import('firebase/auth');
-          localStorage.setItem('google_auth_name', displayName);
-          localStorage.setItem('pirate_username', displayName);
           const registerResult = await createUserWithEmailAndPassword(auth, googleEmailFallback.trim(), shadowPassword);
           
           if (registerResult.user) {
@@ -184,15 +161,8 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
               displayName: displayName
             });
 
-            const token = await registerResult.user.getIdToken();
-            localStorage.setItem('google_auth_token', token);
-            localStorage.setItem('google_auth_email', googleEmailFallback.trim());
-            localStorage.setItem('google_auth_name', displayName);
-            localStorage.setItem('pirate_username', displayName);
-            localStorage.setItem('google_auth_uid', registerResult.user.uid);
-
             await registerNewUserSession(registerResult.user.uid);
-            localStorage.removeItem('pirate_login_in_progress');
+            setLoginInProgress(false);
 
             setFallbackSuccess(true);
             setTimeout(() => {
@@ -201,17 +171,17 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
             }, 1500);
           }
         } catch (regErr: any) {
-          localStorage.removeItem('pirate_login_in_progress');
+          setLoginInProgress(false);
           console.error('Fallback register error:', regErr);
           setError('فشل تسجيل الدخول السريع: ' + (regErr.message || 'خطأ غير معروف'));
         }
       } else {
-        localStorage.removeItem('pirate_login_in_progress');
+        setLoginInProgress(false);
         console.error('Fallback login error:', err);
         setError('فشل تسجيل الدخول السريع: ' + (err.message || 'خطأ غير معروف'));
       }
     } finally {
-      localStorage.removeItem('pirate_login_in_progress');
+      setLoginInProgress(false);
       setFallbackLoading(false);
     }
   };
@@ -225,7 +195,7 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
 
     setLoading(true);
     setError('');
-    localStorage.setItem('pirate_login_in_progress', 'true');
+    setLoginInProgress(true);
 
     try {
       let targetEmail = email.trim();
@@ -265,24 +235,14 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
           extractEmailUsername(result.user.email)
         );
 
-        const token = await result.user.getIdToken();
-
-        localStorage.setItem('google_auth_token', token);
-        localStorage.setItem('google_auth_email', result.user.email);
-        if (finalUsername) {
-          localStorage.setItem('google_auth_name', finalUsername);
-          localStorage.setItem('pirate_username', finalUsername);
-        }
-        localStorage.setItem('google_auth_uid', result.user.uid);
-
-        // Register fresh active session in Firestore, terminating all other devices
+        // Register fresh active session directly in Supabase, terminating all other devices
         await registerNewUserSession(result.user.uid);
-        localStorage.removeItem('pirate_login_in_progress');
+        setLoginInProgress(false);
 
         onSuccess(finalUsername, result.user.email);
       }
     } catch (err: any) {
-      localStorage.removeItem('pirate_login_in_progress');
+      setLoginInProgress(false);
       console.error('Email signin error:', err);
       let message = 'حدث خطأ أثناء تسجيل الدخول. يرجى التحقق من صحة البيانات.';
       if (err.message && (err.message.includes('اسم المستخدم') || err.message.includes('بريد إلكتروني'))) {
@@ -296,7 +256,7 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
       }
       setError(message);
     } finally {
-      localStorage.removeItem('pirate_login_in_progress');
+      setLoginInProgress(false);
       setLoading(false);
     }
   };
@@ -306,7 +266,7 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
     googleLoginInProgress.current = true;
     setGoogleLoading(true);
     setError('');
-    localStorage.setItem('pirate_login_in_progress', 'true');
+    setLoginInProgress(true);
 
     try {
       const provider = new GoogleAuthProvider();
@@ -337,27 +297,14 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
           extractEmailUsername(user.email)
         );
 
-        const token = await user.getIdToken();
-
-        localStorage.setItem('google_auth_token', token);
-        localStorage.setItem('google_auth_email', user.email);
-        if (name) {
-          localStorage.setItem('google_auth_name', name);
-          localStorage.setItem('pirate_username', name);
-        }
-        localStorage.setItem('google_auth_uid', user.uid);
-        if (user.photoURL) {
-          localStorage.setItem('google_auth_avatar', user.photoURL);
-        }
-
-        // Register fresh active session in Firestore, terminating all other devices
+        // Register fresh active session directly in Supabase, terminating all other devices
         await registerNewUserSession(user.uid);
-        localStorage.removeItem('pirate_login_in_progress');
+        setLoginInProgress(false);
 
         onSuccess(name, user.email);
       }
     } catch (err: any) {
-      localStorage.removeItem('pirate_login_in_progress');
+      setLoginInProgress(false);
       if (err.code === 'auth/cancelled-popup-request' || err.code === 'auth/popup-closed-by-user') {
         console.warn('Google auth popup dismissed:', err.code);
       } else {
@@ -381,7 +328,7 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
       }
       setError(userFriendlyMessage);
     } finally {
-      localStorage.removeItem('pirate_login_in_progress');
+      setLoginInProgress(false);
       googleLoginInProgress.current = false;
       setGoogleLoading(false);
     }

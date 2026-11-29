@@ -261,13 +261,7 @@ export const BombingTickerAndModal: React.FC<BombingTickerAndModalProps> = ({
   onOpenLeaderboard,
   onOpenChat,
 }) => {
-  const [isHidden, setIsHidden] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('pirate_bomb_ticker_hidden') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [isHidden, setIsHidden] = useState<boolean>(false);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [unreadWhileHidden, setUnreadWhileHidden] = useState<boolean>(false);
@@ -335,9 +329,6 @@ export const BombingTickerAndModal: React.FC<BombingTickerAndModalProps> = ({
     if (!nextHidden) {
       setUnreadWhileHidden(false);
     }
-    try {
-      localStorage.setItem('pirate_bomb_ticker_hidden', String(nextHidden));
-    } catch {}
   };
 
   if (!visible && !isModalOpen) return null;

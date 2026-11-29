@@ -3,7 +3,7 @@ import { auth } from '../firebase';
 import { createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, updateProfile } from 'firebase/auth';
 import { findUsersByEmail, findUsersByUsername, upsertUserDoc } from '../services/supabaseDb';
 import { AlertCircle, Loader2, Eye, EyeOff } from 'lucide-react';
-import { registerNewUserSession } from '../services/sessionManager';
+import { registerNewUserSession, setLoginInProgress } from '../services/sessionManager';
 import { extractEmailUsername, isDisallowedDefaultUsername, resolveRealUsername } from '../utils/playerIdentity';
 
 interface RegisterScreenProps {
@@ -80,14 +80,14 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
 
     setLoading(true);
     setError('');
-    localStorage.setItem('pirate_login_in_progress', 'true');
+    setLoginInProgress(true);
 
     try {
       const cleanEmail = email.trim().toLowerCase();
       const cleanUsername = username.trim();
 
       if (isDisallowedDefaultUsername(cleanUsername)) {
-        localStorage.removeItem('pirate_login_in_progress');
+        setLoginInProgress(false);
         setError('يرجى إدخال اسم حقيقي ومميز لحسابك.');
         setLoading(false);
         return;
@@ -96,7 +96,7 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
       // 1. Check if email is already in use in Supabase
       const existingEmailUsers = await findUsersByEmail(cleanEmail, 1);
       if (existingEmailUsers.length > 0) {
-        localStorage.removeItem('pirate_login_in_progress');
+        setLoginInProgress(false);
         setError('❌ هذا البريد الإلكتروني مستخدم بالفعل لحساب آخر. لا يمكن إنشاء أكثر من حساب بنفس البريد الإلكتروني.');
         setLoading(false);
         return;
@@ -105,14 +105,11 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
       // 2. Check if username is already taken in Supabase
       const existingUsernameUsers = await findUsersByUsername(cleanUsername, 1);
       if (existingUsernameUsers.length > 0) {
-        localStorage.removeItem('pirate_login_in_progress');
+        setLoginInProgress(false);
         setError('❌ اسم المستخدم هذا مسجل بالفعل لدى لاعب آخر. يرجى اختيار اسم غير مكرر.');
         setLoading(false);
         return;
       }
-
-      localStorage.setItem('google_auth_name', cleanUsername);
-      localStorage.setItem('pirate_username', cleanUsername);
 
       const result = await createUserWithEmailAndPassword(auth, cleanEmail, password);
       if (result.user && result.user.email) {
@@ -220,23 +217,14 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
           console.error('[Supabase Register Error] Error setting initial profile:', dbErr);
         }
 
-        const token = await result.user.getIdToken();
-        localStorage.setItem('google_auth_token', token);
-        localStorage.setItem('google_auth_email', result.user.email);
-        localStorage.setItem('google_auth_name', cleanUsername);
-        localStorage.setItem('pirate_username', cleanUsername);
-        localStorage.setItem('google_auth_uid', result.user.uid);
-
-        // Register unique active session in Firestore to invalidate any old sessions
+        // Register unique active session directly in Supabase to invalidate any old sessions
         await registerNewUserSession(result.user.uid);
-        localStorage.removeItem('pirate_login_in_progress');
+        setLoginInProgress(false);
 
         onSuccess(cleanUsername, result.user.email);
       }
     } catch (err: any) {
-      localStorage.removeItem('pirate_login_in_progress');
-      localStorage.removeItem('google_auth_name');
-      localStorage.removeItem('pirate_username');
+      setLoginInProgress(false);
       console.error('Email registration error:', err);
       let message = 'حدث خطأ أثناء إنشاء الحساب. يرجى إعادة المحاولة.';
       if (err.code === 'auth/email-already-in-use') {
@@ -248,7 +236,7 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
       }
       setError(message);
     } finally {
-      localStorage.removeItem('pirate_login_in_progress');
+      setLoginInProgress(false);
       setLoading(false);
     }
   };
@@ -258,7 +246,7 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
     googleRegisterInProgress.current = true;
     setLoading(true);
     setError('');
-    localStorage.setItem('pirate_login_in_progress', 'true');
+    setLoginInProgress(true);
 
     try {
       const provider = new GoogleAuthProvider();
@@ -289,26 +277,14 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
           extractEmailUsername(user.email)
         );
 
-        const token = await user.getIdToken();
-        localStorage.setItem('google_auth_token', token);
-        localStorage.setItem('google_auth_email', user.email);
-        if (name) {
-          localStorage.setItem('google_auth_name', name);
-          localStorage.setItem('pirate_username', name);
-        }
-        localStorage.setItem('google_auth_uid', user.uid);
-        if (user.photoURL) {
-          localStorage.setItem('google_auth_avatar', user.photoURL);
-        }
-
-        // Register unique active session in Firestore to invalidate any old sessions
+        // Register unique active session directly in Supabase to invalidate any old sessions
         await registerNewUserSession(user.uid);
-        localStorage.removeItem('pirate_login_in_progress');
+        setLoginInProgress(false);
 
         onSuccess(name, user.email);
       }
     } catch (err: any) {
-      localStorage.removeItem('pirate_login_in_progress');
+      setLoginInProgress(false);
       if (err.code === 'auth/cancelled-popup-request' || err.code === 'auth/popup-closed-by-user') {
         console.warn('Google auth register popup dismissed:', err.code);
       } else {
@@ -326,7 +302,7 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
       }
       setError(userFriendlyMessage);
     } finally {
-      localStorage.removeItem('pirate_login_in_progress');
+      setLoginInProgress(false);
       googleRegisterInProgress.current = false;
       setLoading(false);
     }

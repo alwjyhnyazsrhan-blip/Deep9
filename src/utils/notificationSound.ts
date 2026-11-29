@@ -19,13 +19,20 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
+let notifGlobalMuted = false;
+let notifSfxMuted = false;
+let notifSoundEnabled = true;
+
+export function setNotificationAudioState(opts: { isMuted?: boolean; isSfxMuted?: boolean; notifSoundEnabled?: boolean }) {
+  if (typeof opts.isMuted === 'boolean') notifGlobalMuted = opts.isMuted;
+  if (typeof opts.isSfxMuted === 'boolean') notifSfxMuted = opts.isSfxMuted;
+  if (typeof opts.notifSoundEnabled === 'boolean') notifSoundEnabled = opts.notifSoundEnabled;
+}
+
 export function playNotificationSound(type: NotificationEventType, isMutedOverride?: boolean) {
   try {
     if (isMutedOverride === true) return;
-    const isGlobalMuted = localStorage.getItem('pirate_is_muted') === 'true';
-    const isSfxMuted = localStorage.getItem('pirate_sfx_muted') === 'true';
-    const isNotifSound = localStorage.getItem('kingofdeep_notif_sound') !== 'false';
-    if (isGlobalMuted || isSfxMuted || !isNotifSound) return;
+    if (notifGlobalMuted || notifSfxMuted || !notifSoundEnabled) return;
 
     const ctx = getAudioContext();
     if (!ctx) return;

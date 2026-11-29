@@ -35,14 +35,16 @@ export function getAudioContext(): AudioContext | null {
   }
 }
 
+let inMemoryGlobalMuted = false;
+let inMemorySfxMuted = false;
+
+export function setExplosionAudioMuteState(opts: { isMuted?: boolean; isSfxMuted?: boolean }) {
+  if (typeof opts.isMuted === 'boolean') inMemoryGlobalMuted = opts.isMuted;
+  if (typeof opts.isSfxMuted === 'boolean') inMemorySfxMuted = opts.isSfxMuted;
+}
+
 export function isAudioMuted(): boolean {
-  try {
-    const isGlobalMuted = localStorage.getItem('pirate_is_muted') === 'true';
-    const isSfxMuted = localStorage.getItem('pirate_sfx_muted') === 'true';
-    return isGlobalMuted || isSfxMuted;
-  } catch {
-    return false;
-  }
+  return inMemoryGlobalMuted || inMemorySfxMuted;
 }
 
 /**
