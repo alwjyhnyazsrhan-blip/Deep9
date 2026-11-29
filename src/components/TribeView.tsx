@@ -2261,8 +2261,8 @@ export default function TribeView({
               flex: isLockedTribeChat && !isChatInputFocused ? 1 : undefined,
               minHeight: isLockedTribeChat && !isChatInputFocused ? 0 : undefined,
               boxSizing: 'border-box',
-              overflow: isLockedTribeChat && !isChatInputFocused ? 'hidden' : 'visible',
               overflowX: 'clip',
+              overflowY: isLockedTribeChat && !isChatInputFocused ? 'hidden' : 'visible',
             }}
           >
             {/* Sculpted Gold Corner Flourishes */}

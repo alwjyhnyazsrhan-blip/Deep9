@@ -71,13 +71,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
   isMuted = false,
   setIsMuted,
   showToast,
-  friends = [],
-  tribeId,
-  tribeName,
-  onOpenTribes
 }) => {
-  // 4 Top Tabs matching user's screenshot exactly: العام | الخاص | القبيلة | الأصدقاء
-  const [activeTab, setActiveTab] = useState<'general' | 'private' | 'tribe' | 'friends'>('general');
+  // 2 Top Tabs: العام | الخاص
+  const [activeTab, setActiveTab] = useState<'general' | 'private'>('general');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showActionMenu, setShowActionMenu] = useState(false);
   const [internalMuted, setInternalMuted] = useState(isMuted);
@@ -201,12 +197,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
     // Check block list
     if (blockedUsers.some(b => msg.sender.includes(b))) return false;
 
-    if (activeTab === 'friends') {
-      const isFriend = friends.some(f => msg.sender.includes(f));
-      const isMe = msg.isMe || (currentUser?.displayName && msg.sender.includes(currentUser.displayName));
-      return isFriend || isMe;
-    }
-
     if (activeTab === 'private') {
       if (selectedWhisperPlayer) {
         return (
@@ -217,10 +207,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
         );
       }
       return msg.channel === 'private' || msg.recipientId || msg.text.startsWith('/w ') || msg.text.startsWith('خاص:');
-    }
-
-    if (activeTab === 'tribe') {
-      return msg.channel === 'tribe' || (tribeId && msg.text.includes(`[${tribeName || 'القبيلة'}]`));
     }
 
     return true; // General tab
@@ -305,7 +291,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           boxShadow: 'inset 0 0 26px rgba(56, 189, 248, 0.25), 0 0 30px rgba(0, 0, 0, 0.85)',
         }}
       >
-        {/* ===================== TOP 4 TABS ROW (العام | الخاص | القبيلة | الأصدقاء | ✕) ===================== */}
+        {/* ===================== TOP TABS ROW (العام | الخاص | ✕) ===================== */}
         <div
           style={{
             display: 'flex',
@@ -321,7 +307,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             boxShadow: '0 4px 12px rgba(0,0,0,0.45)',
           }}
         >
-          {/* The 4 Tab Buttons (Right to Left: العام -> الخاص -> القبيلة -> الأصدقاء) */}
+          {/* Tab Buttons (Right to Left: العام -> الخاص) */}
           <div
             style={{
               display: 'flex',
@@ -396,71 +382,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
               الخاص
             </button>
 
-            {/* TAB 3: القبيلة */}
-            <button
-              onClick={() => setActiveTab('tribe')}
-              style={{
-                flex: 1,
-                height: '56px',
-                padding: '0 14px',
-                borderRadius: '10px',
-                cursor: 'pointer',
-                fontFamily: 'inherit',
-                fontSize: '24px',
-                fontWeight: '900',
-                whiteSpace: 'nowrap',
-                textAlign: 'center',
-                transition: 'all 0.15s ease',
-                background:
-                  activeTab === 'tribe'
-                    ? 'linear-gradient(180deg, #fde047 0%, #f59e0b 55%, #b45309 100%)'
-                    : 'linear-gradient(180deg, #0c3973 0%, #062147 100%)',
-                color: activeTab === 'tribe' ? '#1e1202' : '#ffffff',
-                border:
-                  activeTab === 'tribe'
-                    ? '2px solid #fef08a'
-                    : '1.5px solid #2b7de0',
-                boxShadow:
-                  activeTab === 'tribe'
-                    ? '0 0 16px rgba(250, 204, 21, 0.55), inset 0 1px 0 rgba(255,255,255,0.75)'
-                    : 'inset 0 1px 0 rgba(147, 197, 253, 0.25)',
-              }}
-            >
-              القبيلة
-            </button>
-
-            {/* TAB 4: الأصدقاء */}
-            <button
-              onClick={() => setActiveTab('friends')}
-              style={{
-                flex: 1,
-                height: '56px',
-                padding: '0 14px',
-                borderRadius: '10px',
-                cursor: 'pointer',
-                fontFamily: 'inherit',
-                fontSize: '24px',
-                fontWeight: '900',
-                whiteSpace: 'nowrap',
-                textAlign: 'center',
-                transition: 'all 0.15s ease',
-                background:
-                  activeTab === 'friends'
-                    ? 'linear-gradient(180deg, #fde047 0%, #f59e0b 55%, #b45309 100%)'
-                    : 'linear-gradient(180deg, #0c3973 0%, #062147 100%)',
-                color: activeTab === 'friends' ? '#1e1202' : '#ffffff',
-                border:
-                  activeTab === 'friends'
-                    ? '2px solid #fef08a'
-                    : '1.5px solid #2b7de0',
-                boxShadow:
-                  activeTab === 'friends'
-                    ? '0 0 16px rgba(250, 204, 21, 0.55), inset 0 1px 0 rgba(255,255,255,0.75)'
-                    : 'inset 0 1px 0 rgba(147, 197, 253, 0.25)',
-              }}
-            >
-              الأصدقاء
-            </button>
           </div>
 
           {/* Close / Return to Harbor Button (Far Left) */}
@@ -488,7 +409,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </button>
         </div>
 
-        {/* Sub-Header Context Notification (if Private or Tribe selected) */}
+        {/* Sub-Header Context Notification (if Private selected) */}
         {activeTab === 'private' && (
           <div
             style={{
@@ -538,46 +459,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
         )}
 
-        {activeTab === 'tribe' && !tribeId && (
-          <div
-            style={{
-              padding: '10px 14px',
-              background: 'rgba(14, 42, 78, 0.95)',
-              borderRadius: '10px',
-              border: '1.5px solid #eab308',
-              marginBottom: '8px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '12px',
-              fontSize: '20px',
-              fontWeight: '700',
-              color: '#fef08a',
-              flexShrink: 0,
-            }}
-          >
-            <span>🛡️ انضم أو أنشئ قبيلة للدردشة مع تحالفك البحري!</span>
-            {onOpenTribes && (
-              <button
-                onClick={onOpenTribes}
-                style={{
-                  background: 'linear-gradient(180deg, #fde047 0%, #eab308 100%)',
-                  color: '#1e1202',
-                  border: '1px solid #fef08a',
-                  borderRadius: '8px',
-                  padding: '7px 16px',
-                  fontFamily: 'inherit',
-                  fontSize: '19px',
-                  fontWeight: '900',
-                  cursor: 'pointer',
-                }}
-              >
-                فتح قوائم القبيلة
-              </button>
-            )}
-          </div>
-        )}
-
         {/* ===================== MESSAGES SCROLL STREAM ===================== */}
         <div
           ref={chatScrollRef}
@@ -611,12 +492,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
             >
               <MessageCircle style={{ width: '62px', height: '62px', color: '#38bdf8', opacity: 0.7 }} />
               <p style={{ margin: 0, fontSize: '27px', fontWeight: '900', color: '#ffffff' }}>
-                {activeTab === 'friends'
-                  ? 'لا توجد رسائل أصدقاء حالياً'
-                  : activeTab === 'private'
+                {activeTab === 'private'
                   ? 'لا توجد محادثات خاصة بعد'
-                  : activeTab === 'tribe'
-                  ? 'لا توجد رسائل في شات القبيلة'
                   : 'لا توجد رسائل'}
               </p>
               <p style={{ margin: 0, fontSize: '21px', color: '#cbd5e1', fontWeight: '700' }}>
@@ -1089,8 +966,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   ? selectedWhisperPlayer
                     ? `همس إلى @${selectedWhisperPlayer}...`
                     : 'اكتب رسالتك الخاصة ...'
-                  : activeTab === 'tribe'
-                  ? 'اكتب في شات القبيلة ...'
                   : 'اكتب رسالتك هنا ...'
               }
               value={chatInput}
