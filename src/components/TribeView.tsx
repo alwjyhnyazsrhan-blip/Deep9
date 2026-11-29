@@ -1,6 +1,10 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { db } from '../firebase';
-import { collection, addDoc, doc, updateDoc, increment, getDocs, query, where, limit } from 'firebase/firestore';
+import {
+  findTribeByName,
+  createTribeDoc,
+  updateTribeDoc,
+  upsertUserDoc,
+} from '../services/supabaseDb';
 import { TribeJoinRequest, TribeInvitation } from '../types';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
 
@@ -1121,16 +1125,15 @@ export default function TribeView({
     if (currentUser?.uid) {
       const alreadyKnown = tribes.some((t) => t?.name === 'ملوك الأعماق');
       if (!alreadyKnown) {
-        try {
-          const q = query(collection(db, 'tribes'), where('name', '==', 'ملوك الأعماق'), limit(1));
-          getDocs(q)
-            .then((snap) => {
-              if (snap.empty) {
-                addDoc(collection(db, 'tribes'), officialTribe).catch(() => {});
-              }
-            })
-            .catch(() => {});
-        } catch {}
+        findTribeByName('ملوك الأعماق')
+          .then((existing) => {
+            if (!existing) {
+              return createTribeDoc(officialTribe);
+            }
+          })
+          .catch((err) => {
+            console.error('[Supabase TribeView Official Tribe Sync Error]:', err);
+          });
       }
     }
   }, [currentUser?.uid, setTribes]);
@@ -1302,8 +1305,10 @@ export default function TribeView({
       localStorage.setItem('pirate_local_tribes', JSON.stringify(updated));
     } catch {}
     try {
-      await updateDoc(doc(db, 'tribes', currentTribe.id), fullPatch);
-    } catch {}
+      await updateTribeDoc(currentTribe.id, fullPatch);
+    } catch (err) {
+      console.error('[Supabase TribeView Update Error]:', err);
+    }
   };
 
   const handleSaveTribeName = async () => {
@@ -1317,7 +1322,9 @@ export default function TribeView({
       localStorage.setItem('pirate_tribe_name', trimmed);
     } catch {}
     if (currentUser?.uid) {
-      updateDoc(doc(db, 'users', currentUser.uid), { tribeName: trimmed }).catch(() => {});
+      upsertUserDoc(currentUser.uid, { tribeName: trimmed }).catch((err) => {
+        console.error('[Supabase TribeView SaveName User Error]:', err);
+      });
     }
     await updateActiveTribeFields({ name: trimmed });
     setIsEditingTribeName(false);
@@ -1425,22 +1432,33 @@ export default function TribeView({
 
     if (currentUser?.uid) {
       try {
-        await updateDoc(doc(db, 'users', currentUser.uid), {
-          gold: increment(-amount),
-          tribeDonations: increment(amount),
+        await upsertUserDoc(currentUser.uid, {}, {
+          increments: {
+            gold: -amount,
+            tribeDonations: amount,
+          },
         });
-      } catch {}
+      } catch (err) {
+        console.error('[Supabase TribeView Donate User Error]:', err);
+      }
     }
 
     try {
-      await updateDoc(doc(db, 'tribes', currentTribe.id), {
-        donations: increment(amount),
-        power: increment(amount),
-        level: nextLevel,
-        maxMembers: nextMaxMembers,
-        lastUpdated: nowIso,
-      });
-    } catch {}
+      await updateTribeDoc(
+        currentTribe.id,
+        {
+          level: nextLevel,
+          maxMembers: nextMaxMembers,
+          lastUpdated: nowIso,
+        },
+        {
+          donations: amount,
+          power: amount,
+        }
+      );
+    } catch (err) {
+      console.error('[Supabase TribeView Donate Tribe Error]:', err);
+    }
 
     if (showToast) {
       if (nextLevel > curLvl) {
@@ -1524,28 +1542,37 @@ export default function TribeView({
 
     if (currentUser?.uid) {
       try {
-        await updateDoc(doc(db, 'users', currentUser.uid), {
-          gold: increment(-CREATE_TRIBE_COST),
-          tribeId: tribeUniqueId,
-          tribeName: newTribe.name,
-          tribeSnapshot: newTribe,
-        });
-      } catch {}
+        await upsertUserDoc(
+          currentUser.uid,
+          {
+            tribeId: tribeUniqueId,
+            tribeName: newTribe.name,
+            tribeSnapshot: newTribe,
+          },
+          { increments: { gold: -CREATE_TRIBE_COST } }
+        );
+      } catch (err) {
+        console.error('[Supabase TribeView Create User Error]:', err);
+      }
     }
 
     try {
-      const docRef = await addDoc(collection(db, 'tribes'), newTribe);
-      if (docRef?.id) {
-        const cloudTribe = { ...newTribe, id: docRef.id };
+      const createdTribe = await createTribeDoc(newTribe);
+      if (createdTribe?.id) {
+        const cloudTribe = { ...newTribe, ...createdTribe, id: createdTribe.id };
         if (setTribes) {
-          setTribes((prev) => [cloudTribe, ...prev.filter((t) => t.id !== tribeUniqueId && t.id !== docRef.id)]);
+          setTribes((prev) => [cloudTribe, ...prev.filter((t) => t.id !== tribeUniqueId && t.id !== createdTribe.id)]);
         }
-        setTribeId(docRef.id);
+        setTribeId(createdTribe.id);
         if (currentUser?.uid) {
-          updateDoc(doc(db, 'users', currentUser.uid), { tribeId: docRef.id }).catch(() => {});
+          upsertUserDoc(currentUser.uid, { tribeId: createdTribe.id }).catch((err) => {
+            console.error('[Supabase TribeView Sync TribeId Error]:', err);
+          });
         }
       }
-    } catch {}
+    } catch (err) {
+      console.error('[Supabase TribeView Create Tribe Error]:', err);
+    }
 
     if (showToast) {
       showToast(`🎉 تم تأسيس قبيلة [${newTribe.name}] بنجاح مقابل 10,000,000 🪙!`, 'success');
@@ -1573,10 +1600,12 @@ export default function TribeView({
       } catch {}
 
       if (currentUser?.uid) {
-        updateDoc(doc(db, 'users', currentUser.uid), {
+        upsertUserDoc(currentUser.uid, {
           tribeId: '',
           tribeName: '',
-        }).catch(() => {});
+        }).catch((err) => {
+          console.error('[Supabase TribeView Leave Error]:', err);
+        });
       }
       if (setTribes) {
         setTribes((prev) =>
@@ -1638,10 +1667,12 @@ export default function TribeView({
       } catch {}
 
       if (currentUser?.uid) {
-        updateDoc(doc(db, 'users', currentUser.uid), {
+        upsertUserDoc(currentUser.uid, {
           tribeId: targetTribe.id,
           tribeName: targetTribe.name,
-        }).catch(() => {});
+        }).catch((err) => {
+          console.error('[Supabase TribeView Join Error]:', err);
+        });
       }
       if (setTribes) {
         setTribes((prev) =>

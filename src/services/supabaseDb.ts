@@ -1,0 +1,823 @@
+import { supabase, OperationType, handleSupabaseError } from '../supabase';
+
+/**
+ * Generates a valid UUID v4 string (compatible with both PostgreSQL `uuid` and `text` columns).
+ */
+export function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+// Track write timestamps originated by this browser tab per UID so our own Realtime echoes
+// do not overwrite in-flight local edits or trigger redundant React re-renders.
+const recentOwnUserWriteTimestamps = new Map<string, Set<string>>();
+
+export function markOwnUserWrite(uid: string, updatedAt: string): void {
+  if (!uid || !updatedAt) return;
+  let set = recentOwnUserWriteTimestamps.get(uid);
+  if (!set) {
+    set = new Set<string>();
+    recentOwnUserWriteTimestamps.set(uid, set);
+  }
+  set.add(updatedAt);
+  setTimeout(() => {
+    set?.delete(updatedAt);
+    if (set && set.size === 0) {
+      recentOwnUserWriteTimestamps.delete(uid);
+    }
+  }, 15000);
+}
+
+export function isOwnUserWriteEcho(uid: string, updatedAt?: string): boolean {
+  if (!uid || !updatedAt) return false;
+  return Boolean(recentOwnUserWriteTimestamps.get(uid)?.has(updatedAt));
+}
+
+export function rowToUserDoc(row: any): Record<string, any> | null {
+  if (!row) return null;
+  const jsonData = row.data && typeof row.data === 'object' ? row.data : {};
+  return {
+    ...jsonData,
+    id: String(row.id),
+    userId: jsonData.userId || String(row.id),
+    username: jsonData.username || row.name || '',
+    email: String(jsonData.email || row.email || '').toLowerCase().trim(),
+    avatar: jsonData.avatar || row.avatar || '⚓',
+    gold: typeof jsonData.gold === 'number' ? jsonData.gold : typeof row.gold === 'number' ? Number(row.gold) : 0,
+    gems: typeof jsonData.gems === 'number' ? jsonData.gems : typeof row.gems === 'number' ? Number(row.gems) : 0,
+    level:
+      typeof jsonData.level === 'number'
+        ? jsonData.level
+        : typeof row.level === 'number'
+          ? Number(row.level)
+          : undefined,
+    tribeId: jsonData.tribeId !== undefined ? jsonData.tribeId : row.tribe_id || '',
+    updatedAt: jsonData.updatedAt || row.updated_at || new Date().toISOString(),
+  };
+}
+
+export function userDocToRow(uid: string, docData: Record<string, any>): Record<string, any> {
+  const nowIso = docData.updatedAt || new Date().toISOString();
+  const cleanEmail = String(docData.email || '').toLowerCase().trim();
+  const displayName = String(docData.username || docData.displayName || docData.name || 'قبطان').trim();
+  const expVal = typeof docData.exp === 'number' ? docData.exp : 0;
+  const computedLevel =
+    typeof docData.level === 'number' && docData.level > 0
+      ? Math.round(docData.level)
+      : Math.max(1, Math.floor(Math.sqrt(Math.max(0, expVal)) / 10) + 1);
+
+  const normalizedData = {
+    ...docData,
+    userId: uid,
+    email: cleanEmail,
+    username: docData.username ?? displayName,
+    updatedAt: nowIso,
+  };
+
+  return {
+    id: uid,
+    name: displayName,
+    email: cleanEmail,
+    avatar: String(docData.avatar || docData.photoURL || '⚓'),
+    gold: Math.max(0, Math.round(Number(docData.gold) || 0)),
+    gems: Math.max(0, Math.round(Number(docData.gems) || 0)),
+    level: computedLevel,
+    tribe_id: docData.tribeId ? String(docData.tribeId) : null,
+    data: normalizedData,
+    updated_at: nowIso,
+  };
+}
+
+export async function getUserDoc(uid: string): Promise<Record<string, any> | null> {
+  if (!uid) return null;
+  const { data, error } = await supabase.from('users').select('*').eq('id', uid).maybeSingle();
+  if (error) {
+    handleSupabaseError(error, OperationType.GET, 'users');
+    throw error;
+  }
+  return rowToUserDoc(data);
+}
+
+export async function findUsersByEmail(email: string, max = 10): Promise<Record<string, any>[]> {
+  const cleanEmail = String(email || '').toLowerCase().trim();
+  if (!cleanEmail) return [];
+
+  const { data, error } = await supabase
+    .from('users')
+    .select('*')
+    .eq('email', cleanEmail)
+    .limit(max);
+
+  if (error) {
+    handleSupabaseError(error, OperationType.LIST, 'users');
+    throw error;
+  }
+
+  let rows = data || [];
+  if (rows.length === 0) {
+    const { data: jsonRows, error: jsonErr } = await supabase
+      .from('users')
+      .select('*')
+      .filter('data->>email', 'eq', cleanEmail)
+      .limit(max);
+    if (!jsonErr && Array.isArray(jsonRows)) {
+      rows = jsonRows;
+    }
+  }
+
+  return rows.map((r) => rowToUserDoc(r)).filter(Boolean) as Record<string, any>[];
+}
+
+export async function findUsersByUsername(username: string, max = 5): Promise<Record<string, any>[]> {
+  const cleanName = String(username || '').trim();
+  if (!cleanName) return [];
+
+  const { data, error } = await supabase
+    .from('users')
+    .select('*')
+    .eq('name', cleanName)
+    .limit(max);
+
+  if (error) {
+    handleSupabaseError(error, OperationType.LIST, 'users');
+    throw error;
+  }
+
+  let rows = data || [];
+  if (rows.length === 0) {
+    const { data: jsonRows, error: jsonErr } = await supabase
+      .from('users')
+      .select('*')
+      .filter('data->>username', 'eq', cleanName)
+      .limit(max);
+    if (!jsonErr && Array.isArray(jsonRows)) {
+      rows = jsonRows;
+    }
+  }
+
+  return rows.map((r) => rowToUserDoc(r)).filter(Boolean) as Record<string, any>[];
+}
+
+export async function listAllUsers(): Promise<Record<string, any>[]> {
+  const { data, error } = await supabase
+    .from('users')
+    .select('*')
+    .order('gold', { ascending: false });
+
+  if (error) {
+    handleSupabaseError(error, OperationType.LIST, 'users');
+    throw error;
+  }
+  return (data || []).map((r) => rowToUserDoc(r)).filter(Boolean) as Record<string, any>[];
+}
+
+/**
+ * Merges `patch` into the existing `users` row in Supabase (preserving nested JSONB fields,
+ * session metadata, and fulfilledPaymentIds unless explicitly overridden) and writes the updated row.
+ */
+export async function upsertUserDoc(
+  uid: string,
+  patch: Record<string, any>,
+  options?: {
+    fullPayload?: boolean;
+    increments?: Record<string, number>;
+    skipReadIfAbsent?: boolean;
+  }
+): Promise<Record<string, any>> {
+  if (!uid) throw new Error('Missing uid for upsertUserDoc');
+
+  let existingDoc: Record<string, any> = {};
+  if (!options?.skipReadIfAbsent) {
+    const { data: existingRow, error: readErr } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', uid)
+      .maybeSingle();
+
+    if (readErr) {
+      handleSupabaseError(readErr, OperationType.GET, 'users');
+      throw readErr;
+    }
+    if (existingRow) {
+      existingDoc = rowToUserDoc(existingRow) || {};
+    }
+  }
+
+  const nowIso = patch.updatedAt || new Date().toISOString();
+  const merged: Record<string, any> = {
+    ...existingDoc,
+    ...patch,
+    userId: uid,
+    updatedAt: nowIso,
+  };
+
+  if (options?.increments) {
+    for (const [field, delta] of Object.entries(options.increments)) {
+      const base = typeof existingDoc[field] === 'number' ? existingDoc[field] : 0;
+      const nextVal = base + delta;
+      merged[field] = field === 'gold' || field === 'gems' || field === 'redGems' ? Math.max(0, nextVal) : nextVal;
+    }
+  }
+
+  markOwnUserWrite(uid, nowIso);
+  const row = userDocToRow(uid, merged);
+
+  const { data: savedRow, error: writeErr } = await supabase
+    .from('users')
+    .upsert(row, { onConflict: 'id' })
+    .select('*')
+    .single();
+
+  if (writeErr) {
+    handleSupabaseError(writeErr, OperationType.WRITE, 'users');
+    throw writeErr;
+  }
+
+  return rowToUserDoc(savedRow) || merged;
+}
+
+export async function deleteUserDoc(uid: string): Promise<void> {
+  if (!uid) return;
+  const { error } = await supabase.from('users').delete().eq('id', uid);
+  if (error) {
+    handleSupabaseError(error, OperationType.DELETE, 'users');
+    throw error;
+  }
+}
+
+export function subscribeToUserDoc(
+  uid: string,
+  onData: (data: Record<string, any>) => void,
+  onError?: (err: any) => void
+): () => void {
+  if (!uid) return () => {};
+
+  const channelName = `user-doc-${uid}-${Math.random().toString(36).slice(2, 8)}`;
+  const channel = supabase
+    .channel(channelName)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'users',
+        filter: `id=eq.${uid}`,
+      },
+      (payload) => {
+        if (payload.eventType === 'DELETE') return;
+        const row = payload.new as any;
+        if (!row) return;
+        const parsed = rowToUserDoc(row);
+        if (!parsed) return;
+        if (isOwnUserWriteEcho(uid, parsed.updatedAt)) {
+          return;
+        }
+        onData(parsed);
+      }
+    )
+    .subscribe((status, err) => {
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        console.warn(`[Supabase UserDoc Realtime] Status: ${status}`, err);
+        if (onError && err) onError(err);
+      }
+    });
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+export function subscribeToAllUsers(
+  onList: (users: Record<string, any>[]) => void,
+  onError?: (err: any) => void
+): () => void {
+  let isMounted = true;
+  const usersMap = new Map<string, Record<string, any>>();
+
+  const emit = () => {
+    if (!isMounted) return;
+    onList(Array.from(usersMap.values()));
+  };
+
+  const loadInitial = async () => {
+    try {
+      const list = await listAllUsers();
+      usersMap.clear();
+      list.forEach((u) => {
+        usersMap.set(u.id, u);
+      });
+      emit();
+    } catch (err) {
+      if (onError) onError(err);
+    }
+  };
+
+  void loadInitial();
+
+  const channel = supabase
+    .channel(`public-users-feed-${Math.random().toString(36).slice(2, 8)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, (payload) => {
+      if (!isMounted) return;
+      if (payload.eventType === 'DELETE') {
+        const oldId = (payload.old as any)?.id;
+        if (oldId) usersMap.delete(String(oldId));
+        emit();
+        return;
+      }
+      const parsed = rowToUserDoc(payload.new);
+      if (parsed) {
+        usersMap.set(parsed.id, parsed);
+        emit();
+      }
+    })
+    .subscribe((status, err) => {
+      if (status === 'CHANNEL_ERROR' && onError) {
+        onError(err || new Error('Users realtime channel error'));
+      }
+    });
+
+  // Periodic background refresh in case Realtime publication isn't enabled on users table
+  const intervalId = window.setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    void loadInitial();
+  }, 20000);
+
+  return () => {
+    isMounted = false;
+    window.clearInterval(intervalId);
+    supabase.removeChannel(channel);
+  };
+}
+
+// ============================================================================
+// TRIBES
+// ============================================================================
+
+export function rowToTribe(row: any): Record<string, any> | null {
+  if (!row) return null;
+  const jsonData = row.data && typeof row.data === 'object' ? row.data : {};
+  const members = Array.isArray(jsonData.members)
+    ? jsonData.members
+    : Array.isArray(row.members)
+      ? row.members
+      : [];
+
+  return {
+    ...jsonData,
+    id: String(row.id),
+    name: jsonData.name || row.name || 'تحالف بلا اسم',
+    description: jsonData.description !== undefined ? jsonData.description : row.description || '',
+    emblem: jsonData.emblem || row.badge || '🏴‍☠️',
+    leaderId: jsonData.leaderId || row.leader_id || '',
+    leaderName: jsonData.leaderName || 'قائد التحالف',
+    level: typeof jsonData.level === 'number' ? jsonData.level : 1,
+    power: typeof jsonData.power === 'number' ? jsonData.power : 0,
+    donations: typeof jsonData.donations === 'number' ? jsonData.donations : 0,
+    members,
+    membersCount: typeof jsonData.membersCount === 'number' ? jsonData.membersCount : members.length || 1,
+    createdAt: jsonData.createdAt || row.updated_at || new Date().toISOString(),
+    lastUpdated: jsonData.lastUpdated || row.updated_at || new Date().toISOString(),
+  };
+}
+
+export function tribeToRow(tribeObj: Record<string, any>): Record<string, any> {
+  const nowIso = tribeObj.lastUpdated || tribeObj.updatedAt || new Date().toISOString();
+  const id = String(tribeObj.id || generateUuid());
+  const members = Array.isArray(tribeObj.members) ? tribeObj.members : [];
+  const requests = Array.isArray(tribeObj.requests) ? tribeObj.requests : [];
+  const fullData = {
+    ...tribeObj,
+    id,
+    members,
+    membersCount: typeof tribeObj.membersCount === 'number' ? tribeObj.membersCount : members.length,
+    lastUpdated: nowIso,
+  };
+
+  return {
+    id,
+    name: String(tribeObj.name || 'تحالف بلا اسم'),
+    leader_id: String(tribeObj.leaderId || tribeObj.leader_id || ''),
+    badge: String(tribeObj.emblem || tribeObj.badge || '🏴‍☠️'),
+    description: String(tribeObj.description || ''),
+    members,
+    requests,
+    data: fullData,
+    updated_at: nowIso,
+  };
+}
+
+export async function listTribes(): Promise<Record<string, any>[]> {
+  const { data, error } = await supabase.from('tribes').select('*');
+  if (error) {
+    handleSupabaseError(error, OperationType.LIST, 'tribes');
+    throw error;
+  }
+  return (data || [])
+    .map((r) => rowToTribe(r))
+    .filter(Boolean)
+    .sort((a: any, b: any) => (b.power || 0) - (a.power || 0)) as Record<string, any>[];
+}
+
+export async function getTribeDoc(tribeId: string): Promise<Record<string, any> | null> {
+  if (!tribeId) return null;
+  const { data, error } = await supabase.from('tribes').select('*').eq('id', tribeId).maybeSingle();
+  if (error) {
+    handleSupabaseError(error, OperationType.GET, 'tribes');
+    throw error;
+  }
+  return rowToTribe(data);
+}
+
+export async function findTribeByName(name: string): Promise<Record<string, any> | null> {
+  const clean = String(name || '').trim();
+  if (!clean) return null;
+  const { data, error } = await supabase.from('tribes').select('*').eq('name', clean).limit(1);
+  if (error) {
+    handleSupabaseError(error, OperationType.LIST, 'tribes');
+    throw error;
+  }
+  return data && data.length > 0 ? rowToTribe(data[0]) : null;
+}
+
+export async function createTribeDoc(tribeData: Record<string, any>): Promise<Record<string, any>> {
+  const preferredId = tribeData.id && typeof tribeData.id === 'string' ? tribeData.id : generateUuid();
+  let row = tribeToRow({ ...tribeData, id: preferredId });
+
+  let { data, error } = await supabase.from('tribes').upsert(row, { onConflict: 'id' }).select('*').single();
+  if (error && (error.code === '22P02' || String(error.message || '').includes('uuid'))) {
+    // Fallback if live tribes.id column is UUID type and preferredId was non-UUID string
+    row = tribeToRow({ ...tribeData, id: generateUuid() });
+    const retry = await supabase.from('tribes').upsert(row, { onConflict: 'id' }).select('*').single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error) {
+    handleSupabaseError(error, OperationType.CREATE, 'tribes');
+    throw error;
+  }
+  return rowToTribe(data) || row.data;
+}
+
+export async function updateTribeDoc(
+  tribeId: string,
+  patch: Record<string, any>,
+  increments?: Record<string, number>
+): Promise<Record<string, any> | null> {
+  if (!tribeId) return null;
+  const existing = await getTribeDoc(tribeId).catch(() => null);
+  if (!existing) return null;
+
+  const nowIso = patch.lastUpdated || new Date().toISOString();
+  const merged: Record<string, any> = {
+    ...existing,
+    ...patch,
+    id: tribeId,
+    lastUpdated: nowIso,
+  };
+
+  if (increments) {
+    for (const [field, delta] of Object.entries(increments)) {
+      const base = typeof existing[field] === 'number' ? existing[field] : 0;
+      merged[field] = Math.max(0, base + delta);
+    }
+  }
+
+  const row = tribeToRow(merged);
+  const { data, error } = await supabase.from('tribes').upsert(row, { onConflict: 'id' }).select('*').single();
+  if (error) {
+    handleSupabaseError(error, OperationType.UPDATE, 'tribes');
+    throw error;
+  }
+  return rowToTribe(data) || merged;
+}
+
+export async function deleteTribeDoc(tribeId: string): Promise<void> {
+  if (!tribeId) return;
+  const { error } = await supabase.from('tribes').delete().eq('id', tribeId);
+  if (error) {
+    handleSupabaseError(error, OperationType.DELETE, 'tribes');
+    throw error;
+  }
+}
+
+export function subscribeToTribes(
+  onList: (tribes: Record<string, any>[]) => void,
+  onError?: (err: any) => void
+): () => void {
+  let isMounted = true;
+  const tribesMap = new Map<string, Record<string, any>>();
+
+  const emit = () => {
+    if (!isMounted) return;
+    const sorted = Array.from(tribesMap.values()).sort((a, b) => (b.power || 0) - (a.power || 0));
+    onList(sorted);
+  };
+
+  const loadInitial = async () => {
+    try {
+      const list = await listTribes();
+      tribesMap.clear();
+      list.forEach((t) => tribesMap.set(t.id, t));
+      emit();
+    } catch (err) {
+      if (onError) onError(err);
+    }
+  };
+
+  void loadInitial();
+
+  const channel = supabase
+    .channel(`public-tribes-feed-${Math.random().toString(36).slice(2, 8)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'tribes' }, (payload) => {
+      if (!isMounted) return;
+      if (payload.eventType === 'DELETE') {
+        const oldId = (payload.old as any)?.id;
+        if (oldId) tribesMap.delete(String(oldId));
+        emit();
+        return;
+      }
+      const parsed = rowToTribe(payload.new);
+      if (parsed) {
+        tribesMap.set(parsed.id, parsed);
+        emit();
+      }
+    })
+    .subscribe((status, err) => {
+      if (status === 'CHANNEL_ERROR' && onError) {
+        onError(err || new Error('Tribes realtime channel error'));
+      }
+    });
+
+  const intervalId = window.setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    void loadInitial();
+  }, 20000);
+
+  return () => {
+    isMounted = false;
+    window.clearInterval(intervalId);
+    supabase.removeChannel(channel);
+  };
+}
+
+// ============================================================================
+// HARBOR EVENTS (Combat, Social, Friend Requests, Global Notifications, Tickets)
+// ============================================================================
+
+export function rowToHarborEvent(row: any): Record<string, any> | null {
+  if (!row) return null;
+  const jsonData = row.data && typeof row.data === 'object' ? row.data : {};
+  const payloadObj =
+    jsonData.payload && typeof jsonData.payload === 'object' ? jsonData.payload : jsonData;
+
+  return {
+    ...jsonData,
+    id: String(row.id),
+    type: row.type || jsonData.type || '',
+    attackerId: jsonData.attackerId || row.attacker_id || '',
+    defenderId: jsonData.defenderId || row.target_id || '',
+    attackerName: jsonData.attackerName || '',
+    attackerAvatar: jsonData.attackerAvatar || '⚓',
+    payload: payloadObj,
+    status: jsonData.status || 'PENDING',
+    createdAt: row.created_at || jsonData.createdAt || row.updated_at || new Date().toISOString(),
+  };
+}
+
+function isMissingCreatedAtColumnError(err: any): boolean {
+  const msg = String(err?.message || '').toLowerCase();
+  return err?.code === 'PGRST204' || (msg.includes('created_at') && msg.includes('schema cache'));
+}
+
+export async function insertHarborEvent(params: {
+  id?: string;
+  type: string;
+  attackerId?: string;
+  attackerName?: string;
+  attackerAvatar?: string;
+  defenderId?: string;
+  payload?: Record<string, any>;
+  status?: string;
+  extra?: Record<string, any>;
+}): Promise<{ id: string; event: Record<string, any> }> {
+  const eventId = params.id || generateUuid();
+  const nowIso = new Date().toISOString();
+
+  const fullData: Record<string, any> = {
+    ...(params.extra || {}),
+    type: params.type,
+    attackerId: params.attackerId || '',
+    attackerName: params.attackerName || '',
+    attackerAvatar: params.attackerAvatar || '⚓',
+    defenderId: params.defenderId || '',
+    payload: params.payload || {},
+    status: params.status || 'PENDING',
+    createdAt: nowIso,
+  };
+
+  const rowWithCreatedAt: Record<string, any> = {
+    id: eventId,
+    type: params.type,
+    attacker_id: params.attackerId || null,
+    target_id: params.defenderId || null,
+    data: fullData,
+    created_at: nowIso,
+  };
+
+  let { data, error } = await supabase
+    .from('harbor_events')
+    .insert([rowWithCreatedAt])
+    .select('*')
+    .single();
+
+  if (error && isMissingCreatedAtColumnError(error)) {
+    console.warn('[Supabase HarborEvents Notice]: Retrying insert without created_at column:', error.message);
+    const { created_at: _omit, ...rowWithoutCreatedAt } = rowWithCreatedAt;
+    const retry = await supabase
+      .from('harbor_events')
+      .insert([rowWithoutCreatedAt])
+      .select('*')
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error) {
+    handleSupabaseError(error, OperationType.CREATE, 'harbor_events');
+    throw error;
+  }
+
+  return {
+    id: String(data?.id || eventId),
+    event: rowToHarborEvent(data) || { id: eventId, ...fullData },
+  };
+}
+
+export async function updateHarborEvent(eventId: string, patch: Record<string, any>): Promise<void> {
+  if (!eventId) return;
+  const { data: existing, error: readErr } = await supabase
+    .from('harbor_events')
+    .select('*')
+    .eq('id', eventId)
+    .maybeSingle();
+
+  if (readErr) {
+    handleSupabaseError(readErr, OperationType.GET, 'harbor_events');
+    throw readErr;
+  }
+  if (!existing) return;
+
+  const existingData = existing.data && typeof existing.data === 'object' ? existing.data : {};
+  const nextData = {
+    ...existingData,
+    ...patch,
+  };
+
+  const { error: updErr } = await supabase
+    .from('harbor_events')
+    .update({ data: nextData })
+    .eq('id', eventId);
+
+  if (updErr) {
+    handleSupabaseError(updErr, OperationType.UPDATE, 'harbor_events');
+    throw updErr;
+  }
+}
+
+export async function deleteHarborEvent(eventId: string): Promise<void> {
+  if (!eventId) return;
+  const { error } = await supabase.from('harbor_events').delete().eq('id', eventId);
+  if (error) {
+    handleSupabaseError(error, OperationType.DELETE, 'harbor_events');
+    throw error;
+  }
+}
+
+async function safeSelectHarborEvents(
+  buildQuery: (withOrder: boolean) => any
+): Promise<Record<string, any>[]> {
+  let { data, error } = await buildQuery(true);
+  if (error && isMissingCreatedAtColumnError(error)) {
+    console.warn('[Supabase HarborEvents Notice]: Missing created_at column, fetching unsorted and sorting locally.');
+    const retry = await buildQuery(false);
+    data = retry.data;
+    error = retry.error;
+  }
+  if (error) {
+    handleSupabaseError(error, OperationType.LIST, 'harbor_events');
+    throw error;
+  }
+  const mapped = (data || []).map((r: any) => rowToHarborEvent(r)).filter(Boolean) as Record<string, any>[];
+  mapped.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+  return mapped;
+}
+
+export async function listHarborEventsByDefender(
+  defenderIds: string[],
+  limitCount = 30
+): Promise<Record<string, any>[]> {
+  const cleanIds = Array.from(new Set(defenderIds.filter(Boolean)));
+  if (cleanIds.length === 0) return [];
+
+  return safeSelectHarborEvents((withOrder) => {
+    let q = supabase.from('harbor_events').select('*').in('target_id', cleanIds);
+    if (withOrder) q = q.order('created_at', { ascending: false });
+    return q.limit(limitCount);
+  });
+}
+
+export async function listHarborEventsByAttacker(
+  attackerId: string,
+  limitCount = 30
+): Promise<Record<string, any>[]> {
+  if (!attackerId) return [];
+
+  return safeSelectHarborEvents((withOrder) => {
+    let q = supabase.from('harbor_events').select('*').eq('attacker_id', attackerId);
+    if (withOrder) q = q.order('created_at', { ascending: false });
+    return q.limit(limitCount);
+  });
+}
+
+export async function listHarborEventsByTypes(
+  types: string[],
+  limitCount = 25
+): Promise<Record<string, any>[]> {
+  if (!types || types.length === 0) return [];
+
+  return safeSelectHarborEvents((withOrder) => {
+    let q = supabase.from('harbor_events').select('*').in('type', types);
+    if (withOrder) q = q.order('created_at', { ascending: false });
+    return q.limit(limitCount);
+  });
+}
+
+export function subscribeToHarborEvents(
+  channelName: string,
+  onChange: (eventType: 'INSERT' | 'UPDATE' | 'DELETE', ev: Record<string, any> | null, rawRow?: any) => void
+): () => void {
+  const channel = supabase
+    .channel(`${channelName}-${Math.random().toString(36).slice(2, 8)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'harbor_events' }, (payload) => {
+      if (payload.eventType === 'DELETE') {
+        onChange('DELETE', null, payload.old);
+        return;
+      }
+      const ev = rowToHarborEvent(payload.new);
+      onChange(payload.eventType as 'INSERT' | 'UPDATE', ev, payload.new);
+    })
+    .subscribe((status, err) => {
+      if (status === 'CHANNEL_ERROR') {
+        console.warn(`[Supabase HarborEvents Realtime] ${channelName} error:`, err);
+      }
+    });
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+// ============================================================================
+// CHATS
+// ============================================================================
+
+export async function insertChatMessage(params: {
+  userId: string;
+  userName: string;
+  userAvatar: string;
+  message: string;
+  channel?: string;
+  createdAt?: string;
+}) {
+  const nowIso = params.createdAt || new Date().toISOString();
+  const chatId = generateUuid();
+  const { data, error } = await supabase
+    .from('chats')
+    .insert([
+      {
+        id: chatId,
+        user_id: params.userId,
+        user_name: params.userName,
+        user_avatar: params.userAvatar,
+        message: params.message,
+        channel: params.channel || 'global',
+        created_at: nowIso,
+      },
+    ])
+    .select()
+    .single();
+
+  if (error) {
+    console.error('[Supabase Chat Insert Error]:', error);
+    throw error;
+  }
+
+  return data;
+}

@@ -1,5 +1,28 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { supabase } from './supabase';
+import { supabase, OperationType, handleSupabaseError } from './supabase';
+import {
+  generateUuid,
+  getUserDoc,
+  findUsersByEmail,
+  findUsersByUsername,
+  upsertUserDoc,
+  deleteUserDoc,
+  subscribeToUserDoc,
+  subscribeToAllUsers,
+  getTribeDoc,
+  createTribeDoc,
+  updateTribeDoc,
+  deleteTribeDoc,
+  subscribeToTribes,
+  insertHarborEvent,
+  updateHarborEvent,
+  deleteHarborEvent,
+  listHarborEventsByDefender,
+  listHarborEventsByAttacker,
+  listHarborEventsByTypes,
+  subscribeToHarborEvents,
+  insertChatMessage,
+} from './services/supabaseDb';
 import { runAutomaticFirestoreToSupabaseMigration } from './utils/autoDataMigration';
 import { ShipState, ChatMessage, Tribe, CrewMember, Quest, BattleReport, GlobalNotification, NotificationEventType, TribeJoinRequest, TribeInvitation } from './types';
 import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA } from './data';
@@ -57,7 +80,7 @@ import ProfileAvatarModal, { isImageAvatarValue } from './components/ProfileAvat
 // @ts-ignore
 import destroyedPortImg from './assets/images/destroyed_port_1784900250438.jpg';
 
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { auth } from './firebase';
 import {
   executeFinancialTransaction,
   isNetworkOnline,
@@ -77,24 +100,6 @@ import {
 } from './services/sessionManager';
 import { onAuthStateChanged, updateProfile } from 'firebase/auth';
 import { extractEmailUsername, isDisallowedDefaultUsername, resolveRealUsername } from './utils/playerIdentity';
-import { 
-  doc, 
-  getDoc, 
-  getDocFromCache,
-  getDocs,
-  setDoc, 
-  updateDoc,
-  deleteDoc,
-  collection, 
-  addDoc, 
-  query, 
-  where,
-  orderBy, 
-  onSnapshot, 
-  limit,
-  serverTimestamp,
-  enableNetwork
-} from 'firebase/firestore';
 
 function normalizeString(str?: string): string {
   if (!str) return '';
@@ -1255,14 +1260,20 @@ export default function App() {
     // Immediate visual presentation
     queueNotification(notifPayload);
 
-    // Broadcast live to /globalNotifications collection if permitted
+    // Broadcast live to Supabase harbor_events table (type = GLOBAL_NOTIFICATION)
     if (currentUser) {
       try {
-        await addDoc(collection(db, 'globalNotifications'), notifPayload);
+        await insertHarborEvent({
+          id: notifPayload.id,
+          type: 'GLOBAL_NOTIFICATION',
+          attackerId: currentUser.uid,
+          attackerName: safeAuthorName,
+          defenderId: safeTargetId || undefined,
+          payload: notifPayload,
+          status: 'BROADCAST',
+        });
       } catch (err: any) {
-        if (err?.code !== 'permission-denied') {
-          handleFirestoreError(err, OperationType.CREATE, 'globalNotifications');
-        }
+        console.error('[Supabase GlobalNotification Insert Error]:', err);
       }
     }
   };
@@ -1459,17 +1470,16 @@ export default function App() {
     const safeAvatar = rawAvatar.length <= 500 ? rawAvatar : '⚓';
 
     try {
-      await addDoc(collection(db, 'chats'), {
-        sender: String(sender || getEffectiveUsername() || '').slice(0, 64),
-        senderId: activeUser.uid,
+      await insertChatMessage({
         userId: activeUser.uid,
-        avatar: safeAvatar,
-        text: String(text || '').slice(0, 1000),
-        time: timeStr,
-        createdAt: now.toISOString()
+        userName: String(sender || getEffectiveUsername() || '').slice(0, 64),
+        userAvatar: safeAvatar,
+        message: String(text || '').slice(0, 1000),
+        channel: 'global',
+        createdAt: now.toISOString(),
       });
     } catch (err: any) {
-      handleFirestoreError(err, OperationType.CREATE, 'chats');
+      console.error('[Supabase Chat Notification Error]:', err);
     }
   };
 
@@ -1518,17 +1528,15 @@ export default function App() {
         attackerLevel: payload?.attackerLevel ?? playerLevel,
       };
 
-      const createdDocRef = await addDoc(collection(db, 'harborEvents'), {
+      const { id: createdEventId } = await insertHarborEvent({
+        type,
         attackerId: activeUser.uid,
         attackerName: actorName,
         attackerAvatar: avatar || '☠️',
         defenderId: resolvedDefenderId,
-        type,
         payload: enrichedPayload,
         status: 'PENDING',
-        createdAt: new Date().toISOString()
       });
-      const createdEventId = createdDocRef.id;
 
       const isBombingWeapon =
         type === 'ATOMIC_BOMB' ||
@@ -1609,7 +1617,7 @@ export default function App() {
 
       return true;
     } catch (err: any) {
-      handleFirestoreError(err, OperationType.CREATE, 'harborEvents');
+      handleSupabaseError(err, OperationType.CREATE, 'harbor_events');
       showToast('⚠️ تعذر إرسال حدث الميناء إلى السيرفر: ' + (err.message || 'خطأ في الاتصال'), 'error');
       return false;
     }
@@ -2383,7 +2391,7 @@ export default function App() {
       ]
     };
 
-    if (targetDocId && db) {
+    if (targetDocId) {
       void createHarborEvent(targetDocId, 'AD_BOMB', {
         damage: flatDamage,
         allDestroyed: true,
@@ -2610,7 +2618,7 @@ export default function App() {
       ]
     };
 
-    if (targetDocId && db) {
+    if (targetDocId) {
       void createHarborEvent(targetDocId, 'ATOMIC_BOMB', {
         damage: flatDamage,
         allDestroyed: true,
@@ -2686,14 +2694,13 @@ export default function App() {
     let freshPlayer = realPlayers.find(p => p.id === resolvedId || p.userId === resolvedId || p.userId === player?.userId || p.id === player?.id) || player;
 
     const targetDocId = resolvedId || player?.id || player?.userId;
-    if (targetDocId && db) {
+    if (targetDocId) {
       try {
-        const snap = await getDoc(doc(db, 'users', targetDocId));
-        if (snap.exists()) {
-          const d = snap.data();
+        const d = await getUserDoc(targetDocId);
+        if (d) {
           const merged = {
-            id: snap.id,
-            userId: d.userId || snap.id,
+            id: d.id || targetDocId,
+            userId: d.userId || d.id || targetDocId,
             email: (d.email || freshPlayer.email || '').toLowerCase().trim(),
             migratedFromUid: d.migratedFromUid || freshPlayer.migratedFromUid || '',
             username: d.username || freshPlayer.username,
@@ -2765,12 +2772,11 @@ export default function App() {
       ? realPlayers.find(p => p.id === resolvedAttackerId || p.userId === resolvedAttackerId)
       : undefined;
 
-    if (!target && resolvedAttackerId && db) {
+    if (!target && resolvedAttackerId) {
       try {
-        const directSnap = await getDoc(doc(db, 'users', resolvedAttackerId));
-        if (directSnap.exists()) {
-          const d = directSnap.data();
-          target = { id: directSnap.id, userId: d.userId || directSnap.id, ...d };
+        const directDoc = await getUserDoc(resolvedAttackerId);
+        if (directDoc) {
+          target = { id: directDoc.id || resolvedAttackerId, userId: directDoc.userId || resolvedAttackerId, ...directDoc };
         }
       } catch {}
     }
@@ -2784,21 +2790,20 @@ export default function App() {
       );
     }
 
-    if (!target && attackerName && db) {
+    if (!target && attackerName) {
       try {
-        const snap = await getDocs(query(collection(db, 'users'), where('username', '==', attackerName.trim()), limit(1)));
-        if (!snap.empty) {
-          const dSnap = snap.docs[0];
-          const d = dSnap.data();
-          const canonicalId = resolveCanonicalUid(dSnap.id);
-          if (canonicalId && canonicalId !== dSnap.id) {
-            const cSnap = await getDoc(doc(db, 'users', canonicalId)).catch(() => null);
-            if (cSnap && cSnap.exists()) {
-              target = { id: cSnap.id, userId: cSnap.id, ...cSnap.data() };
+        const matched = await findUsersByUsername(attackerName.trim(), 1);
+        if (matched.length > 0) {
+          const d = matched[0];
+          const canonicalId = resolveCanonicalUid(d.id);
+          if (canonicalId && canonicalId !== d.id) {
+            const cDoc = await getUserDoc(canonicalId).catch(() => null);
+            if (cDoc) {
+              target = { id: cDoc.id, userId: cDoc.userId || cDoc.id, ...cDoc };
             }
           }
           if (!target) {
-            target = { id: dSnap.id, userId: d.userId || dSnap.id, ...d };
+            target = { id: d.id, userId: d.userId || d.id, ...d };
           }
         }
       } catch {}
@@ -3302,10 +3307,16 @@ export default function App() {
         subject: ticketSubject,
         message: ticketMessage,
         status: 'open',
-        createdAt: serverTimestamp()
+        createdAt: new Date().toISOString()
       };
-      
-      await addDoc(collection(db, 'support_tickets'), ticketData);
+
+      await insertHarborEvent({
+        type: 'SUPPORT_TICKET',
+        attackerId: currentUser?.uid || 'anonymous',
+        attackerName: username,
+        payload: ticketData,
+        status: 'open',
+      });
       showToast('🎫 تم إنشاء تذكرة الدعم الفني بنجاح رقم #' + Math.floor(1000 + Math.random() * 9000), 'success');
       setActiveSettingsModal(null);
       setTicketSubject('');
@@ -3803,6 +3814,10 @@ export default function App() {
     if (!data) return;
     const isInitial = Boolean(options?.isInitialLoad);
 
+    if (!isInitial && lastDbData.current && areFieldsEqual(lastDbData.current, data)) {
+      return;
+    }
+
     lastDbData.current = data;
     justLoadedFromFirestore.current = true;
 
@@ -3978,6 +3993,10 @@ export default function App() {
 
     if (data.tribeSnapshot && typeof data.tribeSnapshot === 'object' && data.tribeSnapshot.id) {
       setTribes(prev => {
+        const existing = prev.find(t => t.id === data.tribeSnapshot.id);
+        if (existing && JSON.stringify(existing) === JSON.stringify(data.tribeSnapshot)) {
+          return prev;
+        }
         const filtered = prev.filter(t => t.id !== data.tribeSnapshot.id);
         return [data.tribeSnapshot, ...filtered];
       });
@@ -4069,29 +4088,27 @@ export default function App() {
   ): Promise<{ id: string; data: any; score: number } | null> => {
     if (!cleanEmail) return null;
     try {
-      const q = query(collection(db, 'users'), where('email', '==', cleanEmail), limit(5));
-      const snap = await getDocs(q);
-      if (snap.empty) return null;
+      const matched = await findUsersByEmail(cleanEmail, 5);
+      if (matched.length === 0) return null;
 
       let bestDoc: { id: string; data: any; score: number } | null = null;
-      snap.forEach(docSnap => {
-        if (excludeUid && docSnap.id === excludeUid) return;
-        const d = docSnap.data();
+      matched.forEach((d) => {
+        const docId = String(d.id || d.userId || '');
+        if (excludeUid && docId === excludeUid) return;
         const sc = scoreAccountDocProgress(d);
         if (!bestDoc || sc > bestDoc.score) {
-          bestDoc = { id: docSnap.id, data: d, score: sc };
+          bestDoc = { id: docId, data: d, score: sc };
         }
       });
       return bestDoc;
     } catch (err) {
-      console.warn('Email account lookup notice:', err);
+      console.warn('[Supabase Email Account Lookup Notice]:', err);
       return null;
     }
   };
 
   const loadAndSubscribeUserDoc = async (user: any, opts?: { forceTakeoverSession?: boolean }) => {
     if (!user) return;
-    const userDocRef = doc(db, 'users', user.uid);
     const cleanEmail = (user.email || localStorage.getItem('google_auth_email') || '').toLowerCase().trim();
     const isActivelyLoggingIn = Boolean(opts?.forceTakeoverSession || localStorage.getItem('pirate_login_in_progress') === 'true');
     if (unsubUserSnapshot.current) {
@@ -4100,12 +4117,10 @@ export default function App() {
     }
 
     const attachUserRealtimeListener = () => {
-      const rawUnsub = onSnapshot(userDocRef, (docSnap) => {
-        if (isDeletingAccount.current || docSnap.metadata.hasPendingWrites) {
-          return;
-        }
-        if (docSnap.exists()) {
-          const data = docSnap.data();
+      const rawUnsub = subscribeToUserDoc(
+        user.uid,
+        (data) => {
+          if (isDeletingAccount.current) return;
 
           const serverDeviceId = data.currentDeviceId;
           const localDeviceId = getOrCreateDeviceId();
@@ -4131,62 +4146,23 @@ export default function App() {
           activeAuthUidRef.current = user.uid;
           isLoadedFromFirebase.current = true;
           setUserDocReadyUid(user.uid);
+          setLoadingFirebase(false);
+        },
+        (err) => {
+          console.error('[Supabase UserDoc Listener Error]:', err);
+          setLoadingFirebase(false);
         }
-        setLoadingFirebase(false);
-      }, (err) => {
-        const msg = err?.message || String(err || '');
-        if (err?.code === 'unavailable' || /offline|unavailable/i.test(msg)) {
-          console.warn('Real-time user listener waiting for network recovery:', msg);
-        } else {
-          console.error("Error in real-time user document listener:", err);
-        }
-        setLoadingFirebase(false);
-      });
+      );
       unsubUserSnapshot.current = rawUnsub;
     };
 
-    const isTransientOfflineError = (err: any) => {
-      const msg = (err?.message || String(err || '')).toLowerCase();
-      return err?.code === 'unavailable' || msg.includes('offline') || msg.includes('unavailable');
-    };
-
     try {
-      let initialSnap: any = null;
-      try {
-        initialSnap = await getDoc(userDocRef);
-      } catch (firstErr: any) {
-        if (isTransientOfflineError(firstErr)) {
-          await enableNetwork(db).catch(() => {});
-          await new Promise(resolve => setTimeout(resolve, 600));
-          try {
-            initialSnap = await getDoc(userDocRef);
-          } catch (retryErr: any) {
-            if (isTransientOfflineError(retryErr)) {
-              initialSnap = await getDocFromCache(userDocRef).catch(() => null);
-            } else {
-              throw retryErr;
-            }
-          }
-        } else {
-          throw firstErr;
-        }
-      }
+      let existingData = await getUserDoc(user.uid);
 
-      if (!initialSnap) {
-        console.warn('Firestore temporarily offline during initial load; attaching real-time sync listener.');
-        attachUserRealtimeListener();
-        activeAuthUidRef.current = user.uid;
-        isLoadedFromFirebase.current = true;
-        setUserDocReadyUid(user.uid);
-        setIsLoggedIn(true);
-        setLoadingFirebase(false);
-        return;
-      }
+      if (existingData) {
+        let data = existingData;
 
-      if (initialSnap.exists()) {
-        let data = initialSnap.data();
-
-        // If this UID doc is partial/untouched (e.g., created during an earlier split login), recover richer progress from matching email doc
+        // If this UID doc is partial/untouched, recover richer progress from matching email doc
         const isPartialOrBlank = !Array.isArray(data.ships) || (
           (data.exp || 0) === 0 && (data.gold || 0) <= 500 && !data.ships.some((s: any) => (s.level || 0) > 0)
         );
@@ -4200,7 +4176,9 @@ export default function App() {
               migratedFromUid: legacyMatch.id,
               updatedAt: new Date().toISOString()
             };
-            await setDoc(userDocRef, mergedRestored, { merge: true }).catch(() => {});
+            await upsertUserDoc(user.uid, mergedRestored).catch((err) => {
+              console.error('[Supabase Legacy Recovery Upsert Error]:', err);
+            });
             data = mergedRestored;
           }
         }
@@ -4238,15 +4216,19 @@ export default function App() {
           if (recoveredName) {
             const recoveredAt = new Date().toISOString();
             data = { ...data, username: recoveredName, updatedAt: recoveredAt };
-            setDoc(userDocRef, { username: recoveredName, updatedAt: recoveredAt }, { merge: true }).catch(() => {});
+            upsertUserDoc(user.uid, { username: recoveredName, updatedAt: recoveredAt }).catch((err) => {
+              console.error('[Supabase Username Recovery Error]:', err);
+            });
           }
         }
 
         if (cleanEmail && data.email !== cleanEmail) {
-          setDoc(userDocRef, { email: cleanEmail, updatedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
+          upsertUserDoc(user.uid, { email: cleanEmail, updatedAt: new Date().toISOString() }).catch((err) => {
+            console.error('[Supabase Email Backfill Error]:', err);
+          });
         }
 
-        // Backfill missing structural fields on older/partial documents so Firestore is always complete
+        // Backfill missing structural fields so Supabase row is always complete
         const backfill: Record<string, any> = {};
         if (!Array.isArray(data.ships) || data.ships.length === 0) backfill.ships = DEFAULT_SHIPS;
         if (!Array.isArray(data.crew) || data.crew.length === 0) backfill.crew = DEFAULT_CREW;
@@ -4258,7 +4240,9 @@ export default function App() {
         if (!data.shieldInventory) backfill.shieldInventory = DEFAULT_SHIELD_INVENTORY;
         if (Object.keys(backfill).length > 0) {
           backfill.updatedAt = new Date().toISOString();
-          setDoc(userDocRef, backfill, { merge: true }).catch(() => {});
+          upsertUserDoc(user.uid, backfill).catch((err) => {
+            console.error('[Supabase Struct Backfill Error]:', err);
+          });
           data = { ...data, ...backfill };
         }
 
@@ -4267,7 +4251,7 @@ export default function App() {
         isLoadedFromFirebase.current = true;
         setUserDocReadyUid(user.uid);
       } else if (!isDeletingAccount.current) {
-        // Check if this email already has an existing account doc under another UID (e.g., different auth method)
+        // Check if this email already has an existing account doc under another UID
         const legacyMatch = cleanEmail ? await findBestLegacyAccountByEmail(cleanEmail, user.uid) : null;
 
         if (legacyMatch) {
@@ -4280,8 +4264,8 @@ export default function App() {
             migratedFromUid: legacyMatch.id,
             updatedAt: new Date().toISOString(),
           };
-          await setDoc(userDocRef, migratedData, { merge: true }).catch((err) => {
-            console.error("Error migrating existing user document:", err);
+          await upsertUserDoc(user.uid, migratedData).catch((err) => {
+            console.error('[Supabase Migrate Existing User Error]:', err);
           });
           await registerNewUserSession(user.uid);
           applyFirestoreUserData(migratedData, { isInitialLoad: true });
@@ -4289,7 +4273,7 @@ export default function App() {
           isLoadedFromFirebase.current = true;
           setUserDocReadyUid(user.uid);
         } else {
-          // Truly new user: initialize isolated complete initial document
+          // Truly new user: initialize isolated complete initial document in Supabase
           const storedName = localStorage.getItem('google_auth_name') || localStorage.getItem('pirate_username') || '';
           const initialUsername = resolveRealUsername(user.displayName, storedName, extractEmailUsername(cleanEmail));
           const nowIso = new Date().toISOString();
@@ -4334,8 +4318,8 @@ export default function App() {
           };
 
           applyFirestoreUserData(initialData, { isInitialLoad: true });
-          await setDoc(userDocRef, initialData, { merge: true }).catch((err) => {
-            console.error("Error creating initial user document:", err);
+          await upsertUserDoc(user.uid, initialData).catch((err) => {
+            console.error('[Supabase Create Initial User Error]:', err);
           });
           await registerNewUserSession(user.uid);
           activeAuthUidRef.current = user.uid;
@@ -4344,22 +4328,16 @@ export default function App() {
         }
       }
 
-      // Attach real-time listener for current user updates
+      // Attach real-time Supabase listener for current user updates
       attachUserRealtimeListener();
 
       setIsLoggedIn(true);
       setLoadingFirebase(false);
     } catch (error) {
-      if (isTransientOfflineError(error)) {
-        console.warn("Firestore offline while loading user profile; attaching real-time listener:", error);
-        attachUserRealtimeListener();
-        setIsLoggedIn(true);
-      } else {
-        console.error("Error loading user profile from Firestore:", error);
-        try {
-          handleFirestoreError(error, OperationType.GET, `users/${user.uid}`);
-        } catch (e) {}
-      }
+      console.error('[Supabase Load User Profile Error]:', error);
+      try {
+        handleSupabaseError(error, OperationType.GET, `users/${user.uid}`);
+      } catch (e) {}
       setLoadingFirebase(false);
     }
   };
@@ -4379,13 +4357,9 @@ export default function App() {
       }
 
       const { sessionId, deviceId, userDocData } = await recoverSessionFromDevice(targetUid);
-      const userDocRef = doc(db, 'users', targetUid);
       let data = userDocData;
       if (!data) {
-        const freshSnap = await getDoc(userDocRef);
-        if (freshSnap.exists()) {
-          data = freshSnap.data();
-        }
+        data = await getUserDoc(targetUid);
       }
 
       if (data) {
@@ -4403,10 +4377,10 @@ export default function App() {
       if (unsubUserSnapshot.current) {
         try { unsubUserSnapshot.current(); } catch {}
       }
-      unsubUserSnapshot.current = onSnapshot(userDocRef, (docSnap) => {
-        if (isDeletingAccount.current || docSnap.metadata.hasPendingWrites) return;
-        if (docSnap.exists()) {
-          const snapData = docSnap.data();
+      unsubUserSnapshot.current = subscribeToUserDoc(
+        targetUid,
+        (snapData) => {
+          if (isDeletingAccount.current) return;
           const serverDeviceId = snapData.currentDeviceId;
           const localDevId = getOrCreateDeviceId();
           const serverStatus = snapData.sessionStatus;
@@ -4420,10 +4394,11 @@ export default function App() {
           }
 
           applyFirestoreUserData(snapData, { isInitialLoad: false });
+        },
+        (err) => {
+          console.warn('[Supabase Recovery Listener Warning]:', err);
         }
-      }, (err) => {
-        console.warn("Real-time listener after recovery warning:", err);
-      });
+      );
 
       console.log(`[SESSION RECOVERY] Successfully recovered session ${sessionId} for user ${targetUid} on device ${deviceId}`);
     } catch (err: any) {
@@ -4477,15 +4452,18 @@ export default function App() {
     };
   }, []);
 
-  // --- Flush data to Firestore before page unload / refresh ---
+  // --- Flush data to Supabase before page unload / refresh ---
   useEffect(() => {
     const handleBeforeUnload = () => {
       const user = auth.currentUser;
       if (!user || !isLoadedFromFirebase.current || isDeletingAccount.current || isSessionTerminated.current) return;
       const currentData = buildCurrentUserPayload();
       if (lastDbData.current && areFieldsEqual(lastDbData.current, currentData)) return;
-      const userDocRef = doc(db, 'users', user.uid);
-      setDoc(userDocRef, { userId: user.uid, ...currentData, updatedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
+      upsertUserDoc(user.uid, {
+        userId: user.uid,
+        ...currentData,
+        updatedAt: new Date().toISOString()
+      }).catch(() => {});
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
@@ -4538,7 +4516,7 @@ export default function App() {
     };
   }, []);
 
-  // --- Firebase Auto-Save Effect (1500ms debounce) ---
+  // --- Supabase Auto-Save Effect (1500ms debounce) ---
   useEffect(() => {
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
@@ -4568,31 +4546,11 @@ export default function App() {
           if (lastDbData.current && areFieldsEqual(lastDbData.current, currentData)) {
             return;
           }
-          const userDocRef = doc(db, 'users', activeUid);
-          await setDoc(userDocRef, {
+          await upsertUserDoc(activeUid, {
             userId: activeUid,
             ...currentData,
             updatedAt: new Date().toISOString()
-          }, { merge: true });
-
-          // Also persist/sync to Supabase users table
-          try {
-            await supabase.from('users').upsert({
-              id: activeUid,
-              name: currentData.username || username || 'قبطان',
-              email: currentData.email || auth.currentUser?.email || '',
-              avatar: currentData.avatar || avatar || '⚓',
-              gold: Number(currentData.gold) || gold || 1000,
-              gems: Number(currentData.gems) || gems || 50,
-              level: Number((currentData as any).level) || 1,
-              tribe_id: currentData.tribeId || tribeId || null,
-              data: currentData,
-              updated_at: new Date().toISOString()
-            });
-          } catch (err: any) {
-            console.warn('[Supabase User Sync Warning]:', err?.message || err);
-          }
-
+          });
           lastDbData.current = currentData;
         });
       } catch (error) {
@@ -4600,9 +4558,9 @@ export default function App() {
           console.warn("Auto-save skipped due to concurrent update:", error);
           return;
         }
-        console.error("Error saving user profile to Firestore:", error);
+        console.error('[Supabase Auto-Save Error]:', error);
         try {
-          handleFirestoreError(error, OperationType.WRITE, `users/${activeUid}`);
+          handleSupabaseError(error, OperationType.WRITE, `users/${activeUid}`);
         } catch (e) {}
       }
     };
@@ -4632,26 +4590,23 @@ export default function App() {
   const handleSyncAccount = async () => {
     const user = auth.currentUser;
     const userEmail = user?.email || localStorage.getItem('google_auth_email') || '';
-    
+
     if (!user && !userEmail) {
       showToast('⚠️ يرجى تسجيل الدخول أولاً لمزامنة الحساب والبريد.', 'error');
       return;
     }
 
-    showToast('🔄 جاري مزامنة بيانات الحساب والبريد الإلكتروني مع السحابة...', 'success');
+    showToast('🔄 جاري مزامنة بيانات الحساب والبريد الإلكتروني مع Supabase...', 'success');
 
     try {
       const targetUid = user?.uid;
-      let userDocRef = targetUid ? doc(db, 'users', targetUid) : null;
-      let docSnap = userDocRef ? await getDoc(userDocRef) : null;
+      let existingDoc = targetUid ? await getUserDoc(targetUid) : null;
 
       const cleanUserEmail = userEmail.toLowerCase().trim();
 
-      // If docSnap doesn't exist by UID, search by email in Firestore
-      if ((!docSnap || !docSnap.exists()) && cleanUserEmail) {
+      if (!existingDoc && cleanUserEmail) {
         const legacyMatch = await findBestLegacyAccountByEmail(cleanUserEmail, targetUid);
         if (legacyMatch && targetUid) {
-          const targetRef = doc(db, 'users', targetUid);
           const migrated = {
             ...legacyMatch.data,
             userId: targetUid,
@@ -4659,19 +4614,17 @@ export default function App() {
             migratedFromUid: legacyMatch.id,
             updatedAt: new Date().toISOString()
           };
-          await setDoc(targetRef, migrated, { merge: true });
+          await upsertUserDoc(targetUid, migrated);
           applyFirestoreUserData(migrated, { isInitialLoad: true });
           showToast('✅ تم استرجاع ومزامنة حسابك بالكامل من السحابة!', 'success');
           return;
         }
       }
 
-      if (docSnap && docSnap.exists()) {
-        const data = docSnap.data();
-        // Check if a richer legacy doc exists for this same email when current doc is empty
-        if (cleanUserEmail && scoreAccountDocProgress(data) <= 600) {
+      if (existingDoc && targetUid) {
+        if (cleanUserEmail && scoreAccountDocProgress(existingDoc) <= 600) {
           const legacyMatch = await findBestLegacyAccountByEmail(cleanEmailOrEmpty(cleanUserEmail), targetUid);
-          if (legacyMatch && legacyMatch.score > scoreAccountDocProgress(data) + 600 && targetUid) {
+          if (legacyMatch && legacyMatch.score > scoreAccountDocProgress(existingDoc) + 600) {
             const migrated = {
               ...legacyMatch.data,
               userId: targetUid,
@@ -4679,43 +4632,41 @@ export default function App() {
               migratedFromUid: legacyMatch.id,
               updatedAt: new Date().toISOString()
             };
-            await setDoc(doc(db, 'users', targetUid), migrated, { merge: true });
+            await upsertUserDoc(targetUid, migrated);
             applyFirestoreUserData(migrated, { isInitialLoad: true });
             showToast('✅ تم استرجاع كامل تقدمك وإنجازاتك المرتبطة بهذا البريد!', 'success');
             return;
           }
         }
 
-        applyFirestoreUserData(data, { isInitialLoad: false });
+        applyFirestoreUserData(existingDoc, { isInitialLoad: false });
 
-        if (userDocRef) {
-          const resolvedSyncUsername = resolveRealUsername(data.username, getEffectiveUsername());
-          await setDoc(userDocRef, {
-            userId: user?.uid || data.userId,
-            email: cleanUserEmail || data.email || '',
-            ...(resolvedSyncUsername ? { username: resolvedSyncUsername } : {}),
-            updatedAt: new Date().toISOString()
-          }, { merge: true });
-        }
+        const resolvedSyncUsername = resolveRealUsername(existingDoc.username, getEffectiveUsername());
+        await upsertUserDoc(targetUid, {
+          userId: user?.uid || existingDoc.userId,
+          email: cleanUserEmail || existingDoc.email || '',
+          ...(resolvedSyncUsername ? { username: resolvedSyncUsername } : {}),
+          updatedAt: new Date().toISOString()
+        });
 
         if (cleanUserEmail) {
           localStorage.setItem('google_auth_email', cleanUserEmail);
         }
 
-        showToast('✅ تم مزامنة بيانات الحساب والبريد الإلكتروني بنجاح مع السحابة!', 'success');
+        showToast('✅ تم مزامنة بيانات الحساب والبريد الإلكتروني بنجاح مع Supabase!', 'success');
       } else if (targetUid) {
         const currentData = {
           userId: targetUid,
           ...buildCurrentUserPayload(cleanUserEmail),
           updatedAt: new Date().toISOString()
         };
-        await setDoc(doc(db, 'users', targetUid), currentData, { merge: true });
+        await upsertUserDoc(targetUid, currentData);
         lastDbData.current = currentData;
         isLoadedFromFirebase.current = true;
-        showToast('✅ تم إنشاء وحفظ وثيقة الحساب السحابي بنجاح!', 'success');
+        showToast('✅ تم إنشاء وحفظ ملف الحساب في Supabase بنجاح!', 'success');
       }
     } catch (err: any) {
-      console.error('Account sync error:', err);
+      console.error('[Supabase Account Sync Error]:', err);
       showToast('❌ تعذرت المزامنة المباشرة: ' + (err.message || 'حاول لاحقاً'), 'error');
     }
   };
@@ -4833,44 +4784,26 @@ export default function App() {
     }
   }, [chatMessages.length, activeTab]);
 
-  // --- Real-time Tribes Collection Listener ---
+  // --- Real-time Supabase Tribes Collection Listener ---
   useEffect(() => {
     if (!isLoggedIn || !currentUser) return;
 
-    const q = query(collection(db, 'tribes'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const list: any[] = [];
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        list.push({
-          id: docSnap.id,
-          name: data.name || 'تحالف بلا اسم',
-          description: data.description || '',
-          emblem: data.emblem || '🏴‍☠️',
-          leaderId: data.leaderId || '',
-          leaderName: data.leaderName || 'قائد التحالف',
-          level: typeof data.level === 'number' ? data.level : 1,
-          power: typeof data.power === 'number' ? data.power : 0,
-          donations: typeof data.donations === 'number' ? data.donations : 0,
-          membersCount: typeof data.membersCount === 'number' ? data.membersCount : (data.members?.length || 1),
-          members: Array.isArray(data.members) ? data.members : [],
-          createdAt: data.createdAt || new Date().toISOString()
-        });
-      });
-      if (list.length > 0) {
-        list.sort((a, b) => (b.power || 0) - (a.power || 0));
-        setTribes(prev => {
-          const map = new Map<string, any>();
-          prev.forEach(t => map.set(t.id, t));
-          list.forEach(t => map.set(t.id, t));
-          return Array.from(map.values()).sort((a, b) => (b.power || 0) - (a.power || 0));
-        });
+    const unsubscribe = subscribeToTribes(
+      (list) => {
+        if (list.length > 0) {
+          setTribes(prev => {
+            const map = new Map<string, any>();
+            prev.forEach(t => map.set(t.id, t));
+            list.forEach(t => map.set(t.id, t));
+            const nextSorted = Array.from(map.values()).sort((a, b) => (b.power || 0) - (a.power || 0));
+            return JSON.stringify(prev) === JSON.stringify(nextSorted) ? prev : nextSorted;
+          });
+        }
+      },
+      (err: any) => {
+        console.error('[Supabase Tribes Listener Error]:', err);
       }
-    }, (err: any) => {
-      if (err?.code !== 'permission-denied') {
-        console.warn("Could not listen to tribes in Firestore:", err?.message || err);
-      }
-    });
+    );
 
     return () => unsubscribe();
   }, [isLoggedIn, currentUser]);
@@ -5001,108 +4934,108 @@ export default function App() {
   useEffect(() => {
     if (!isLoggedIn || !currentUser) return;
 
-    const q = query(collection(db, 'users'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const playerList: any[] = [];
+    const unsubscribe = subscribeToAllUsers(
+      (allUsers) => {
+        const playerList: any[] = [];
 
-      snapshot.forEach((docSnap) => {
-        if (!docSnap.exists()) return;
-        const data = docSnap.data();
-        const docUserId = data.userId || docSnap.id;
-        const docEmail = (data.email || '').toLowerCase().trim();
-        const docUsername = resolveRealUsername(data.username, data.displayName, extractEmailUsername(docEmail));
-        if (!docUsername && !docEmail && scoreAccountDocProgress(data) === 0) {
-          return;
-        }
+        allUsers.forEach((data) => {
+          const docId = String(data.id || data.userId || '');
+          const docUserId = data.userId || docId;
+          const docEmail = (data.email || '').toLowerCase().trim();
+          const docUsername = resolveRealUsername(data.username, data.displayName, extractEmailUsername(docEmail));
+          if (!docUsername && !docEmail && scoreAccountDocProgress(data) === 0) {
+            return;
+          }
 
-        playerList.push({
-          id: docSnap.id,
-          userId: docUserId,
-          migratedFromUid: typeof data.migratedFromUid === 'string' ? data.migratedFromUid : '',
-          username: docUsername,
-          email: docEmail,
-          avatar: data.avatar || '⚓',
-          gold: typeof data.gold === 'number' ? data.gold : 0,
-          gems: typeof data.gems === 'number' ? data.gems : 0,
-          redGems: typeof data.redGems === 'number' ? data.redGems : 0,
-          exp: typeof data.exp === 'number' ? data.exp : 0,
-          tribeDonations:
-            typeof data.tribeDonations === 'number'
-              ? data.tribeDonations
-              : typeof data.donations === 'number'
-              ? data.donations
-              : 0,
-          photoURL: typeof data.photoURL === 'string' ? data.photoURL : '',
-          boomPoints: typeof data.boomPoints === 'number' ? data.boomPoints : undefined,
-          country: data.country || undefined,
-          ships: data.ships || [],
-          crew: data.crew || [],
-          weapons: data.weapons || {},
-          battleReports: data.battleReports || [],
-          fishInventory: data.fishInventory || {},
-          shipTowerLevel: typeof data.shipTowerLevel === 'number' ? data.shipTowerLevel : 1,
-          fishStorageLevel: typeof data.fishStorageLevel === 'number' ? data.fishStorageLevel : 1,
-          portDestroyed: !!data.portDestroyed,
-          activeAd: data.activeAd || null,
-          harborSign: data.harborSign || null,
-          crewServices: data.crewServices || {},
-          pirateClass: data.pirateClass || 'صياد البحار',
-          server: data.server || 'سيرفر الأسطورة 1',
-          tribeId: data.tribeId || '',
-          tribeName: data.tribeName || '',
-          tribeSnapshot: data.tribeSnapshot || null,
-          friends: data.friends || [],
-          friendRequests: data.friendRequests || [],
-          updatedAt: data.updatedAt || new Date().toISOString()
+          playerList.push({
+            id: docId,
+            userId: docUserId,
+            migratedFromUid: typeof data.migratedFromUid === 'string' ? data.migratedFromUid : '',
+            username: docUsername,
+            email: docEmail,
+            avatar: data.avatar || '⚓',
+            gold: typeof data.gold === 'number' ? data.gold : 0,
+            gems: typeof data.gems === 'number' ? data.gems : 0,
+            redGems: typeof data.redGems === 'number' ? data.redGems : 0,
+            exp: typeof data.exp === 'number' ? data.exp : 0,
+            tribeDonations:
+              typeof data.tribeDonations === 'number'
+                ? data.tribeDonations
+                : typeof data.donations === 'number'
+                ? data.donations
+                : 0,
+            photoURL: typeof data.photoURL === 'string' ? data.photoURL : '',
+            boomPoints: typeof data.boomPoints === 'number' ? data.boomPoints : undefined,
+            country: data.country || undefined,
+            ships: data.ships || [],
+            crew: data.crew || [],
+            weapons: data.weapons || {},
+            battleReports: data.battleReports || [],
+            fishInventory: data.fishInventory || {},
+            shipTowerLevel: typeof data.shipTowerLevel === 'number' ? data.shipTowerLevel : 1,
+            fishStorageLevel: typeof data.fishStorageLevel === 'number' ? data.fishStorageLevel : 1,
+            portDestroyed: !!data.portDestroyed,
+            activeAd: data.activeAd || null,
+            harborSign: data.harborSign || null,
+            crewServices: data.crewServices || {},
+            pirateClass: data.pirateClass || 'صياد البحار',
+            server: data.server || 'سيرفر الأسطورة 1',
+            tribeId: data.tribeId || '',
+            tribeName: data.tribeName || '',
+            tribeSnapshot: data.tribeSnapshot || null,
+            friends: data.friends || [],
+            friendRequests: data.friendRequests || [],
+            updatedAt: data.updatedAt || new Date().toISOString()
+          });
         });
-      });
 
-      processRawPlayersList(playerList);
-    }, (err: any) => {
-      console.warn("Could not listen to user profiles for leaderboard:", err?.message || err);
-    });
+        processRawPlayersList(playerList);
+      },
+      (err: any) => {
+        console.error('[Supabase Leaderboard Users Listener Error]:', err);
+      }
+    );
 
     return () => unsubscribe();
   }, [isLoggedIn, currentUser, processRawPlayersList]);
 
-  // --- Live Firestore Global Notifications Listener ---
+  // --- Live Supabase Global Notifications Listener ---
   useEffect(() => {
     if (!isLoggedIn || !currentUser) return;
     const mountTime = Date.now() - 4000;
-    const mountIso = new Date(mountTime).toISOString();
-    const qNotifs = query(
-      collection(db, 'globalNotifications'),
-      where('createdAt', '>=', mountIso),
-      orderBy('createdAt', 'desc'),
-      limit(10)
-    );
+    const seenGlobalNotifs = new Set<string>();
 
-    const unsubscribe = onSnapshot(qNotifs, (snapshot) => {
-      snapshot.docChanges().forEach((change) => {
-        if (change.type === 'added') {
-          const data = change.doc.data() as GlobalNotification;
-          const title = String(data?.title || '');
-          const message = String(data?.message || '');
-          const isBuildingUpgradeNotif =
-            title.includes('توسعة ميناء الصيد') ||
-            title.includes('ترقية صرح الأسطول') ||
-            message.includes('بترقية بيت السمك') ||
-            message.includes('بترقية برج السفن') ||
-            message.includes('بترقية بيت السفن');
-          if (isBuildingUpgradeNotif) return;
+    const handleGlobalNotifEvent = (ev: Record<string, any> | null) => {
+      if (!ev || ev.type !== 'GLOBAL_NOTIFICATION') return;
+      if (seenGlobalNotifs.has(ev.id)) return;
+      const data = (ev.payload || ev) as GlobalNotification;
+      const title = String(data?.title || '');
+      const message = String(data?.message || '');
+      const isBuildingUpgradeNotif =
+        title.includes('توسعة ميناء الصيد') ||
+        title.includes('ترقية صرح الأسطول') ||
+        message.includes('بترقية بيت السمك') ||
+        message.includes('بترقية برج السفن') ||
+        message.includes('بترقية بيت السفن');
+      if (isBuildingUpgradeNotif) return;
 
-          const createdAtTime = new Date(data.createdAt).getTime();
-          if (createdAtTime >= mountTime) {
-            queueNotification({
-              ...data,
-              id: change.doc.id
-            });
-          }
-        }
-      });
-    }, (err) => {
-      if (err?.code !== 'permission-denied') {
-        handleFirestoreError(err, OperationType.GET, 'globalNotifications');
+      const createdAtTime = new Date(data.createdAt || ev.createdAt || 0).getTime();
+      if (createdAtTime >= mountTime) {
+        seenGlobalNotifs.add(ev.id);
+        queueNotification({
+          ...data,
+          id: ev.id
+        });
+      }
+    };
+
+    listHarborEventsByTypes(['GLOBAL_NOTIFICATION'], 15)
+      .then((rows) => rows.forEach((ev) => handleGlobalNotifEvent(ev)))
+      .catch((err) => console.error('[Supabase GlobalNotifs Fetch Error]:', err));
+
+    const unsubscribe = subscribeToHarborEvents('global-notifs', (eventType, ev) => {
+      if (eventType === 'INSERT') {
+        handleGlobalNotifEvent(ev);
       }
     });
 
@@ -5122,7 +5055,7 @@ export default function App() {
     }
 
     const mountTime = Date.now() - 4000;
-    const recentWindowIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const recentWindowMs = Date.now() - 15 * 60 * 1000;
     const weaponLabelMap: Record<BombingWeaponType, string> = {
       ATOMIC_BOMB: 'قنبلة الموت الأسود',
       AD_BOMB: 'رسالة تفجير',
@@ -5131,78 +5064,95 @@ export default function App() {
       ROCKET_SMALL: 'صاروخ صغير',
     };
 
-    const qBombings = query(
-      collection(db, 'harborEvents'),
-      where('createdAt', '>=', recentWindowIso),
-      orderBy('createdAt', 'desc'),
-      limit(20)
-    );
-
     let initialLoaded = false;
-    const unsubscribe = onSnapshot(
-      qBombings,
-      (snapshot) => {
-        const list: GlobalBombingEvent[] = [];
-        let hasNewFreshBomb = false;
+    const eventsById = new Map<string, Record<string, any>>();
 
-        snapshot.forEach((docSnap) => {
-          const ev = docSnap.data();
-          const type = ev?.type as BombingWeaponType | undefined;
-          if (
-            type !== 'ATOMIC_BOMB' &&
-            type !== 'AD_BOMB'
-          ) {
-            return;
+    const emitBombingFeed = () => {
+      const list: GlobalBombingEvent[] = [];
+      let hasNewFreshBomb = false;
+
+      const sorted = Array.from(eventsById.values()).sort(
+        (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      );
+
+      for (const ev of sorted) {
+        const type = ev?.type as BombingWeaponType | undefined;
+        if (type !== 'ATOMIC_BOMB' && type !== 'AD_BOMB') continue;
+        const createdIso = ev.createdAt || new Date().toISOString();
+        const evMs = new Date(createdIso).getTime();
+        if (Number.isFinite(evMs) && evMs < recentWindowMs) continue;
+
+        const defenderMatch =
+          resolveRealUsername(ev.payload?.targetName) ||
+          realPlayersRef.current.find(
+            (p) => p.id === ev.defenderId || p.userId === ev.defenderId
+          )?.username ||
+          '';
+
+        const item: GlobalBombingEvent = {
+          id: ev.id,
+          attackerId: ev.attackerId || '',
+          attackerName:
+            resolveRealUsername(
+              ev.attackerName,
+              realPlayersRef.current.find(
+                (p) => p.id === ev.attackerId || p.userId === ev.attackerId
+              )?.username
+            ) || '',
+          attackerAvatar: ev.attackerAvatar || '☠️',
+          defenderId: ev.defenderId || '',
+          defenderName: defenderMatch,
+          weaponType: type,
+          weaponLabel: weaponLabelMap[type],
+          adTitle: ev.payload?.adTitle,
+          createdAt: createdIso,
+        };
+        list.push(item);
+
+        if (!seenGlobalBombingIdsRef.current.has(ev.id)) {
+          seenGlobalBombingIdsRef.current.add(ev.id);
+          if (initialLoaded || evMs >= mountTime) {
+            hasNewFreshBomb = true;
           }
-
-          const defenderMatch =
-            resolveRealUsername(ev.payload?.targetName) ||
-            realPlayersRef.current.find(
-              (p) => p.id === ev.defenderId || p.userId === ev.defenderId
-            )?.username ||
-            '';
-
-          const item: GlobalBombingEvent = {
-            id: docSnap.id,
-            attackerId: ev.attackerId || '',
-            attackerName:
-              resolveRealUsername(
-                ev.attackerName,
-                realPlayersRef.current.find(
-                  (p) => p.id === ev.attackerId || p.userId === ev.attackerId
-                )?.username
-              ) || '',
-            attackerAvatar: ev.attackerAvatar || '☠️',
-            defenderId: ev.defenderId || '',
-            defenderName: defenderMatch,
-            weaponType: type,
-            weaponLabel: weaponLabelMap[type],
-            adTitle: ev.payload?.adTitle,
-            createdAt: ev.createdAt || new Date().toISOString(),
-          };
-          list.push(item);
-
-          if (!seenGlobalBombingIdsRef.current.has(docSnap.id)) {
-            seenGlobalBombingIdsRef.current.add(docSnap.id);
-            const evMs = new Date(item.createdAt).getTime();
-            if (initialLoaded || evMs >= mountTime) {
-              hasNewFreshBomb = true;
-            }
-          }
-        });
-
-        initialLoaded = true;
-        setGlobalBombingEvents(list);
-        if (hasNewFreshBomb) {
-          setLatestBombingPulseAt(Date.now());
         }
-      },
-      (err) => {
-        console.warn('Global bombings listener warning:', err?.message || err);
       }
-    );
+
+      initialLoaded = true;
+      setGlobalBombingEvents(list.slice(0, 20));
+      if (hasNewFreshBomb) {
+        setLatestBombingPulseAt(Date.now());
+      }
+    };
+
+    const loadInitial = () => {
+      listHarborEventsByTypes(['ATOMIC_BOMB', 'AD_BOMB'], 20)
+        .then((rows) => {
+          rows.forEach((ev) => eventsById.set(ev.id, ev));
+          emitBombingFeed();
+        })
+        .catch((err) => console.error('[Supabase GlobalBombings Fetch Error]:', err));
+    };
+
+    loadInitial();
+
+    const unsubscribe = subscribeToHarborEvents('global-bombings', (eventType, ev, rawRow) => {
+      if (eventType === 'DELETE') {
+        if (rawRow?.id) eventsById.delete(String(rawRow.id));
+        emitBombingFeed();
+        return;
+      }
+      if (ev && (ev.type === 'ATOMIC_BOMB' || ev.type === 'AD_BOMB')) {
+        eventsById.set(ev.id, ev);
+        emitBombingFeed();
+      }
+    });
+
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) loadInitial();
+    }, 20000);
 
     return () => {
+      window.clearInterval(intervalId);
       unsubscribe();
     };
   }, [isLoggedIn, currentUser]);
@@ -5397,7 +5347,7 @@ export default function App() {
     drainPendingAttackVisuals();
   }, [drainPendingAttackVisuals]);
 
-  // --- Live Firestore Harbor Events & Defender Defense Engine (Primary UID + Alias/Email Fallback, Atomic Batch) ---
+  // --- Live Supabase Harbor Events & Defender Defense Engine (Primary UID + Alias/Email Fallback) ---
   const myAliasKey = myAliasUids.join(',');
   useEffect(() => {
     if (!isLoggedIn || !currentUser || userDocReadyUid !== currentUser.uid) return;
@@ -5405,8 +5355,8 @@ export default function App() {
     const aliasSet = new Set(myAliasUids);
     const cleanMyEmail = (currentUser.email || localStorage.getItem('google_auth_email') || '').toLowerCase().trim();
 
-    const processHarborChanges = (changes: any[]) => {
-      if (!changes || changes.length === 0) return;
+    const processHarborChanges = (events: Array<Record<string, any>>) => {
+      if (!events || events.length === 0) return;
 
       const curState = latestUserStateRef.current || {};
       let workingShips = Array.isArray(curState.ships) && curState.ships.length > 0 ? [...curState.ships] : [...shipsRef.current];
@@ -5430,20 +5380,23 @@ export default function App() {
       let harborSignChanged = false;
       let processedListChanged = false;
 
-      const sortedChanges = [...changes].sort((a, b) => {
-        const tA = new Date(a?.doc?.data?.()?.createdAt || 0).getTime() || 0;
-        const tB = new Date(b?.doc?.data?.()?.createdAt || 0).getTime() || 0;
+      const sortedEvents = [...events].sort((a, b) => {
+        const tA = new Date(a?.createdAt || 0).getTime() || 0;
+        const tB = new Date(b?.createdAt || 0).getTime() || 0;
         return tA - tB;
       });
 
-      for (const change of sortedChanges) {
-        if (change.type !== 'added' && change.type !== 'modified') continue;
+      for (const ev of sortedEvents) {
+        if (!ev || !ev.id) continue;
+        const evId = String(ev.id);
 
-        const evDoc = change.doc;
-        const ev = evDoc.data();
-        const evId = evDoc.id;
-
-        if (ev.type === 'TRIBE_JOIN_REQUEST' || ev.type === 'TRIBE_INVITE') {
+        if (
+          ev.type === 'TRIBE_JOIN_REQUEST' ||
+          ev.type === 'TRIBE_INVITE' ||
+          ev.type === 'FRIEND_REQUEST' ||
+          ev.type === 'GLOBAL_NOTIFICATION' ||
+          ev.type === 'SUPPORT_TICKET'
+        ) {
           continue;
         }
 
@@ -5464,10 +5417,10 @@ export default function App() {
         processedListChanged = true;
 
         if (isDirectPrimary) {
-          updateDoc(doc(db, 'harborEvents', evId), {
+          updateHarborEvent(evId, {
             status: 'PROCESSED',
             processedAt: new Date().toISOString(),
-          }).catch(() => {});
+          }).catch((err) => console.warn('[Supabase Mark HarborEvent Processed Warning]:', err));
         }
 
         try {
@@ -5890,13 +5843,13 @@ export default function App() {
                 });
               }
               runSerializedUserDocOp(currentUser.uid, () =>
-                updateDoc(doc(db, 'users', currentUser.uid), {
+                upsertUserDoc(currentUser.uid, {
                   tribeId: approvedTribeId,
                   tribeName: approvedTribeName,
                   ...(approvedTribeSnap ? { tribeSnapshot: approvedTribeSnap } : {}),
                   updatedAt: new Date().toISOString()
                 })
-              ).catch(() => {});
+              ).catch((err) => console.error('[Supabase Tribe Approved User Update Error]:', err));
             }
             queueNotification({
               id: 'tja_' + evId,
@@ -5946,16 +5899,16 @@ export default function App() {
                     localStorage.setItem('pirate_local_tribes', JSON.stringify(nextStored));
                   } catch {}
                   runSerializedUserDocOp(currentUser.uid, () =>
-                    updateDoc(doc(db, 'users', currentUser.uid), {
+                    upsertUserDoc(currentUser.uid, {
                       tribeSnapshot: updatedT,
                       updatedAt: new Date().toISOString(),
                     })
-                  ).catch(() => {});
-                  updateDoc(doc(db, 'tribes', updatedT.id), {
+                  ).catch((err) => console.error('[Supabase Invite Accepted User Error]:', err));
+                  updateTribeDoc(updatedT.id, {
                     members: nextMembers,
                     membersCount: nextMembers.length,
                     lastUpdated: new Date().toISOString(),
-                  }).catch(() => {});
+                  }).catch((err) => console.error('[Supabase Invite Accepted Tribe Error]:', err));
                   return updatedT;
                 })
               );
@@ -5992,7 +5945,6 @@ export default function App() {
       const persistedEventIds = Array.from(processedHarborEventIdsRef.current).slice(-120);
       try { localStorage.setItem('pirate_processed_harbor_events', JSON.stringify(persistedEventIds)); } catch {}
 
-      const userDocRef = doc(db, 'users', currentUser.uid);
       const dbPatch: Record<string, any> = {
         processedHarborEventIds: persistedEventIds,
         updatedAt: new Date().toISOString()
@@ -6076,43 +6028,36 @@ export default function App() {
       }
 
       runSerializedUserDocOp(currentUser.uid, () =>
-        updateDoc(userDocRef, dbPatch)
+        upsertUserDoc(currentUser.uid, dbPatch)
       ).catch((err) => {
         if (!isVersionConflictError(err)) {
-          console.error(err);
+          console.error('[Supabase Defender State Patch Error]:', err);
         }
       });
     };
 
-    const qPrimary = query(
-      collection(db, 'harborEvents'),
-      where('defenderId', '==', currentUser.uid),
-      limit(25)
-    );
-    const unsubPrimary = onSnapshot(qPrimary, (snapshot) => {
-      processHarborChanges(snapshot.docChanges());
-    }, (err) => {
-      handleFirestoreError(err, OperationType.GET, 'harborEvents');
+    const targetIds = Array.from(new Set([currentUser.uid, ...myAliasUids.filter((id) => id && id !== currentUser.uid)])).slice(0, 12);
+
+    const loadPendingEvents = () => {
+      listHarborEventsByDefender(targetIds, 35)
+        .then((rows) => processHarborChanges(rows))
+        .catch((err) => console.error('[Supabase HarborEvents Fetch Error]:', err));
+    };
+
+    loadPendingEvents();
+
+    const unsubRealtime = subscribeToHarborEvents('harbor-defender', (eventType, ev) => {
+      if (eventType === 'DELETE' || !ev) return;
+      processHarborChanges([ev]);
     });
 
-    const aliasTargets = myAliasUids.filter((id) => id && id !== currentUser.uid).slice(0, 10);
-    let unsubAlias: (() => void) | null = null;
-    if (aliasTargets.length > 0) {
-      const qAlias = query(
-        collection(db, 'harborEvents'),
-        where('defenderId', 'in', aliasTargets),
-        limit(20)
-      );
-      unsubAlias = onSnapshot(qAlias, (snapshot) => {
-        processHarborChanges(snapshot.docChanges());
-      }, (err) => {
-        console.warn('Alias harborEvents listener warning:', err?.message || err);
-      });
-    }
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) loadPendingEvents();
+    }, 15000);
 
     return () => {
-      unsubPrimary();
-      if (unsubAlias) unsubAlias();
+      window.clearInterval(intervalId);
+      unsubRealtime();
     };
   }, [isLoggedIn, currentUser, userDocReadyUid, myAliasKey, playHarborAttackVisual]);
 
@@ -6220,17 +6165,19 @@ export default function App() {
       }
     };
 
-    const qVisitedSigns = query(
-      collection(db, 'harborEvents'),
-      where('defenderId', '==', targetDocId),
-      limit(15)
-    );
+    const visitedEventsMap = new Map<string, Record<string, any>>();
 
-    const unsubscribe = onSnapshot(qVisitedSigns, (snapshot) => {
-      const rawEvents = snapshot.docs.map((d) => d.data());
-      applySignDocs(rawEvents);
-    }, (err) => {
-      console.warn('Visited harbor sign listener warning:', err?.message || err);
+    listHarborEventsByDefender([targetDocId], 15)
+      .then((rows) => {
+        rows.forEach((r) => visitedEventsMap.set(r.id, r));
+        applySignDocs(Array.from(visitedEventsMap.values()));
+      })
+      .catch((err) => console.warn('[Supabase VisitedHarborSign Fetch Warning]:', err));
+
+    const unsubscribe = subscribeToHarborEvents('visited-harbor-sign', (eventType, ev) => {
+      if (eventType === 'DELETE' || !ev || ev.defenderId !== targetDocId) return;
+      visitedEventsMap.set(ev.id, ev);
+      applySignDocs(Array.from(visitedEventsMap.values()));
     });
 
     return () => {
@@ -6256,56 +6203,67 @@ export default function App() {
     }
   }, [activeTab, inspectedPlayerShipVisit, inspectedPlayer, loadingFirebase, isPageHidden, drainPendingAttackVisuals]);
 
-  // --- Real-time Friend Requests Listeners ---
+  // --- Real-time Friend Requests Listeners (Supabase harbor_events type = FRIEND_REQUEST) ---
   const friendsRef = useRef<string[]>(friends);
   friendsRef.current = friends;
 
   useEffect(() => {
     if (!isLoggedIn || !currentUser) return;
 
-    const qIncoming = query(
-      collection(db, 'friendRequests'),
-      where('receiverId', '==', currentUser.uid),
-      where('status', '==', 'PENDING')
-    );
-    const unsubIncoming = onSnapshot(qIncoming, (snapshot) => {
-      const list: any[] = [];
-      snapshot.forEach((d) => list.push({ id: d.id, ...d.data() }));
-      setFriendRequests(list);
-    }, (err) => {
-      handleFirestoreError(err, OperationType.GET, 'friendRequests');
-    });
+    const processFriendRequests = async (allEvents: Record<string, any>[]) => {
+      const incoming: any[] = [];
+      for (const ev of allEvents) {
+        if (ev.type !== 'FRIEND_REQUEST') continue;
+        const senderId = ev.attackerId || ev.payload?.senderId || '';
+        const receiverId = ev.defenderId || ev.payload?.receiverId || '';
+        const status = ev.status || 'PENDING';
 
-    const qAccepted = query(
-      collection(db, 'friendRequests'),
-      where('senderId', '==', currentUser.uid),
-      where('status', '==', 'ACCEPTED')
-    );
-    const unsubAccepted = onSnapshot(qAccepted, async (snapshot) => {
-      for (const d of snapshot.docs) {
-        const data = d.data();
-        const newFriendId = data.receiverId;
-        if (newFriendId && !friendsRef.current.includes(newFriendId)) {
-          const updated = Array.from(new Set([...friendsRef.current, newFriendId]));
-          friendsRef.current = updated;
-          setFriends(prev => (prev.includes(newFriendId) ? prev : Array.from(new Set([...prev, newFriendId]))));
-          try {
-            await runSerializedUserDocOp(currentUser.uid, () =>
-              updateDoc(doc(db, 'users', currentUser.uid), { friends: updated })
-            );
-          } catch (e) {
-            console.warn("Could not update accepted friends:", e);
+        if (receiverId === currentUser.uid && status === 'PENDING') {
+          incoming.push({
+            id: ev.id,
+            senderId,
+            senderName: ev.attackerName || ev.payload?.senderName || '',
+            senderAvatar: ev.attackerAvatar || ev.payload?.senderAvatar || '⚓',
+            receiverId,
+            status,
+            createdAt: ev.createdAt || new Date().toISOString(),
+          });
+        } else if (senderId === currentUser.uid && status === 'ACCEPTED') {
+          const newFriendId = receiverId;
+          if (newFriendId && !friendsRef.current.includes(newFriendId)) {
+            const updated = Array.from(new Set([...friendsRef.current, newFriendId]));
+            friendsRef.current = updated;
+            setFriends(prev => (prev.includes(newFriendId) ? prev : Array.from(new Set([...prev, newFriendId]))));
+            try {
+              await runSerializedUserDocOp(currentUser.uid, () =>
+                upsertUserDoc(currentUser.uid, { friends: updated })
+              );
+            } catch (e) {
+              console.warn('[Supabase Update Accepted Friends Warning]:', e);
+            }
           }
+          deleteHarborEvent(ev.id).catch(() => {});
         }
-        deleteDoc(doc(db, 'friendRequests', d.id)).catch(() => {});
       }
-    }, (err) => {
-      handleFirestoreError(err, OperationType.GET, 'friendRequests');
+      setFriendRequests(prev => (JSON.stringify(prev) === JSON.stringify(incoming) ? prev : incoming));
+    };
+
+    const loadFriendEvents = () => {
+      listHarborEventsByTypes(['FRIEND_REQUEST'], 60)
+        .then((rows) => void processFriendRequests(rows))
+        .catch((err) => console.error('[Supabase FriendRequests Fetch Error]:', err));
+    };
+
+    loadFriendEvents();
+
+    const unsubscribe = subscribeToHarborEvents('friend-requests', (_eventType, ev) => {
+      if (!ev || ev.type === 'FRIEND_REQUEST') {
+        loadFriendEvents();
+      }
     });
 
     return () => {
-      unsubIncoming();
-      unsubAccepted();
+      unsubscribe();
     };
   }, [isLoggedIn, currentUser]);
 
@@ -6407,50 +6365,37 @@ export default function App() {
       incomingList.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
       outgoingList.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
       inviteList.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-      setIncomingTribeJoinRequests(incomingList);
-      setOutgoingTribeJoinRequests(outgoingList);
-      setIncomingTribeInvitations(inviteList);
+      setIncomingTribeJoinRequests(prev => (JSON.stringify(prev) === JSON.stringify(incomingList) ? prev : incomingList));
+      setOutgoingTribeJoinRequests(prev => (JSON.stringify(prev) === JSON.stringify(outgoingList) ? prev : outgoingList));
+      setIncomingTribeInvitations(prev => (JSON.stringify(prev) === JSON.stringify(inviteList) ? prev : inviteList));
     };
 
-    const defDocs = new Map<string, any>();
-    const attDocs = new Map<string, any>();
-    const emitMerged = () => {
-      const merged = new Map<string, any>();
-      defDocs.forEach((v, k) => merged.set(k, v));
-      attDocs.forEach((v, k) => merged.set(k, v));
-      processDocs(Array.from(merged.entries()).map(([id, data]) => ({ id, data })));
+    const loadTribeSocialEvents = async () => {
+      try {
+        const targetIds = Array.from(new Set([currentUser.uid, ...myAliasUids.filter(Boolean)]));
+        const [defRows, attRows] = await Promise.all([
+          listHarborEventsByDefender(targetIds, 30),
+          listHarborEventsByAttacker(currentUser.uid, 30),
+        ]);
+        const merged = new Map<string, any>();
+        defRows.forEach((ev) => merged.set(ev.id, ev));
+        attRows.forEach((ev) => merged.set(ev.id, ev));
+        processDocs(Array.from(merged.entries()).map(([id, data]) => ({ id, data })));
+      } catch (err) {
+        console.warn('[Supabase Tribe Social Listener Warning]:', err);
+      }
     };
 
-    const qAsDefender = query(
-      collection(db, 'harborEvents'),
-      where('defenderId', '==', currentUser.uid),
-      limit(25)
-    );
-    const qAsAttacker = query(
-      collection(db, 'harborEvents'),
-      where('attackerId', '==', currentUser.uid),
-      limit(25)
-    );
+    void loadTribeSocialEvents();
 
-    const unsubDef = onSnapshot(qAsDefender, (snap) => {
-      defDocs.clear();
-      snap.forEach((d) => defDocs.set(d.id, d.data()));
-      emitMerged();
-    }, (err) => {
-      console.warn('Tribe social defender listener warning:', err?.message || err);
-    });
-
-    const unsubAtt = onSnapshot(qAsAttacker, (snap) => {
-      attDocs.clear();
-      snap.forEach((d) => attDocs.set(d.id, d.data()));
-      emitMerged();
-    }, (err) => {
-      console.warn('Tribe social attacker listener warning:', err?.message || err);
+    const unsubSocial = subscribeToHarborEvents('tribe-social', (_eventType, ev) => {
+      if (!ev || ev.type === 'TRIBE_JOIN_REQUEST' || ev.type === 'TRIBE_INVITE') {
+        void loadTribeSocialEvents();
+      }
     });
 
     return () => {
-      unsubDef();
-      unsubAtt();
+      unsubSocial();
     };
   }, [isLoggedIn, currentUser, userDocReadyUid, myAliasKey, queueNotification, showToast]);
 
@@ -6522,12 +6467,12 @@ export default function App() {
       return { ok: false, error: 'يجب تسجيل الدخول أولاً لتعديل الاسم.' };
     }
     try {
-      const dupSnap = await getDocs(query(collection(db, 'users'), where('username', '==', cleanName), limit(3)));
+      const matchedDupes = await findUsersByUsername(cleanName, 3);
       const myAllowedIds = new Set([currentAuthUser.uid, ...myAliasUids]);
-      const takenByOther = dupSnap.docs.some((d) => {
-        const dData = d.data();
-        const dUid = dData.userId || d.id;
-        return !myAllowedIds.has(d.id) && !myAllowedIds.has(dUid);
+      const takenByOther = matchedDupes.some((dData) => {
+        const dId = String(dData.id || dData.userId || '');
+        const dUid = String(dData.userId || dId);
+        return !myAllowedIds.has(dId) && !myAllowedIds.has(dUid);
       });
       if (takenByOther) {
         return { ok: false, error: 'هذا الاسم مستخدم بالفعل من قبطان آخر.' };
@@ -6541,16 +6486,18 @@ export default function App() {
 
       await updateProfile(currentAuthUser, { displayName: cleanName }).catch(() => {});
       const nowIso = new Date().toISOString();
-      await setDoc(doc(db, 'users', currentAuthUser.uid), {
+      await upsertUserDoc(currentAuthUser.uid, {
         username: cleanName,
         displayName: cleanName,
         updatedAt: nowIso,
-      }, { merge: true });
+      });
 
       if (tribeId) {
         const activeT = tribes.find((t) => t.id === tribeId);
         if (activeT && (activeT.leaderId === currentAuthUser.uid || myAllowedIds.has(activeT.leaderId))) {
-          updateDoc(doc(db, 'tribes', tribeId), { leaderName: cleanName, lastUpdated: nowIso }).catch(() => {});
+          updateTribeDoc(tribeId, { leaderName: cleanName, lastUpdated: nowIso }).catch((err) => {
+            console.error('[Supabase Tribe LeaderName Update Error]:', err);
+          });
           setTribes((prev) => prev.map((t) => (t.id === tribeId ? { ...t, leaderName: cleanName } : t)));
         }
       }
@@ -6588,10 +6535,9 @@ export default function App() {
     const token = localStorage.getItem('google_auth_token') || '';
     const cleanEmail = (user?.email || localStorage.getItem('google_auth_email') || '').toLowerCase().trim();
 
-    // 1. Ensure latest player progress & achievements are securely preserved in Firestore database
+    // 1. Ensure latest player progress & achievements are securely preserved in Supabase database
     if (user) {
       try {
-        const userDocRef = doc(db, 'users', user.uid);
         const currentData = {
           userId: user.uid,
           ...buildCurrentUserPayload(cleanEmail),
@@ -6599,9 +6545,9 @@ export default function App() {
           lastActive: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         };
-        await setDoc(userDocRef, currentData, { merge: true });
+        await upsertUserDoc(user.uid, currentData);
       } catch (saveErr: any) {
-        console.warn("Error saving snapshot before logout:", saveErr);
+        console.warn('[Supabase Logout Snapshot Error]:', saveErr);
       }
     }
 
@@ -6637,7 +6583,7 @@ export default function App() {
     try {
       await auth.signOut();
     } catch (err) {
-      console.error("Error signing out from Firebase:", err);
+      console.error("Error signing out from Firebase Auth:", err);
     }
 
     setIsLoggedIn(false);
@@ -6697,18 +6643,16 @@ export default function App() {
       // 2. Clean up user from tribe if member or leader
       if (tribeId) {
         try {
-          const tribeDocRef = doc(db, 'tribes', tribeId);
-          const tribeSnap = await getDoc(tribeDocRef);
-          if (tribeSnap.exists()) {
-            const tData = tribeSnap.data();
+          const tData = await getTribeDoc(tribeId);
+          if (tData) {
             const updatedMembers = (tData.members || []).filter((m: any) => m !== uid && (typeof m === 'string' ? m !== uid : m.userId !== uid && m.id !== uid));
             if (updatedMembers.length === 0) {
-              await deleteDoc(tribeDocRef).catch(() => {});
+              await deleteTribeDoc(tribeId).catch(() => {});
             } else {
-              await setDoc(tribeDocRef, {
+              await updateTribeDoc(tribeId, {
                 members: updatedMembers,
                 membersCount: updatedMembers.length
-              }, { merge: true }).catch(() => {});
+              }).catch(() => {});
             }
           }
         } catch (tErr) {
@@ -6716,32 +6660,30 @@ export default function App() {
         }
       }
 
-      // 3. Delete user document from Firestore (keyed by UID)
+      // 3. Delete user row from Supabase (keyed by UID)
       if (uid) {
         try {
-          await deleteDoc(doc(db, 'users', uid));
+          await deleteUserDoc(uid);
         } catch (delErr) {
-          console.error("Error deleting user doc by UID:", delErr);
+          console.error('[Supabase Delete User Error]:', delErr);
         }
       }
 
-      // 4. Delete any residual documents belonging to this same player email (scoped query instead of full scan)
+      // 4. Delete any residual rows belonging to this same player email
       if (cleanEmail) {
         try {
-          const residualSnap = await getDocs(
-            query(collection(db, 'users'), where('email', '==', cleanEmail), limit(10))
-          );
-          for (const d of residualSnap.docs) {
-            const data = d.data();
-            const dEmail = (data.email || '').toLowerCase().trim();
-            const docUserId = data.userId || d.id;
+          const residualDocs = await findUsersByEmail(cleanEmail, 10);
+          for (const d of residualDocs) {
+            const dId = String(d.id || '');
+            const dEmail = (d.email || '').toLowerCase().trim();
+            const docUserId = d.userId || dId;
 
-            if (docUserId === uid || d.id === uid || (cleanEmail && dEmail && dEmail === cleanEmail)) {
-              await deleteDoc(doc(db, 'users', d.id)).catch(() => {});
+            if (docUserId === uid || dId === uid || (cleanEmail && dEmail && dEmail === cleanEmail)) {
+              if (dId) await deleteUserDoc(dId).catch(() => {});
             }
           }
         } catch (scanErr: any) {
-          console.error("Error cleaning up residual user documents:", scanErr);
+          console.error('[Supabase Cleanup Residual User Rows Error]:', scanErr);
         }
       }
 
@@ -7564,10 +7506,9 @@ export default function App() {
     localStorage.setItem('pirate_ships', JSON.stringify(updatedShips));
     localStorage.setItem('pirate_crew_services', JSON.stringify(updatedCrewServices));
 
-    // Persist immediately to Firestore via serialized queue
-    if (auth.currentUser && db) {
+    // Persist immediately to Supabase via serialized queue
+    if (auth.currentUser) {
       const uid = auth.currentUser.uid;
-      const userRef = doc(db, 'users', uid);
       if (lastDbData.current) {
         lastDbData.current = {
           ...lastDbData.current,
@@ -7579,7 +7520,7 @@ export default function App() {
         };
       }
       runSerializedUserDocOp(uid, () =>
-        updateDoc(userRef, {
+        upsertUserDoc(uid, {
           ships: updatedShips,
           crewServices: updatedCrewServices,
           gold: newGold,
@@ -7587,7 +7528,7 @@ export default function App() {
           portDestroyed: stillAllDestroyed,
           updatedAt: new Date().toISOString()
         })
-      ).catch(console.error);
+      ).catch((err) => console.error('[Supabase Ship Repair Save Error]:', err));
     }
 
     if (repairModalShip && repairModalShip.id === targetShipId) {
@@ -8461,27 +8402,24 @@ export default function App() {
     };
 
     try {
-      let resolvedId = localTribeId;
-      try {
-        const docRef = await addDoc(collection(db, 'tribes'), baseTribeData);
-        if (docRef?.id) resolvedId = docRef.id;
-      } catch {
-        // Fallback if /tribes collection rules restrict direct writes
-      }
+      const createdTribe = await createTribeDoc({
+        ...baseTribeData,
+        id: generateUuid(),
+      });
+      const resolvedId = createdTribe?.id || generateUuid();
 
-      const tribeObj = { id: resolvedId, ...baseTribeData };
+      const tribeObj = { ...baseTribeData, ...(createdTribe || {}), id: resolvedId };
       setTribes(prev => [tribeObj, ...prev.filter(t => t.id !== resolvedId)]);
       setTribeId(resolvedId);
       setTribeName(baseTribeData.name);
 
-      const userDocRef = doc(db, 'users', currentUser.uid);
       await runSerializedUserDocOp(currentUser.uid, () =>
-        setDoc(userDocRef, {
+        upsertUserDoc(currentUser.uid, {
           tribeId: resolvedId,
           tribeName: baseTribeData.name,
           tribeSnapshot: tribeObj,
           updatedAt: nowIso
-        }, { merge: true })
+        })
       );
 
       sendSecureChatMessage(
@@ -8507,8 +8445,6 @@ export default function App() {
     const isMember = targetTribe.members?.includes(currentUser.uid) || targetTribe.id === tribeId;
 
     try {
-      const tribeRef = doc(db, 'tribes', targetTribe.id);
-      const userDocRef = doc(db, 'users', currentUser.uid);
       const nowIso = new Date().toISOString();
 
       if (isMember) {
@@ -8519,17 +8455,18 @@ export default function App() {
           membersCount: Math.max(0, updatedMembers.length),
           lastUpdated: nowIso
         };
-        updateDoc(tribeRef, {
+        updateTribeDoc(targetTribe.id, {
           members: updatedMembers,
-          membersCount: Math.max(0, updatedMembers.length)
-        }).catch(() => {});
+          membersCount: Math.max(0, updatedMembers.length),
+          lastUpdated: nowIso
+        }).catch((err) => console.error('[Supabase Leave Tribe Error]:', err));
         await runSerializedUserDocOp(currentUser.uid, () =>
-          setDoc(userDocRef, {
+          upsertUserDoc(currentUser.uid, {
             tribeId: '',
             tribeName: '',
             tribeSnapshot: null,
             updatedAt: nowIso
-          }, { merge: true })
+          })
         );
         setTribes(prev => prev.map(t => t.id === targetTribe.id ? updatedTribe : t));
         setTribeId('');
@@ -8568,7 +8505,7 @@ export default function App() {
             return;
           }
 
-          await addDoc(collection(db, 'harborEvents'), {
+          await insertHarborEvent({
             attackerId: currentUser.uid,
             attackerName: getEffectiveUsername(),
             attackerAvatar: avatar || '⚓',
@@ -8588,7 +8525,6 @@ export default function App() {
               applicantPower: exp || 0,
             },
             status: 'PENDING',
-            createdAt: nowIso
           });
 
           showToast(`📩 تم إرسال طلب الانضمام إلى شيخ قبيلة [${targetTribe.name}] وبانتظار موافقته!`, 'success');
@@ -8603,17 +8539,18 @@ export default function App() {
           maxMembers,
           lastUpdated: nowIso
         };
-        updateDoc(tribeRef, {
+        updateTribeDoc(targetTribe.id, {
           members: updatedMembers,
-          membersCount: updatedMembers.length
-        }).catch(() => {});
+          membersCount: updatedMembers.length,
+          lastUpdated: nowIso
+        }).catch((err) => console.error('[Supabase Join Tribe Update Error]:', err));
         await runSerializedUserDocOp(currentUser.uid, () =>
-          setDoc(userDocRef, {
+          upsertUserDoc(currentUser.uid, {
             tribeId: targetTribe.id,
             tribeName: targetTribe.name,
             tribeSnapshot: updatedTribe,
             updatedAt: nowIso
-          }, { merge: true })
+          })
         );
         setTribes(prev => prev.map(t => t.id === targetTribe.id ? updatedTribe : t));
         setTribeId(targetTribe.id);
@@ -8626,7 +8563,7 @@ export default function App() {
         );
       }
     } catch (err) {
-      console.warn("Tribe membership sync notice:", err);
+      console.error('[Supabase Join/Leave Tribe Error]:', err);
     }
   };
 
@@ -8673,15 +8610,15 @@ export default function App() {
 
       // 1. Mark join request event as approved (delete/update fallback if alias UID)
       try {
-        await updateDoc(doc(db, 'harborEvents', req.id), {
+        await updateHarborEvent(req.id, {
           status: 'TRIBE_APPROVED',
           processedAt: nowIso,
         });
       } catch {
-        deleteDoc(doc(db, 'harborEvents', req.id)).catch(() => {});
+        deleteHarborEvent(req.id).catch(() => {});
       }
 
-      // 2. Update tribe roster in state, localStorage, leader userDoc, and /tribes
+      // 2. Update tribe roster in state, localStorage, leader userDoc, and Supabase tribes table
       setTribes((prev) => prev.map((t) => (t.id === updatedTribe.id ? updatedTribe : t)));
       try {
         const stored = JSON.parse(localStorage.getItem('pirate_local_tribes') || '[]');
@@ -8692,23 +8629,23 @@ export default function App() {
       } catch {}
 
       runSerializedUserDocOp(currentUser.uid, () =>
-        updateDoc(doc(db, 'users', currentUser.uid), {
+        upsertUserDoc(currentUser.uid, {
           tribeSnapshot: updatedTribe,
           updatedAt: nowIso,
         })
-      ).catch(() => {});
+      ).catch((err) => console.error('[Supabase Approve Tribe Leader Save Error]:', err));
 
-      updateDoc(doc(db, 'tribes', updatedTribe.id), {
+      updateTribeDoc(updatedTribe.id, {
         members: updatedMembers,
         membersCount: updatedMembers.length,
         lastUpdated: nowIso,
-      }).catch(() => {});
+      }).catch((err) => console.error('[Supabase Approve Tribe Doc Update Error]:', err));
 
       // 3. Notify the applicant so their client finalizes membership immediately or upon next login
       const applicantPlayer = realPlayers.find(
         (p) => p.id === req.applicantId || p.userId === req.applicantId
       );
-      await addDoc(collection(db, 'harborEvents'), {
+      await insertHarborEvent({
         attackerId: currentUser.uid,
         attackerName: getEffectiveUsername(),
         attackerAvatar: avatar || '👑',
@@ -8723,7 +8660,6 @@ export default function App() {
           ...(applicantPlayer?.email ? { targetEmail: String(applicantPlayer.email).toLowerCase().trim() } : {}),
         },
         status: 'PENDING',
-        createdAt: nowIso,
       });
 
       sendSecureChatMessage(
@@ -8748,18 +8684,18 @@ export default function App() {
       setIncomingTribeJoinRequests((prev) => prev.filter((r) => r.id !== req.id));
 
       try {
-        await updateDoc(doc(db, 'harborEvents', req.id), {
+        await updateHarborEvent(req.id, {
           status: 'TRIBE_REJECTED',
           processedAt: nowIso,
         });
       } catch {
-        deleteDoc(doc(db, 'harborEvents', req.id)).catch(() => {});
+        deleteHarborEvent(req.id).catch(() => {});
       }
 
       const applicantPlayer = realPlayers.find(
         (p) => p.id === req.applicantId || p.userId === req.applicantId
       );
-      await addDoc(collection(db, 'harborEvents'), {
+      await insertHarborEvent({
         attackerId: currentUser.uid,
         attackerName: getEffectiveUsername(),
         attackerAvatar: avatar || '👑',
@@ -8772,7 +8708,6 @@ export default function App() {
           ...(applicantPlayer?.email ? { targetEmail: String(applicantPlayer.email).toLowerCase().trim() } : {}),
         },
         status: 'PENDING',
-        createdAt: nowIso,
       });
 
       showToast(`❌ تم رفض طلب انضمام القبطان @${req.applicantName}.`, 'info');
@@ -8785,7 +8720,7 @@ export default function App() {
     if (!req?.id) return;
     try {
       setOutgoingTribeJoinRequests((prev) => prev.filter((r) => r.id !== req.id));
-      await deleteDoc(doc(db, 'harborEvents', req.id));
+      await deleteHarborEvent(req.id);
       showToast(`تم إلغاء طلب الانضمام إلى قبيلة [${req.tribeName}].`, 'info');
     } catch (err) {
       console.warn('Cancel tribe join request notice:', err);
@@ -8807,7 +8742,7 @@ export default function App() {
     try {
       const myName = getEffectiveUsername();
       const targetDisplay = resolveRealUsername(player.username, player.displayName, extractEmailUsername(player.email));
-      await addDoc(collection(db, 'harborEvents'), {
+      await insertHarborEvent({
         attackerId: currentUser.uid,
         attackerName: myName,
         attackerAvatar: avatar || '⚓',
@@ -8828,7 +8763,6 @@ export default function App() {
           recipientName: targetDisplay,
         },
         status: 'PENDING',
-        createdAt: nowIso,
       });
 
       showToast(`📩 تم إرسال دعوة انضمام رسمية إلى ${targetDisplay ? `القبطان @${targetDisplay}` : 'اللاعب'}!`, 'success');
@@ -8857,12 +8791,12 @@ export default function App() {
       setIncomingTribeInvitations((prev) => prev.filter((i) => i.id !== inv.id));
 
       try {
-        await updateDoc(doc(db, 'harborEvents', inv.id), {
+        await updateHarborEvent(inv.id, {
           status: 'TRIBE_INVITE_ACCEPTED',
           processedAt: nowIso,
         });
       } catch {
-        deleteDoc(doc(db, 'harborEvents', inv.id)).catch(() => {});
+        deleteHarborEvent(inv.id).catch(() => {});
       }
 
       if (!isInvitedByLeaderOrOfficial && resolvedLeaderId && resolvedLeaderId !== currentUser.uid) {
@@ -8871,7 +8805,7 @@ export default function App() {
         );
         const leaderEmail = (leaderPlayer?.email || '').toLowerCase().trim();
 
-        await addDoc(collection(db, 'harborEvents'), {
+        await insertHarborEvent({
           attackerId: currentUser.uid,
           attackerName: getEffectiveUsername(),
           attackerAvatar: avatar || '⚓',
@@ -8891,7 +8825,6 @@ export default function App() {
             applicantPower: exp || 0,
           },
           status: 'PENDING',
-          createdAt: nowIso,
         });
 
         showToast(`📩 قبلت الدعوة! تم إرسال طلب انضمامك إلى شيخ قبيلة [${inv.tribeName}] للموافقة النهائية.`, 'info');
@@ -8933,25 +8866,27 @@ export default function App() {
           : [updatedTribe, ...prev];
       });
 
-      await setDoc(doc(db, 'users', currentUser.uid), {
-        tribeId: updatedTribe.id,
-        tribeName: updatedTribe.name,
-        tribeSnapshot: updatedTribe,
-        updatedAt: nowIso,
-      }, { merge: true });
+      await runSerializedUserDocOp(currentUser.uid, () =>
+        upsertUserDoc(currentUser.uid, {
+          tribeId: updatedTribe.id,
+          tribeName: updatedTribe.name,
+          tribeSnapshot: updatedTribe,
+          updatedAt: nowIso,
+        })
+      );
 
-      updateDoc(doc(db, 'tribes', updatedTribe.id), {
+      updateTribeDoc(updatedTribe.id, {
         members: updatedMembers,
         membersCount: updatedMembers.length,
         lastUpdated: nowIso,
-      }).catch(() => {});
+      }).catch((err) => console.error('[Supabase Accept Tribe Invite Doc Error]:', err));
 
       const notifyTargetId = resolvedLeaderId && resolvedLeaderId !== 'official'
         ? resolvedLeaderId
         : (resolveCanonicalUid(inv.inviterId) || inv.inviterId);
       if (notifyTargetId && notifyTargetId !== currentUser.uid) {
         const leaderPlayer = realPlayers.find((p) => p.id === notifyTargetId || p.userId === notifyTargetId);
-        await addDoc(collection(db, 'harborEvents'), {
+        await insertHarborEvent({
           attackerId: currentUser.uid,
           attackerName: getEffectiveUsername(),
           attackerAvatar: avatar || '⚓',
@@ -8966,7 +8901,6 @@ export default function App() {
             ...(leaderPlayer?.email ? { targetEmail: String(leaderPlayer.email).toLowerCase().trim() } : {}),
           },
           status: 'PENDING',
-          createdAt: nowIso,
         });
       }
 
@@ -8991,18 +8925,18 @@ export default function App() {
       setIncomingTribeInvitations((prev) => prev.filter((i) => i.id !== inv.id));
 
       try {
-        await updateDoc(doc(db, 'harborEvents', inv.id), {
+        await updateHarborEvent(inv.id, {
           status: 'TRIBE_INVITE_DECLINED',
           processedAt: nowIso,
         });
       } catch {
-        deleteDoc(doc(db, 'harborEvents', inv.id)).catch(() => {});
+        deleteHarborEvent(inv.id).catch(() => {});
       }
 
       const inviterUid = resolveCanonicalUid(inv.inviterId) || inv.inviterId;
       if (inviterUid && inviterUid !== currentUser.uid) {
         const inviterPlayer = realPlayers.find((p) => p.id === inviterUid || p.userId === inviterUid);
-        await addDoc(collection(db, 'harborEvents'), {
+        await insertHarborEvent({
           attackerId: currentUser.uid,
           attackerName: getEffectiveUsername(),
           attackerAvatar: avatar || '⚓',
@@ -9015,7 +8949,6 @@ export default function App() {
             ...(inviterPlayer?.email ? { targetEmail: String(inviterPlayer.email).toLowerCase().trim() } : {}),
           },
           status: 'PENDING',
-          createdAt: nowIso,
         });
       }
 
@@ -9050,7 +8983,6 @@ export default function App() {
     try {
       const nowIso = new Date().toISOString();
       setGold(prev => Math.max(0, prev - 100));
-      const tribeRef = doc(db, 'tribes', targetTribe.id);
       const nextDonations = (targetTribe.donations || 0) + 100;
       const nextPower = (targetTribe.power || 0) + 2000;
       const nextLevel = Math.floor(nextDonations / 3000) + 1;
@@ -9064,16 +8996,20 @@ export default function App() {
       };
       setTribes(prev => prev.map(t => t.id === targetTribe.id ? updatedTribe : t));
 
-      updateDoc(tribeRef, {
+      updateTribeDoc(targetTribe.id, {
         donations: nextDonations,
         power: nextPower,
-        level: nextLevel
-      }).catch(() => {});
+        level: nextLevel,
+        lastUpdated: nowIso
+      }).catch((err) => console.error('[Supabase Donate Tribe Update Error]:', err));
 
-      await setDoc(doc(db, 'users', currentUser.uid), {
-        tribeSnapshot: updatedTribe,
-        updatedAt: nowIso
-      }, { merge: true });
+      await runSerializedUserDocOp(currentUser.uid, () =>
+        upsertUserDoc(currentUser.uid, {
+          gold: Math.max(0, gold - 100),
+          tribeSnapshot: updatedTribe,
+          updatedAt: nowIso
+        })
+      );
 
       updateQuestProgress('q3', 100);
       alert(`🪙 شكرًا لتبرعك بـ 100 ذهب! ارتفعت قوة تحالف [${targetTribe.name}] إلى 🛡️ ${nextPower.toLocaleString()}.`);
@@ -9098,13 +9034,20 @@ export default function App() {
         return;
       }
 
-      await addDoc(collection(db, 'friendRequests'), {
-        senderId: currentUser.uid,
-        senderName: getEffectiveUsername(),
-        senderAvatar: avatar || '⚓',
-        receiverId: targetId,
+      await insertHarborEvent({
+        type: 'FRIEND_REQUEST',
+        attackerId: currentUser.uid,
+        attackerName: getEffectiveUsername(),
+        attackerAvatar: avatar || '⚓',
+        defenderId: targetId,
+        payload: {
+          senderId: currentUser.uid,
+          senderName: getEffectiveUsername(),
+          senderAvatar: avatar || '⚓',
+          receiverId: targetId,
+          targetName: targetPlayer.username || '',
+        },
         status: 'PENDING',
-        createdAt: new Date().toISOString()
       });
 
       showToast(`✉️ تم إرسال طلب الصداقة إلى القبطان @${targetPlayer.username} بنجاح!`, 'success');
@@ -9123,14 +9066,16 @@ export default function App() {
       setFriends(updatedMyFriends);
       setFriendRequests(prev => prev.filter(r => r.id !== req.id && r.senderId !== req.senderId));
 
-      // 1. Update own user document
-      await updateDoc(doc(db, 'users', currentUser.uid), {
-        friends: updatedMyFriends
-      });
+      // 1. Update own user document in Supabase
+      await runSerializedUserDocOp(currentUser.uid, () =>
+        upsertUserDoc(currentUser.uid, {
+          friends: updatedMyFriends
+        })
+      );
 
-      // 2. Mark friend request as ACCEPTED in /friendRequests
+      // 2. Mark friend request as ACCEPTED in Supabase harbor_events
       if (req.id) {
-        await updateDoc(doc(db, 'friendRequests', req.id), {
+        await updateHarborEvent(req.id, {
           status: 'ACCEPTED'
         });
       }
@@ -9149,7 +9094,7 @@ export default function App() {
     try {
       setFriendRequests(prev => prev.filter(r => r.id !== req.id && r.senderId !== req.senderId));
       if (req.id) {
-        await deleteDoc(doc(db, 'friendRequests', req.id));
+        await deleteHarborEvent(req.id);
       }
       showToast(`تم رفض طلب الصداقة من @${req.senderName}`, 'info');
     } catch (err: any) {
@@ -9170,7 +9115,7 @@ export default function App() {
     try {
       setGold(prev => Math.max(0, prev - 500));
       await runSerializedUserDocOp(currentUser.uid, () =>
-        updateDoc(doc(db, 'users', currentUser.uid), {
+        upsertUserDoc(currentUser.uid, {
           gold: Math.max(0, gold - 500)
         })
       );
@@ -9268,26 +9213,14 @@ export default function App() {
 
     // 2. Persist directly to Supabase 'chats' table
     try {
-      const { data, error } = await supabase
-        .from('chats')
-        .insert([
-          {
-            user_id: activeUid,
-            user_name: myDisplayName,
-            user_avatar: safeAvatarForDb,
-            message: msgText,
-            channel: 'global',
-            created_at: createdAtIso
-          }
-        ])
-        .select()
-        .single();
-
-      if (error) {
-        console.error('[Supabase Chat Insert Error]:', error);
-        showToast('⚠️ خطأ في Supabase عند إرسال الشات: ' + error.message, 'error');
-        throw error;
-      }
+      const data = await insertChatMessage({
+        userId: activeUid,
+        userName: myDisplayName,
+        userAvatar: safeAvatarForDb,
+        message: msgText,
+        channel: 'global',
+        createdAt: createdAtIso
+      });
 
       const realId = data?.id ? String(data.id) : ('msg_' + Date.now());
       setChatMessages(prev => {
@@ -13324,20 +13257,16 @@ export default function App() {
                       }
 
                       try {
-                        const targetRef = doc(db, 'users', donationTargetPlayer.id || donationTargetPlayer.userId);
-                        const senderRef = doc(db, 'users', auth.currentUser!.uid);
+                        const targetUid = donationTargetPlayer.id || donationTargetPlayer.userId;
+                        const senderUid = auth.currentUser!.uid;
 
-                        await updateDoc(targetRef, {
-                          gold: (donationTargetPlayer.gold || 0) + donationAmount
-                        });
+                        await upsertUserDoc(targetUid, {}, { increments: { gold: donationAmount } });
 
-                        await runSerializedUserDocOp(auth.currentUser!.uid, () =>
-                          updateDoc(senderRef, {
-                            gold: gold - donationAmount
-                          })
+                        await runSerializedUserDocOp(senderUid, () =>
+                          upsertUserDoc(senderUid, {}, { increments: { gold: -donationAmount } })
                         );
 
-                        setGold(prev => prev - donationAmount);
+                        setGold(prev => Math.max(0, prev - donationAmount));
                         showToast(`🪙 تم إرسال ${donationAmount.toLocaleString()} ذهب بنجاح إلى القبطان @${donationTargetPlayer.username}!`, 'success');
                         setDonationTargetPlayer(null);
                       } catch (err: any) {
@@ -15569,11 +15498,12 @@ export default function App() {
                         setGold(prev => prev + amount);
 
                         try {
-                          // Update attacker's own user document
+                          // Update attacker's own user document in Supabase
                           if (auth.currentUser) {
-                            await updateDoc(doc(db, 'users', auth.currentUser.uid), {
-                              gold: gold + amount
-                            });
+                            const uid = auth.currentUser.uid;
+                            await runSerializedUserDocOp(uid, () =>
+                              upsertUserDoc(uid, {}, { increments: { gold: amount } })
+                            );
                           }
 
                           // Secure collection-based dispatch to /harborEvents
@@ -15790,12 +15720,12 @@ export default function App() {
                                           });
 
                                           const targetUid = getTargetDefenderId(inspectedPlayer);
-                                          if (targetUid && db) {
-                                            updateDoc(doc(db, 'users', targetUid), {
+                                          if (targetUid) {
+                                            upsertUserDoc(targetUid, {
                                               ships: updatedTargetShips,
                                               portDestroyed: false,
                                               updatedAt: new Date().toISOString()
-                                            }).catch((err) => console.warn("Friend repair doc update failed:", err));
+                                            }).catch((err) => console.error("[Supabase Ally Legendary Repair Error]:", err));
                                           }
 
                                           await createHarborEvent(targetUid, 'REPAIR', {
@@ -15846,12 +15776,12 @@ export default function App() {
 
                                           const targetUid = getTargetDefenderId(inspectedPlayer);
                                           const anyShipAlive = updatedTargetShips.some((s: any) => typeof s.heart === 'number' && s.heart > 0);
-                                          if (targetUid && db) {
-                                            updateDoc(doc(db, 'users', targetUid), {
+                                          if (targetUid) {
+                                            upsertUserDoc(targetUid, {
                                               ships: updatedTargetShips,
                                               portDestroyed: anyShipAlive ? false : Boolean(inspectedPlayer.portDestroyed),
                                               updatedAt: new Date().toISOString()
-                                            }).catch((err) => console.warn("Friend ship repair doc update failed:", err));
+                                            }).catch((err) => console.error("[Supabase Ally Ship Repair Error]:", err));
                                           }
 
                                           await createHarborEvent(targetUid, 'REPAIR', {
@@ -16910,9 +16840,7 @@ export default function App() {
                               if (auth.currentUser) {
                                 const uid = auth.currentUser.uid;
                                 await runSerializedUserDocOp(uid, () =>
-                                  updateDoc(doc(db, 'users', uid), {
-                                    gold: gold + amt
-                                  })
+                                  upsertUserDoc(uid, {}, { increments: { gold: amt } })
                                 );
                               }
                               await createHarborEvent(targetUid, 'LOOT', {
@@ -16931,9 +16859,7 @@ export default function App() {
                               if (auth.currentUser) {
                                 const uid = auth.currentUser.uid;
                                 await runSerializedUserDocOp(uid, () =>
-                                  updateDoc(doc(db, 'users', uid), {
-                                    gems: gems + amt
-                                  })
+                                  upsertUserDoc(uid, {}, { increments: { gems: amt } })
                                 );
                               }
                               await createHarborEvent(targetUid, 'LOOT', {
@@ -16952,9 +16878,7 @@ export default function App() {
                               if (auth.currentUser) {
                                 const uid = auth.currentUser.uid;
                                 await runSerializedUserDocOp(uid, () =>
-                                  updateDoc(doc(db, 'users', uid), {
-                                    redGems: redGems + amt
-                                  })
+                                  upsertUserDoc(uid, {}, { increments: { redGems: amt } })
                                 );
                               }
                               await createHarborEvent(targetUid, 'LOOT', {
@@ -18314,21 +18238,20 @@ export default function App() {
                   };
                 }
 
-                // Explicit direct persistence to Firestore via serialized queue
+                // Explicit direct persistence to Supabase via serialized queue
                 if (auth.currentUser) {
                   try {
                     const uid = auth.currentUser.uid;
-                    const userDocRef = doc(db, 'users', uid);
                     await runSerializedUserDocOp(uid, () =>
-                      setDoc(userDocRef, {
+                      upsertUserDoc(uid, {
                         portDestroyed: false,
                         ships: restoredShips,
                         gems: newGems,
                         updatedAt: new Date().toISOString()
-                      }, { merge: true })
+                      })
                     );
                   } catch (e) {
-                    console.error("Error rebuilding port in Firestore:", e);
+                    console.error("[Supabase Port Rebuild Save Error]:", e);
                   }
                 }
 

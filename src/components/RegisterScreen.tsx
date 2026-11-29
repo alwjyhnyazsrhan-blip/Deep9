@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { auth, db } from '../firebase';
+import { auth } from '../firebase';
 import { createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, updateProfile } from 'firebase/auth';
-import { doc, setDoc, collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { findUsersByEmail, findUsersByUsername, upsertUserDoc } from '../services/supabaseDb';
 import { AlertCircle, Loader2, Eye, EyeOff } from 'lucide-react';
 import { registerNewUserSession } from '../services/sessionManager';
 import { extractEmailUsername, isDisallowedDefaultUsername, resolveRealUsername } from '../utils/playerIdentity';
@@ -93,21 +93,18 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
         return;
       }
 
-      // 1. Check if email is already in use in Firestore (scoped limit 1)
-      const emailQ = query(collection(db, 'users'), where('email', '==', cleanEmail), limit(1));
-      const emailSnap = await getDocs(emailQ);
-      if (!emailSnap.empty) {
+      // 1. Check if email is already in use in Supabase
+      const existingEmailUsers = await findUsersByEmail(cleanEmail, 1);
+      if (existingEmailUsers.length > 0) {
         localStorage.removeItem('pirate_login_in_progress');
         setError('❌ هذا البريد الإلكتروني مستخدم بالفعل لحساب آخر. لا يمكن إنشاء أكثر من حساب بنفس البريد الإلكتروني.');
         setLoading(false);
         return;
       }
 
-      // 2. Check if username is already taken in Firestore (scoped query instead of scanning all users)
-      const usernameQ = query(collection(db, 'users'), where('username', '==', cleanUsername), limit(1));
-      const usersSnap = await getDocs(usernameQ);
-      const isUsernameTaken = !usersSnap.empty;
-      if (isUsernameTaken) {
+      // 2. Check if username is already taken in Supabase
+      const existingUsernameUsers = await findUsersByUsername(cleanUsername, 1);
+      if (existingUsernameUsers.length > 0) {
         localStorage.removeItem('pirate_login_in_progress');
         setError('❌ اسم المستخدم هذا مسجل بالفعل لدى لاعب آخر. يرجى اختيار اسم غير مكرر.');
         setLoading(false);
@@ -121,10 +118,9 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
       if (result.user && result.user.email) {
         await updateProfile(result.user, { displayName: cleanUsername }).catch(() => {});
         const nowIso = new Date().toISOString();
-        // Save complete initial player profile & achievements to Firestore
+        // Save complete initial player profile & achievements to Supabase
         try {
-          const userDocRef = doc(db, 'users', result.user.uid);
-          await setDoc(userDocRef, {
+          await upsertUserDoc(result.user.uid, {
             userId: result.user.uid,
             authProvider: 'password',
             username: cleanUsername,
@@ -219,9 +215,9 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
             profileTheme: 'default',
             createdAt: nowIso,
             updatedAt: nowIso
-          }, { merge: true });
+          });
         } catch (dbErr) {
-          console.error("Error setting initial profile in Firestore during registration:", dbErr);
+          console.error('[Supabase Register Error] Error setting initial profile:', dbErr);
         }
 
         const token = await result.user.getIdToken();
@@ -277,16 +273,14 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
         const cleanEmail = user.email.toLowerCase().trim();
         let existingFirestoreUsername = '';
 
-        // Check if there is an existing username in Firestore
+        // Check if there is an existing username in Supabase
         try {
-          const emailQ = query(collection(db, 'users'), where('email', '==', cleanEmail), limit(1));
-          const emailSnap = await getDocs(emailQ);
-          if (!emailSnap.empty) {
-            const existingData = emailSnap.docs[0].data();
-            existingFirestoreUsername = existingData.username || '';
+          const matchedUsers = await findUsersByEmail(cleanEmail, 1);
+          if (matchedUsers.length > 0) {
+            existingFirestoreUsername = matchedUsers[0].username || '';
           }
         } catch (dbErr: any) {
-          console.error("Error checking existing user doc in Google Sign-In:", dbErr);
+          console.error('[Supabase Google Register Check Error]:', dbErr);
         }
 
         const name = resolveRealUsername(

@@ -7,10 +7,23 @@ import { createServer as createViteServer } from "vite";
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
 import { requireAuth, AuthRequest } from "./src/middleware/auth.ts";
-import { adminDb } from "./src/lib/firebase-admin.ts";
+import { createClient } from "@supabase/supabase-js";
 import { getRechargePackageById } from "./src/data/rechargeCatalog.ts";
 
 dotenv.config();
+
+const SERVER_SUPABASE_URL =
+  process.env.VITE_SUPABASE_URL ||
+  process.env.SUPABASE_URL ||
+  "https://hiaxhimwqfxilfbgleyr.supabase.co";
+const SERVER_SUPABASE_ANON_KEY =
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhpYXhoaW13cWZ4aWxmYmdsZXlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NTk3NjksImV4cCI6MjExMTUzNTc2OX0.zpKstej5FpIU7g762D6j_5rjg0eKqOH8Cim7SzwG-Bo";
+
+const serverSupabase = createClient(SERVER_SUPABASE_URL, SERVER_SUPABASE_ANON_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
 
 const PAYMENT_SIGNING_SECRET =
   (process.env.SESSION_SECRET || "").trim() || crypto.randomBytes(32).toString("hex");
@@ -492,58 +505,115 @@ async function startServer() {
     }
   });
 
-  // API Route: Database User Profile Sync & Fetch (Strictly targeting kingofdeep Cloud Firestore)
+  // API Route: Database User Profile Sync & Fetch (Targeting Supabase public.users)
   app.get("/api/db/user", requireAuth, async (req: AuthRequest, res) => {
     try {
       const uid = req.user?.uid;
       if (!uid) {
         return res.status(401).json({ error: "Unauthorized: Missing user UID" });
       }
-      const userDoc = await adminDb.collection("users").doc(uid).get();
-      res.json({ success: true, user: userDoc.exists ? userDoc.data() : null });
+      const { data: row, error } = await serverSupabase
+        .from("users")
+        .select("*")
+        .eq("id", uid)
+        .maybeSingle();
+
+      if (error) {
+        console.error("[Supabase Server Fetch Error]:", error);
+        return res.status(500).json({ error: error.message || "Failed to fetch user from Supabase" });
+      }
+
+      const userPayload = row
+        ? {
+            ...(row.data && typeof row.data === "object" ? row.data : {}),
+            id: row.id,
+            userId: row.id,
+            username: row.data?.username || row.name || "",
+            email: row.data?.email || row.email || "",
+            avatar: row.data?.avatar || row.avatar || "⚓",
+            gold: typeof row.data?.gold === "number" ? row.data.gold : Number(row.gold || 0),
+            gems: typeof row.data?.gems === "number" ? row.data.gems : Number(row.gems || 0),
+            updatedAt: row.data?.updatedAt || row.updated_at,
+          }
+        : null;
+
+      res.json({ success: true, user: userPayload });
     } catch (error: any) {
-      console.error("Failed to fetch user from kingofdeep Firestore:", error);
-      res.status(500).json({ error: error.message || "Failed to fetch user from Firestore" });
+      console.error("Failed to fetch user from Supabase:", error);
+      res.status(500).json({ error: error.message || "Failed to fetch user from Supabase" });
     }
   });
 
   app.post("/api/db/user/sync", requireAuth, async (req: AuthRequest, res) => {
     try {
       const uid = req.user?.uid;
-      const email = req.user?.email || req.body?.email || "";
+      const email = String(req.user?.email || req.body?.email || "").toLowerCase().trim();
       if (!uid) {
         return res.status(401).json({ error: "Unauthorized: Missing user UID" });
       }
 
       const { username, avatar, playerData, gold, gems, exp, server } = req.body || {};
-      const userRef = adminDb.collection("users").doc(uid);
-      const userDoc = await userRef.get();
-      
-      const updateData: Record<string, any> = {
-        updatedAt: new Date().toISOString()
-      };
-      if (username) updateData.username = username;
-      if (avatar) updateData.avatar = avatar;
-      if (email) updateData.email = email;
-      if (server) updateData.server = server;
-      if (gold !== undefined) updateData.gold = gold;
-      if (gems !== undefined) updateData.gems = gems;
-      if (exp !== undefined) updateData.exp = exp;
-      if (playerData) updateData.playerData = playerData;
+      const { data: existingRow, error: readErr } = await serverSupabase
+        .from("users")
+        .select("*")
+        .eq("id", uid)
+        .maybeSingle();
 
-      if (!userDoc.exists) {
-        updateData.userId = uid;
-        updateData.createdAt = new Date().toISOString();
-        await userRef.set(updateData);
-      } else {
-        await userRef.update(updateData);
+      if (readErr) {
+        console.error("[Supabase Server Read Error]:", readErr);
+        return res.status(500).json({ error: readErr.message || "Failed to read user from Supabase" });
       }
 
-      const updatedDoc = await userRef.get();
-      res.json({ success: true, user: updatedDoc.data() });
+      const existingData =
+        existingRow?.data && typeof existingRow.data === "object" ? existingRow.data : {};
+      const nowIso = new Date().toISOString();
+
+      const mergedData: Record<string, any> = {
+        ...existingData,
+        userId: uid,
+        updatedAt: nowIso,
+      };
+      if (!existingRow) mergedData.createdAt = nowIso;
+      if (username) mergedData.username = username;
+      if (avatar) mergedData.avatar = avatar;
+      if (email) mergedData.email = email;
+      if (server) mergedData.server = server;
+      if (gold !== undefined) mergedData.gold = gold;
+      if (gems !== undefined) mergedData.gems = gems;
+      if (exp !== undefined) mergedData.exp = exp;
+      if (playerData) mergedData.playerData = playerData;
+
+      const resolvedExp = typeof mergedData.exp === "number" ? mergedData.exp : 0;
+      const computedLevel = Math.max(1, Math.floor(Math.sqrt(Math.max(0, resolvedExp)) / 10) + 1);
+
+      const upsertRow = {
+        id: uid,
+        name: String(mergedData.username || existingRow?.name || "قبطان"),
+        email: String(mergedData.email || existingRow?.email || ""),
+        avatar: String(mergedData.avatar || existingRow?.avatar || "⚓"),
+        gold: Math.max(0, Math.round(Number(mergedData.gold ?? existingRow?.gold ?? 0) || 0)),
+        gems: Math.max(0, Math.round(Number(mergedData.gems ?? existingRow?.gems ?? 0) || 0)),
+        level: computedLevel,
+        tribe_id: mergedData.tribeId ? String(mergedData.tribeId) : existingRow?.tribe_id || null,
+        data: mergedData,
+        updated_at: nowIso,
+      };
+
+      const { data: savedRow, error: writeErr } = await serverSupabase
+        .from("users")
+        .upsert(upsertRow, { onConflict: "id" })
+        .select("*")
+        .single();
+
+      if (writeErr) {
+        console.error("[Supabase Server Sync Error]:", writeErr);
+        return res.status(500).json({ error: writeErr.message || "Failed to sync user with Supabase" });
+      }
+
+      res.json({ success: true, user: savedRow?.data || mergedData });
     } catch (error: any) {
-      console.error("Failed to sync user with kingofdeep Firestore:", error);
-      res.status(500).json({ error: error.message || "Failed to sync user with Firestore" });
+      console.error("Failed to sync user with Supabase:", error);
+      res.status(500).json({ error: error.message || "Failed to sync user with Supabase" });
     }
   });
 

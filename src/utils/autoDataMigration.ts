@@ -1,9 +1,9 @@
 import { supabase } from '../supabase';
+import { generateUuid } from '../services/supabaseDb';
 
 /**
- * دالة ترحيل تلقائية بالكامل تقرأ البيانات من localStorage ومستندات الحالة
- * وتُرحّلها وتُحدثها (upsert) في جداول Supabase (users, tribes, chats, harbor_events)
- * بدون الاعتماد على استعلامات Firestore التي قد تستنفد الحصة (Quota exceeded).
+ * دالة ترحيل آمنة تقرأ فقط السجلات المحلية غير الموجودة في Supabase
+ * وتُدخلها مرة واحدة باستخدام معرفات UUID صالحة دون الكتابة فوق بيانات Supabase الأحدث.
  */
 export async function runAutomaticFirestoreToSupabaseMigration(): Promise<{
   success: boolean;
@@ -11,73 +11,42 @@ export async function runAutomaticFirestoreToSupabaseMigration(): Promise<{
   error?: string;
 }> {
   const report = { users: 0, tribes: 0, chats: 0, harborEvents: 0 };
-  
+
   try {
-    console.log('[AutoMigration] Starting automated local/cache to Supabase migration...');
-
-    // 1. Migrate Users from localStorage keys
-    try {
-      const keys = Object.keys(localStorage);
-      const userRows: any[] = [];
-      for (const key of keys) {
-        if (key.includes('user') || key.startsWith('king_') || key.includes('player')) {
-          try {
-            const raw = localStorage.getItem(key);
-            if (raw && raw.startsWith('{')) {
-              const d = JSON.parse(raw);
-              const uid = d.userId || d.uid || d.id || key;
-              userRows.push({
-                id: uid,
-                name: d.username || d.name || d.displayName || 'قبطان',
-                email: d.email || '',
-                avatar: d.avatar || d.photoURL || '⚓',
-                gold: Number(d.gold) || 1000,
-                gems: Number(d.gems) || 50,
-                level: Number(d.level) || 1,
-                tribe_id: d.tribeId || d.tribe_id || null,
-                data: d,
-                updated_at: d.updatedAt || new Date().toISOString()
-              });
-            }
-          } catch {}
-        }
-      }
-
-      if (userRows.length > 0) {
-        const { error } = await supabase.from('users').upsert(userRows, { onConflict: 'id' });
-        if (error) {
-          console.warn('[AutoMigration] Users upsert notice:', error.message);
-        } else {
-          report.users = userRows.length;
-        }
-      }
-    } catch (e) {
-      console.warn('[AutoMigration] Users local migration notice:', e);
+    // Run at most once per browser profile unless forced
+    if (localStorage.getItem('supabase_auto_migration_done_v2') === 'true') {
+      return { success: true, report };
     }
 
-    // 2. Migrate Tribes from localStorage
+    // 1. Migrate Tribes from localStorage if missing in Supabase
     try {
       const savedTribes = localStorage.getItem('pirate_local_tribes');
       if (savedTribes) {
         const parsedTribes = JSON.parse(savedTribes);
         if (Array.isArray(parsedTribes) && parsedTribes.length > 0) {
-          const tribeRows = parsedTribes.map((t: any) => ({
-            id: t.id || ('tribe_' + Math.random()),
-            name: t.name || 'قبيلة',
-            leader_id: t.leaderId || t.leader_id || '',
-            badge: t.emblem || t.badge || '🛡️',
-            description: t.description || '',
-            members: Array.isArray(t.members) ? t.members : [],
-            requests: Array.isArray(t.requests) ? t.requests : [],
-            data: t,
-            updated_at: t.lastUpdated || t.updatedAt || new Date().toISOString()
-          }));
+          const tribeRows = parsedTribes
+            .filter((t: any) => t && t.id && t.name)
+            .map((t: any) => ({
+              id: String(t.id),
+              name: String(t.name),
+              leader_id: String(t.leaderId || t.leader_id || ''),
+              badge: String(t.emblem || t.badge || '🛡️'),
+              description: String(t.description || ''),
+              members: Array.isArray(t.members) ? t.members : [],
+              requests: Array.isArray(t.requests) ? t.requests : [],
+              data: t,
+              updated_at: t.lastUpdated || t.updatedAt || new Date().toISOString(),
+            }));
 
-          const { error } = await supabase.from('tribes').upsert(tribeRows, { onConflict: 'id' });
-          if (error) {
-            console.warn('[AutoMigration] Tribes upsert notice:', error.message);
-          } else {
-            report.tribes = tribeRows.length;
+          if (tribeRows.length > 0) {
+            const { error } = await supabase
+              .from('tribes')
+              .upsert(tribeRows, { onConflict: 'id', ignoreDuplicates: true });
+            if (error) {
+              console.warn('[AutoMigration] Tribes upsert notice:', error.message);
+            } else {
+              report.tribes = tribeRows.length;
+            }
           }
         }
       }
@@ -85,27 +54,35 @@ export async function runAutomaticFirestoreToSupabaseMigration(): Promise<{
       console.warn('[AutoMigration] Tribes local migration notice:', e);
     }
 
-    // 3. Migrate Chats from localStorage
+    // 2. Migrate Chats using UUID IDs (safe for both uuid and text primary keys)
     try {
       const savedChats = localStorage.getItem('pirate_chat_messages');
       if (savedChats) {
         const parsedChats = JSON.parse(savedChats);
         if (Array.isArray(parsedChats) && parsedChats.length > 0) {
-          const chatRows = parsedChats.map((c: any) => ({
-            id: String(c.id || ('msg_' + Math.random())),
-            user_id: c.userId || c.senderId || '',
-            user_name: c.sender || c.user_name || 'قبطان',
-            user_avatar: c.avatar || c.user_avatar || '⚓',
-            message: c.text || c.message || '',
-            channel: c.channel || 'global',
-            created_at: c.createdAt || c.time || new Date().toISOString()
-          }));
+          const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+          const chatRows = parsedChats
+            .filter((c: any) => c && (c.text || c.message))
+            .slice(-30)
+            .map((c: any) => ({
+              id: typeof c.id === 'string' && uuidRegex.test(c.id) ? c.id : generateUuid(),
+              user_id: String(c.userId || c.senderId || ''),
+              user_name: String(c.sender || c.user_name || 'قبطان'),
+              user_avatar: String(c.avatar || c.user_avatar || '⚓'),
+              message: String(c.text || c.message || ''),
+              channel: String(c.channel || 'global'),
+              created_at: c.createdAt || new Date().toISOString(),
+            }));
 
-          const { error } = await supabase.from('chats').upsert(chatRows, { onConflict: 'id' });
-          if (error) {
-            console.warn('[AutoMigration] Chats upsert notice:', error.message);
-          } else {
-            report.chats = chatRows.length;
+          if (chatRows.length > 0) {
+            const { error } = await supabase
+              .from('chats')
+              .upsert(chatRows, { onConflict: 'id', ignoreDuplicates: true });
+            if (error) {
+              console.warn('[AutoMigration] Chats upsert notice:', error.message);
+            } else {
+              report.chats = chatRows.length;
+            }
           }
         }
       }
@@ -113,37 +90,10 @@ export async function runAutomaticFirestoreToSupabaseMigration(): Promise<{
       console.warn('[AutoMigration] Chats local migration notice:', e);
     }
 
-    // 4. Migrate Battle Reports / Harbor Events from localStorage
-    try {
-      const savedReports = localStorage.getItem('pirate_battle_reports');
-      if (savedReports) {
-        const parsedReports = JSON.parse(savedReports);
-        if (Array.isArray(parsedReports) && parsedReports.length > 0) {
-          const eventRows = parsedReports.map((r: any) => ({
-            id: String(r.id || ('ev_' + Math.random())),
-            type: r.type || 'BATTLE_REPORT',
-            attacker_id: r.attackerId || null,
-            target_id: r.opponentId || r.targetId || null,
-            data: r,
-            created_at: r.time || r.createdAt || new Date().toISOString()
-          }));
-
-          const { error } = await supabase.from('harbor_events').upsert(eventRows, { onConflict: 'id' });
-          if (error) {
-            console.warn('[AutoMigration] HarborEvents upsert notice:', error.message);
-          } else {
-            report.harborEvents = eventRows.length;
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('[AutoMigration] HarborEvents local migration notice:', e);
-    }
-
-    console.log('[AutoMigration] Migration completed successfully. Report:', report);
+    localStorage.setItem('supabase_auto_migration_done_v2', 'true');
     return { success: true, report };
   } catch (error: any) {
-    console.error('[AutoMigration] Fatal migration error:', error);
+    console.error('[AutoMigration] Migration error:', error);
     return { success: false, report, error: error?.message || String(error) };
   }
 }

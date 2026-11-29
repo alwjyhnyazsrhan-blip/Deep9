@@ -1,8 +1,9 @@
 import React, { useState, useRef } from 'react';
-import { auth, db } from '../firebase';
+import { auth } from '../firebase';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { registerNewUserSession } from '../services/sessionManager';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
+import { findUsersByEmail } from '../services/supabaseDb';
 
 interface GoogleAccountSelectorProps {
   onSelectAccount: (name: string, email: string) => void;
@@ -34,15 +35,12 @@ export default function GoogleAccountSelector({ onSelectAccount }: GoogleAccount
         let firestoreUsername = '';
 
         try {
-          const { collection, query, where, getDocs } = await import('firebase/firestore');
-          const emailQ = query(collection(db, 'users'), where('email', '==', cleanEmail));
-          const emailSnap = await getDocs(emailQ);
-          if (!emailSnap.empty) {
-            const existingData = emailSnap.docs[0].data();
-            firestoreUsername = existingData?.username || '';
+          const matchedUsers = await findUsersByEmail(cleanEmail, 1);
+          if (matchedUsers.length > 0) {
+            firestoreUsername = matchedUsers[0]?.username || '';
           }
         } catch (dbErr) {
-          console.error("Error checking existing user doc in GoogleAccountSelector:", dbErr);
+          console.error('[Supabase GoogleAccountSelector Check Error]:', dbErr);
         }
 
         const name = resolveRealUsername(

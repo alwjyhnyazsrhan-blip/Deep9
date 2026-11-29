@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { auth, db } from '../firebase';
+import { auth } from '../firebase';
 import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { findUsersByEmail, findUsersByUsername, getUserDoc } from '../services/supabaseDb';
 import { Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
 import { registerNewUserSession } from '../services/sessionManager';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
@@ -230,14 +230,12 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
     try {
       let targetEmail = email.trim();
       
-      // If it's a username (doesn't contain @), let's query Firestore for the matching email
+      // If it's a username (doesn't contain @), query Supabase for the matching email
       if (!targetEmail.includes('@')) {
-        const usersRef = collection(db, 'users');
-        const q = query(usersRef, where('username', '==', targetEmail));
-        const querySnapshot = await getDocs(q);
-        
-        if (!querySnapshot.empty) {
-          const userData = querySnapshot.docs[0].data();
+        const matchedByUsername = await findUsersByUsername(targetEmail, 1);
+
+        if (matchedByUsername.length > 0) {
+          const userData = matchedByUsername[0];
           if (userData && userData.email) {
             targetEmail = userData.email;
           } else {
@@ -250,18 +248,15 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
 
       const result = await signInWithEmailAndPassword(auth, targetEmail, password);
       if (result.user && result.user.email) {
-        // Fetch the registered username from Firestore if available, rejecting any disallowed defaults
+        // Fetch the registered username from Supabase if available
         let firestoreUsername = '';
         try {
-          const userDocRef = collection(db, 'users');
-          const q = query(userDocRef, where('userId', '==', result.user.uid));
-          const querySnapshot = await getDocs(q);
-          if (!querySnapshot.empty) {
-            const userData = querySnapshot.docs[0].data();
-            firestoreUsername = userData?.username || '';
+          const userData = await getUserDoc(result.user.uid);
+          if (userData?.username) {
+            firestoreUsername = userData.username;
           }
         } catch (fErr) {
-          console.error('Error fetching registered username:', fErr);
+          console.error('[Supabase Signin Username Fetch Error]:', fErr);
         }
 
         const finalUsername = resolveRealUsername(
@@ -326,16 +321,14 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
         const cleanEmail = user.email.toLowerCase().trim();
         let firestoreUsername = '';
 
-        // Check if there is already a user profile in Firestore
+        // Check if there is already a user profile in Supabase
         try {
-          const emailQ = query(collection(db, 'users'), where('email', '==', cleanEmail));
-          const emailSnap = await getDocs(emailQ);
-          if (!emailSnap.empty) {
-            const existingData = emailSnap.docs[0].data();
-            firestoreUsername = existingData?.username || '';
+          const matchedUsers = await findUsersByEmail(cleanEmail, 1);
+          if (matchedUsers.length > 0) {
+            firestoreUsername = matchedUsers[0]?.username || '';
           }
         } catch (dbErr) {
-          console.error("Error checking existing user doc in Google Sign-In:", dbErr);
+          console.error('[Supabase Google Sign-In Check Error]:', dbErr);
         }
 
         const name = resolveRealUsername(

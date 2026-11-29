@@ -50,6 +50,14 @@ create table if not exists harbor_events (
   created_at timestamp with time zone default timezone('utc'::text, now())
 );
 
+-- ترقية آمنة للأعمدة في حال كانت الجداول منشأة مسبقاً بدونها
+alter table if exists users add column if not exists tribe_id text;
+alter table if exists users add column if not exists data jsonb default '{}'::jsonb;
+alter table if exists users add column if not exists updated_at timestamp with time zone default timezone('utc'::text, now());
+alter table if exists tribes add column if not exists data jsonb default '{}'::jsonb;
+alter table if exists tribes add column if not exists updated_at timestamp with time zone default timezone('utc'::text, now());
+alter table if exists harbor_events add column if not exists created_at timestamp with time zone default timezone('utc'::text, now());
+
 -- ============================================================================
 -- صلاحيات الوصول لـ Supabase (Grants & Permissions for anon / authenticated)
 -- ============================================================================
@@ -84,7 +92,19 @@ create policy "Allow all access to harbor_events" on harbor_events for all using
 -- تفعيل التحديثات اللحظية عبر Supabase Realtime (Realtime Publication)
 -- ============================================================================
 
-alter publication supabase_realtime add table users;
-alter publication supabase_realtime add table tribes;
-alter publication supabase_realtime add table chats;
-alter publication supabase_realtime add table harbor_events;
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'users') then
+    alter publication supabase_realtime add table users;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'tribes') then
+    alter publication supabase_realtime add table tribes;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'chats') then
+    alter publication supabase_realtime add table chats;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'harbor_events') then
+    alter publication supabase_realtime add table harbor_events;
+  end if;
+end $$;
+
