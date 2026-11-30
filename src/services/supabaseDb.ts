@@ -287,7 +287,7 @@ export function subscribeToUserDoc(
     )
     .subscribe((status, err) => {
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        console.error(`[Supabase UserDoc Realtime Error] Status: ${status}`, err);
+        console.debug(`[Supabase UserDoc Realtime Info] Status: ${status}`, err);
         if (onError) onError(err || new Error(`UserDoc realtime ${status}`));
       }
     });
@@ -342,7 +342,7 @@ export function subscribeToAllUsers(
     })
     .subscribe((status, err) => {
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        console.error(`[Supabase Users Realtime Error] Status: ${status}`, err);
+        console.debug(`[Supabase Users Realtime Info] Status: ${status}`, err);
         if (onError) {
           onError(err || new Error(`Users realtime channel ${status}`));
         }
@@ -551,7 +551,7 @@ export function subscribeToTribes(
     })
     .subscribe((status, err) => {
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        console.error(`[Supabase Tribes Realtime Error] Status: ${status}`, err);
+        console.debug(`[Supabase Tribes Realtime Info] Status: ${status}`, err);
         if (onError) {
           onError(err || new Error(`Tribes realtime channel ${status}`));
         }
@@ -781,7 +781,7 @@ export function subscribeToHarborEvents(
     })
     .subscribe((status, err) => {
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        console.error(`[Supabase HarborEvents Realtime Error] (${channelName}) Status: ${status}`, err);
+        console.debug(`[Supabase HarborEvents Realtime Info] (${channelName}) Status: ${status}`, err);
         if (onError) onError(err || new Error(`HarborEvents realtime ${status}`));
       }
     });
@@ -841,7 +841,7 @@ export function subscribeToChats(
     })
     .subscribe((status, err) => {
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        console.error(`[Supabase Chats Realtime Error] (${channelName}) Status: ${status}`, err);
+        console.debug(`[Supabase Chats Realtime Info] (${channelName}) Status: ${status}`, err);
         if (onError) onError(err || new Error(`Chats realtime ${status}`));
       }
     });
