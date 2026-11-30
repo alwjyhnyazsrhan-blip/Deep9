@@ -441,8 +441,8 @@ export default function ShipWarehouse({
               const shipData = getShipDataByLevel(ship.level || 0);
 
               const baseCargo = shipData?.storageCapacity || spec.cargo;
-              const luckyCargo = shipData?.storageWithLucky || (baseCargo * 2);
               const totalCargo = Math.round(baseCargo * (1 + (capL - 1) * 0.15));
+              const luckyCargo = totalCargo * 2;
 
               return (
                 <div

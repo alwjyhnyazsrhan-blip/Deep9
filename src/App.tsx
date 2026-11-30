@@ -25,7 +25,7 @@ import {
   subscribeToChats,
 } from './services/supabaseDb';
 import { ShipState, ChatMessage, Tribe, CrewMember, Quest, BattleReport, GlobalNotification, NotificationEventType, TribeJoinRequest, TribeInvitation } from './types';
-import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getFishRewardForShip, getFishUnitPrice, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA } from './data';
+import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getShipBaseCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getFishRewardForShip, getFishUnitPrice, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA } from './data';
 import FishHouseComponent from './components/FishHouseComponent';
 import GoogleAccountSelector from './components/GoogleAccountSelector';
 import LandingScreen from './components/LandingScreen';
@@ -2719,7 +2719,7 @@ export default function App() {
   const notifiedReadyShipsRef = useRef<Set<string>>(new Set());
   const [rewardModal, setRewardModal] = useState(false);
   const [questsExpanded, setQuestsExpanded] = useState(true);
-  const [rewardFish, setRewardFish] = useState<{ name: string; amount: number; value: number; luckDoubled?: boolean; guided?: boolean; shipLevel?: number }>({ name: 'أنشوجة', amount: 80, value: 120 });
+  const [rewardFish, setRewardFish] = useState<{ name: string; amount: number; value: number; unitPrice?: number; baseCapacity?: number; luckDoubled?: boolean; guided?: boolean; shipLevel?: number }>({ name: 'أنشوجة', amount: 80, value: 120 });
   const [crewModal, setCrewModal] = useState(false);
   const [expectedFishModalShipId, setExpectedFishModalShipId] = useState<string | null>(null);
   const [shipDetailsModalShipId, setShipDetailsModalShipId] = useState<string | null>(null);
@@ -6363,14 +6363,10 @@ export default function App() {
   // --- Helper to calculate catch rewards for a single ship ---
   const calculateShipCatch = useCallback((selectedShip: ShipState) => {
     const shipCrew = selectedShip.assignedCrew || [];
-    const isNetUpgraded = selectedShip.hasNetUpgrade;
-    const crewPowerBonus = selectedShip.crewPower || 0;
     const isLuckActive = shipCrew.includes('luck');
     const isGuidedActive = shipCrew.includes('guide');
 
-    const capacityLvl = selectedShip.capacityLevel || 1;
-    const capacityMultiplier = 1 + (capacityLvl - 1) * 0.15;
-    const cargo = Math.floor((selectedShip.cargo || 80) * capacityMultiplier);
+    const baseCapacity = getShipBaseCapacity(selectedShip);
     const shipFishTypes = selectedShip.fishTypes && selectedShip.fishTypes.length > 0 
       ? selectedShip.fishTypes 
       : ['السردين'];
@@ -6386,16 +6382,10 @@ export default function App() {
     
     const fishInfo = getFishRewardForShip(randomFishName, selectedShip.level);
 
-    const baseAmount = Math.max(20, Math.floor(cargo * (0.25 + Math.random() * 0.35)));
-    let totalAmount = (isNetUpgraded ? baseAmount * 2 : baseAmount) + crewPowerBonus;
-    if (pirateClass === 'صياد البحار') {
-      totalAmount = Math.floor(totalAmount * 1.15);
-    }
-
-    // 🍀 الحظ السعيد: مضاعفة صيد السفينة 2x بنسبة 100%
-    if (isLuckActive) {
-      totalAmount = totalAmount * 2;
-    }
+    // صيد السفينة أو الغواصة يساوي سعتها الكاملة بدون حظ، ويتضاعف 2x مع الحظ السعيد
+    const totalAmount = isLuckActive ? baseCapacity * 2 : baseCapacity;
+    const unitPrice = fishInfo.valPerFish;
+    const totalValue = totalAmount * unitPrice;
 
     let expReward = Math.floor(5 + Math.random() * 5);
     if (isGuidedActive) {
@@ -6405,11 +6395,14 @@ export default function App() {
     return {
       fishInfo,
       totalAmount,
+      unitPrice,
+      totalValue,
+      baseCapacity,
       expReward,
       isLuckActive,
       isGuidedActive
     };
-  }, [pirateClass]);
+  }, []);
 
   // --- Dedicated Single-Ship Action Handlers (supports manual & autonomous Golden Hunter) ---
   const startShipFishing = (targetShipId: string, isAuto = false) => {
@@ -6605,10 +6598,14 @@ export default function App() {
 
         // Add all caught fish directly to fish inventory without any automatic selling
         if (totalAmount > 0) {
-          setFishInventory(prev => ({
-            ...prev,
-            [fishInfo.fullName]: ((prev[fishInfo.fullName] as number) || 0) + (totalAmount as number)
-          }));
+          setFishInventory(prev => {
+            const nextInv = {
+              ...prev,
+              [fishInfo.fullName]: ((prev[fishInfo.fullName] as number) || 0) + (totalAmount as number)
+            };
+            fishInventoryRef.current = nextInv;
+            return nextInv;
+          });
         }
 
         setExp(prev => prev + expReward);
@@ -6617,7 +6614,9 @@ export default function App() {
           setRewardFish({
             name: fishInfo.fullName,
             amount: totalAmount,
-            value: 0,
+            value: catchData.totalValue,
+            unitPrice: catchData.unitPrice,
+            baseCapacity: catchData.baseCapacity,
             luckDoubled: isLuckActive,
             guided: isGuidedActive,
             shipLevel: typeof selectedShip.level === 'number' ? selectedShip.level : undefined,
@@ -6716,14 +6715,9 @@ export default function App() {
 
       const shipCrew = ship.assignedCrew || [];
       const isLuckActive = shipCrew.includes('luck');
-      const isSailorActive = shipCrew.includes('sailor') || shipCrew.includes('sailors');
       const isGuidedActive = shipCrew.includes('guide');
-      const isNetUpgraded = ship.hasNetUpgrade;
-      const crewPowerBonus = ship.crewPower || 0;
 
-      const capacityLvl = ship.capacityLevel || 1;
-      const capacityMultiplier = 1 + (capacityLvl - 1) * 0.15;
-      const cargo = Math.floor((ship.cargo || 80) * capacityMultiplier);
+      const baseCapacity = getShipBaseCapacity(ship);
       const shipFishTypes = ship.fishTypes && ship.fishTypes.length > 0
         ? ship.fishTypes
         : ['السردين'];
@@ -6738,14 +6732,7 @@ export default function App() {
 
       const fishInfo = getFishRewardForShip(randomFishName, ship.level);
 
-      const baseAmount = Math.max(20, Math.floor(cargo * 0.35));
-      let singleCatchAmount = (isNetUpgraded ? baseAmount * 2 : baseAmount) + crewPowerBonus;
-      if (pirateClass === 'صياد البحار') {
-        singleCatchAmount = Math.floor(singleCatchAmount * 1.15);
-      }
-      if (isLuckActive) {
-        singleCatchAmount = singleCatchAmount * 2;
-      }
+      const singleCatchAmount = isLuckActive ? baseCapacity * 2 : baseCapacity;
 
       const totalShipFish = singleCatchAmount * cyclesPerShip;
 
@@ -6764,6 +6751,7 @@ export default function App() {
         Object.entries(inventoryUpdates).forEach(([name, count]) => {
           nextInv[name] = (nextInv[name] || 0) + count;
         });
+        fishInventoryRef.current = nextInv;
         return nextInv;
       });
     }
@@ -6777,7 +6765,7 @@ export default function App() {
       const msg = `🔱 مرحباً بعودتك أيها القبطان! واصل أسطولك الصيد التلقائي أثناء غيابك (${awayMinutes} دقيقة) وتم جمع 🐟 +${totalFittingFish.toLocaleString()} سمكة وحفظها في بيت السمك لبيعها لاحقاً! ✨`;
       showToast(msg, 'success');
     }
-  }, [ships, pirateClass, showToast]);
+  }, [ships, showToast]);
 
   // Trigger offline progress on initial load
   const hasProcessedOfflineRef = useRef(false);
@@ -16916,10 +16904,24 @@ export default function App() {
             <div style={{ fontSize: '46px' }}>{getFishEmoji(rewardFish.name)}</div>
           )}
           <h3 style={{ fontSize: '14px', color: '#facc15', margin: '4px 0' }}>{rewardFish.name}</h3>
-          <div style={{ fontSize: '18px', fontWeight: 'bold', color: '#fcd34d' }}>{rewardFish.amount?.toLocaleString()}x سمكة</div>
+          <div style={{ fontSize: '18px', fontWeight: 'bold', color: '#fcd34d' }}>
+            {rewardFish.amount?.toLocaleString('en-US')}x سمكة
+          </div>
+          {typeof rewardFish.value === 'number' && rewardFish.value > 0 && (
+            <div style={{ margin: '6px 0', padding: '6px 10px', background: 'rgba(245, 158, 11, 0.15)', border: '1px solid rgba(251, 191, 36, 0.45)', borderRadius: '8px' }}>
+              <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#fde047' }}>
+                💰 الإجمالي: {rewardFish.value.toLocaleString('en-US')} 🪙 ذهب
+              </div>
+              {typeof rewardFish.unitPrice === 'number' && rewardFish.unitPrice > 0 && (
+                <div style={{ fontSize: '11px', color: '#e2e8f0', marginTop: '2px' }}>
+                  ({rewardFish.unitPrice.toLocaleString('en-US')} 🪙 × {(rewardFish.amount || 0).toLocaleString('en-US')} سعة{rewardFish.luckDoubled ? ' بالحظ 2x' : ' بدون حظ'})
+                </div>
+              )}
+            </div>
+          )}
           {rewardFish.luckDoubled && (
             <div style={{ margin: '6px 0', padding: '4px 10px', background: 'rgba(34, 197, 94, 0.2)', border: '1px solid #22c55e', borderRadius: '6px', color: '#86efac', fontSize: '11px', fontWeight: 'bold' }}>
-              🍀 الحظ السعيد: تم مضاعفة صيد السفينة 2x بنجاح!
+              🍀 الحظ السعيد: تم مضاعفة سعة الصيد 2x بنجاح!
             </div>
           )}
           {rewardFish.guided && (
@@ -17437,6 +17439,9 @@ export default function App() {
         const fishList = detailShip.fishTypes && detailShip.fishTypes.length > 0 ? detailShip.fishTypes : (shipSpec?.fishTypes || ['سردين']);
         const hasGH = Boolean(detailShip.assignedCrew?.some(c => c === 'golden_hunter' || c === 'gold_fisher'));
         const hasGuide = Boolean(detailShip.assignedCrew?.includes('guide'));
+        const hasLuck = Boolean(detailShip.assignedCrew?.includes('luck'));
+        const baseCap = getShipBaseCapacity(detailShip);
+        const effectiveCap = hasLuck ? baseCap * 2 : baseCap;
         const isSellFullWidth = hasGuide === hasGH;
 
         return (
@@ -17486,10 +17491,17 @@ export default function App() {
                   </div>
                   <div className="flex-1 w-full grid grid-cols-2 gap-3.5">
                     <div className="bg-[#0b182c] border border-slate-600/80 rounded-2xl p-3.5 text-center">
-                      <div className="text-slate-200 font-extrabold text-[19px] sm:text-[20px]">السعة</div>
-                      <div className="text-sky-300 font-black text-[24px] sm:text-[26px] mt-1 tabular-nums whitespace-nowrap">
-                        {(detailShip.cargo || shipSpec?.cargo || 2000).toLocaleString('en-US')}
+                      <div className="text-slate-200 font-extrabold text-[19px] sm:text-[20px]">
+                        {hasLuck ? 'السعة (بالحظ 2x)' : 'السعة'}
                       </div>
+                      <div className="text-sky-300 font-black text-[24px] sm:text-[26px] mt-1 tabular-nums whitespace-nowrap">
+                        {effectiveCap.toLocaleString('en-US')}
+                      </div>
+                      {hasLuck && (
+                        <div className="text-emerald-300 font-bold text-[13px] mt-0.5 tabular-nums">
+                          بدون حظ: {baseCap.toLocaleString('en-US')}
+                        </div>
+                      )}
                     </div>
                     <div className="bg-[#0b182c] border border-slate-600/80 rounded-2xl p-3.5 text-center">
                       <div className="text-slate-200 font-extrabold text-[19px] sm:text-[20px]">الطاقة</div>
@@ -17520,9 +17532,13 @@ export default function App() {
                   <div className="flex flex-wrap gap-3">
                     {fishList.map((fName, idx) => {
                       const fImg = subFishInfo?.image || getFishImageUrl(fName, shipLvl);
+                      const unitP = subFishInfo
+                        ? subFishInfo.minPrice
+                        : getFishUnitPrice(fName, shipLvl);
                       const fPrice = subFishInfo
                         ? subFishInfo.priceLabel
-                        : `${getFishUnitPrice(fName, shipLvl)} ذهب`;
+                        : `${unitP} ذهب`;
+                      const tripGold = unitP * effectiveCap;
                       return (
                         <div
                           key={idx}
@@ -17536,6 +17552,9 @@ export default function App() {
                           <div>
                             <div className="text-[21px] sm:text-[22px] font-black text-white leading-snug">{fName}</div>
                             <div className="text-[19px] sm:text-[20px] font-extrabold text-amber-300 mt-0.5">{fPrice} 🪙</div>
+                            <div className="text-[15px] font-bold text-emerald-300 mt-0.5 tabular-nums">
+                              العائد: {tripGold.toLocaleString('en-US')} 🪙
+                            </div>
                           </div>
                         </div>
                       );

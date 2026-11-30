@@ -531,15 +531,25 @@ export const WEAPON_MEDIA_BOMB_BG = "https://raw.githubusercontent.com/alwjyhnya
 export const WEAPON_ATOMIC_BOMB_ICON = "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/weapon-atomic-bomb.png";
 export const WEAPON_ATOMIC_BOMB_BG = "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/02_sea_mine_background_no_weapon.png";
 
-export const getShipMaxHeart = (
-  ship: { maxHeart?: number; level?: number; heart?: number; cargo?: number; capacityLevel?: number } | null | undefined
+export const getShipBaseCapacity = (
+  ship: { level?: number; cargo?: number; capacityLevel?: number } | null | undefined
 ): number => {
   if (!ship) return 2000;
   const lvl = typeof ship.level === 'number' && !isNaN(ship.level) ? ship.level : 0;
   const spec = SHOP_SHIPS.find((sp) => sp.level === lvl);
-  const baseCargo = spec?.cargo || (typeof ship.cargo === 'number' && ship.cargo > 0 ? ship.cargo : getShipCapacity(lvl));
+  const shipData = getShipDataByLevel(lvl);
+  const baseCargo =
+    shipData?.storageCapacity ||
+    spec?.cargo ||
+    (typeof ship.cargo === 'number' && ship.cargo > 0 ? ship.cargo : getShipCapacity(lvl));
   const capLevel = typeof ship.capacityLevel === 'number' && ship.capacityLevel > 1 ? ship.capacityLevel : 1;
   return Math.max(1, Math.round(baseCargo * (1 + (capLevel - 1) * 0.15)));
+};
+
+export const getShipMaxHeart = (
+  ship: { maxHeart?: number; level?: number; heart?: number; cargo?: number; capacityLevel?: number } | null | undefined
+): number => {
+  return getShipBaseCapacity(ship);
 };
 
 export const normalizeShipEnergyToCargo = <T extends Record<string, any>>(
