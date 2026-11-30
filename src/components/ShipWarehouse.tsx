@@ -496,28 +496,11 @@ export default function ShipWarehouse({
                     height: '270px',
                     minHeight: '270px',
                     overflow: 'hidden',
-                    backgroundColor: '#0a0d14'
+                    backgroundColor: '#0a0d14',
+                    backgroundImage: `url(${SHIP_BACKGROUND_IMAGE})`,
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center',
                   }}>
-                    {/* Direct Background Image element for 100% reliable rendering */}
-                    <img 
-                      src={SHIP_BACKGROUND_IMAGE}
-                      alt="خلفية السفينة"
-                      width={640}
-                      height={270}
-                      loading="eager"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      style={{
-                        position: 'absolute',
-                        inset: 0,
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                        objectPosition: 'center',
-                        zIndex: 1,
-                        pointerEvents: 'none'
-                      }}
-                    />
                     <div style={{ position: 'relative', zIndex: 2, width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <ShipImage level={typeof ship.level === 'number' ? ship.level : 0} width={280} plain={true} fill={true} />
                       {ship.assignedCrew && ship.assignedCrew.length > 0 && (
@@ -1218,28 +1201,11 @@ export default function ShipWarehouse({
                   height: '250px',
                   minHeight: '250px',
                   overflow: 'hidden',
-                  backgroundColor: '#0a0d14'
+                  backgroundColor: '#0a0d14',
+                  backgroundImage: `url(${SHIP_BACKGROUND_IMAGE})`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
                 }}>
-                  {/* Direct Background Image element for 100% reliable rendering */}
-                  <img 
-                    src={SHIP_BACKGROUND_IMAGE}
-                    alt="خلفية السفينة"
-                    width={640}
-                    height={250}
-                    loading="eager"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    style={{
-                      position: 'absolute',
-                      inset: 0,
-                      width: '100%',
-                      height: '100%',
-                      objectFit: 'cover',
-                      objectPosition: 'center',
-                      zIndex: 1,
-                      pointerEvents: 'none'
-                    }}
-                  />
                   <div style={{ position: 'relative', zIndex: 2, width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <ShipImage level={currentLevel} width={260} plain={true} fill={true} />
                     {ownedShip && ownedShip.assignedCrew && ownedShip.assignedCrew.length > 0 && (
