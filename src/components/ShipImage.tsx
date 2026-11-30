@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { isImageReady, markImageReady, preloadImage } from '../utils/imagePreloader';
 
 interface ShipImageProps {
   level: number;
@@ -241,6 +242,19 @@ const getLocalShipUrl = (lvl: number): string => {
   return `/ships/ship_${String(safeLvl).padStart(2, '0')}.webp`;
 };
 
+export const getShipImageUrl = (level: number): string => {
+  const safeLvl = Math.max(0, Math.min(Number(level) || 0, 37));
+  return getLocalShipUrl(safeLvl);
+};
+
+export const getAllShipImageUrls = (): string[] => {
+  const levels = [
+    ...Array.from({ length: 31 }, (_, i) => i),
+    32, 33, 34, 35, 36, 37,
+  ];
+  return levels.map((lvl) => getLocalShipUrl(lvl));
+};
+
 const SHIP_IMAGES_1_TO_31: Record<number, string> = {
   0: '/ships/ship_00.webp',
   1: FISHERMAN_BOAT_IMAGE,
@@ -318,10 +332,44 @@ const SHIP_TRANSLATES: Record<number, string> = {};
 
 const ShipImage: React.FC<ShipImageProps> = ({ level, width = 140, plain = false, fill = false }) => {
   const safeLvl = Math.max(0, Math.min(Number(level) || 0, 37));
-  const containerHeight = plain ? width * 0.95 : width * 0.9;
+  const containerHeight = Math.round(plain ? width * 0.95 : width * 0.9);
   const localUrl = getLocalShipUrl(safeLvl);
   const scaleVal = SHIP_SCALES[safeLvl] || (safeLvl === 0 ? 1.0 : 1.35);
   const translateYVal = SHIP_TRANSLATES[safeLvl] || '0px';
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [loaded, setLoaded] = useState<boolean>(() => isImageReady(localUrl));
+  const [failed, setFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    setFailed(false);
+    if (isImageReady(localUrl)) {
+      setLoaded(true);
+      return;
+    }
+    setLoaded(false);
+    let cancelled = false;
+    void preloadImage(localUrl, 'high').then(() => {
+      if (!cancelled) {
+        setLoaded(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [localUrl]);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      markImageReady(localUrl);
+      setLoaded(true);
+    }
+  }, [localUrl]);
+
+  const maskValue =
+    plain && !(safeLvl >= 1 && safeLvl <= 30) && safeLvl < 32 && localUrl
+      ? 'radial-gradient(ellipse 65% 55% at 50% 50%, black 40%, rgba(0,0,0,0.85) 60%, transparent 92%)'
+      : undefined;
 
   return (
     <div
@@ -329,12 +377,10 @@ const ShipImage: React.FC<ShipImageProps> = ({ level, width = 140, plain = false
       style={{
         width: fill ? '100%' : `${width}px`,
         height: fill ? '100%' : `${containerHeight}px`,
+        minWidth: fill ? undefined : `${width}px`,
         minHeight: fill ? '100%' : `${containerHeight}px`,
         maxWidth: '100%',
-        backgroundImage: localUrl ? `url('${localUrl}')` : undefined,
-        backgroundPosition: 'center',
-        backgroundSize: 'contain',
-        backgroundRepeat: 'no-repeat',
+        aspectRatio: fill ? undefined : `${width} / ${containerHeight}`,
         margin: '0 auto',
         borderRadius: '12px',
         boxShadow: plain ? 'none' : '0 4px 10px rgba(0,0,0,0.6)',
@@ -344,15 +390,64 @@ const ShipImage: React.FC<ShipImageProps> = ({ level, width = 140, plain = false
         backgroundColor: plain ? 'transparent' : '#140c06',
         transform: `scale(${scaleVal}) translateY(${translateYVal})`,
         transformOrigin: 'center center',
-        WebkitMaskImage: plain && !(safeLvl >= 1 && safeLvl <= 30) && safeLvl < 32 && localUrl ? 'radial-gradient(ellipse 65% 55% at 50% 50%, black 40%, rgba(0,0,0,0.85) 60%, transparent 92%)' : undefined,
-        maskImage: plain && !(safeLvl >= 1 && safeLvl <= 30) && safeLvl < 32 && localUrl ? 'radial-gradient(ellipse 65% 55% at 50% 50%, black 40%, rgba(0,0,0,0.85) 60%, transparent 92%)' : undefined,
+        WebkitMaskImage: maskValue,
+        maskImage: maskValue,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
+        flexShrink: 0,
       }}
     >
-      {!localUrl && (
-        <span style={{ fontSize: `${Math.round(width * 0.45)}px`, filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.8))' }}>🤿</span>
+      {(!localUrl || !loaded || failed) && (
+        <span
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: `${Math.round(width * 0.34)}px`,
+            opacity: failed ? 0.85 : 0.35,
+            background: plain
+              ? 'transparent'
+              : 'radial-gradient(circle, rgba(56,189,248,0.16) 0%, rgba(20,12,6,0.92) 78%)',
+            filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))',
+            pointerEvents: 'none',
+          }}
+        >
+          {safeLvl >= 32 ? '🤿' : '⛵'}
+        </span>
+      )}
+      {localUrl && !failed && (
+        <img
+          ref={imgRef}
+          src={localUrl}
+          alt={`سفينة مستوى ${safeLvl}`}
+          width={fill ? undefined : width}
+          height={fill ? undefined : containerHeight}
+          loading="eager"
+          decoding="async"
+          draggable={false}
+          onLoad={() => {
+            markImageReady(localUrl);
+            setLoaded(true);
+          }}
+          onError={() => {
+            setFailed(true);
+            setLoaded(true);
+          }}
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            display: 'block',
+            pointerEvents: 'none',
+            userSelect: 'none',
+            opacity: loaded ? 1 : 0,
+            transition: loaded ? 'opacity 0.16s ease-out' : 'none',
+          }}
+        />
       )}
     </div>
   );

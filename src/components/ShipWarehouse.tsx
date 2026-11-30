@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { ShipState } from '../types';
-import ShipImage from './ShipImage';
+import ShipImage, { getAllShipImageUrls } from './ShipImage';
 import ShipCrewMember, { CREW_VISUAL_MAP, sanitizeShipCrew } from './ShipCrewMember';
 import { SHOP_SHIPS, GOLD_COIN_ICON, getShipDataByLevel, ShipData, SHIP_BACKGROUND_IMAGE, FISH_REWARD_DATA, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, getFishImageUrl, getFishUnitPrice, normalizeShipEnergyToCargo } from '../data';
 import { dispatchOptimisticFinancialTransaction, emitToast, isNetworkOnline, notifyOfflineBlocked } from '../services/financialTransaction';
 import { SubmarineUpgradeModal } from './SubmarineUpgradeModal';
+import { preloadImageBatch } from '../utils/imagePreloader';
 import {
   getShipFishingDurationMs,
   getShipFishingTimerState,
@@ -84,6 +85,17 @@ export default function ShipWarehouse({
     }, 1000);
     return () => clearInterval(interval);
   }, [hasAnyFishingShip]);
+
+  useEffect(() => {
+    const fishUrls = Object.values(FISH_REWARD_DATA)
+      .map((entry: any) => entry?.image)
+      .filter((u): u is string => Boolean(u));
+    preloadImageBatch(
+      [SHIP_BACKGROUND_IMAGE, ...getAllShipImageUrls(), ...fishUrls],
+      6,
+      'high'
+    );
+  }, []);
 
   const upgradeStat = (shipId: string, stat: 'speed' | 'capacity' | 'defense') => {
     if (!isNetworkOnline()) {
@@ -480,7 +492,9 @@ export default function ShipWarehouse({
                     display: 'flex',
                     justifyContent: 'center',
                     alignItems: 'center',
+                    width: '100%',
                     height: '270px',
+                    minHeight: '270px',
                     overflow: 'hidden',
                     backgroundColor: '#0a0d14'
                   }}>
@@ -488,6 +502,10 @@ export default function ShipWarehouse({
                     <img 
                       src={SHIP_BACKGROUND_IMAGE}
                       alt="خلفية السفينة"
+                      width={640}
+                      height={270}
+                      loading="eager"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       style={{
                         position: 'absolute',
@@ -772,6 +790,10 @@ export default function ShipWarehouse({
                                     <img
                                       src={fImg}
                                       alt={fishName}
+                                      width={132}
+                                      height={78}
+                                      loading="eager"
+                                      decoding="async"
                                       style={{
                                         width: '132px',
                                         height: '78px',
@@ -1192,7 +1214,9 @@ export default function ShipWarehouse({
                   display: 'flex',
                   justifyContent: 'center',
                   alignItems: 'center',
+                  width: '100%',
                   height: '250px',
+                  minHeight: '250px',
                   overflow: 'hidden',
                   backgroundColor: '#0a0d14'
                 }}>
@@ -1200,6 +1224,10 @@ export default function ShipWarehouse({
                   <img 
                     src={SHIP_BACKGROUND_IMAGE}
                     alt="خلفية السفينة"
+                    width={640}
+                    height={250}
+                    loading="eager"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     style={{
                       position: 'absolute',
@@ -1375,6 +1403,10 @@ export default function ShipWarehouse({
                               <img
                                 src={fImg}
                                 alt={fish}
+                                width={132}
+                                height={78}
+                                loading="eager"
+                                decoding="async"
                                 style={{
                                   width: '132px',
                                   height: '78px',

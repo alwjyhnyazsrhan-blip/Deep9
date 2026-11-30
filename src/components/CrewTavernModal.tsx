@@ -3,6 +3,7 @@ import { CREW_SHOP_ITEMS } from '../data';
 import { CREW_VISUAL_MAP, sanitizeShipCrew } from './ShipCrewMember';
 import { ShipState } from '../types';
 import { emitToast } from '../services/financialTransaction';
+import { preloadImageBatch } from '../utils/imagePreloader';
 
 interface CrewTavernModalProps {
   isOpen: boolean;
@@ -173,6 +174,14 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
       setSelectedShipId(currentShipId);
     }
   }, [currentShipId, isOpen]);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const urls = CREW_SHOP_ITEMS.flatMap((item) => [item.image, item.bgImage]).filter(
+      (u): u is string => Boolean(u)
+    );
+    preloadImageBatch(urls, 6, 'high');
+  }, [isOpen]);
 
   // One-time auto-clean of any legacy non-standard crew IDs stored in ships state
   React.useEffect(() => {
@@ -680,6 +689,10 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                   <img
                     src={item.bgImage}
                     alt="خلفية"
+                    width={430}
+                    height={610}
+                    loading="eager"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     style={{
                       width: '100%',
@@ -798,8 +811,14 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                   <img
                     src={item.image}
                     alt={item.title}
+                    width={230}
+                    height={200}
+                    loading="eager"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     style={{
+                      width: '230px',
+                      height: '200px',
                       maxHeight: '200px',
                       maxWidth: '230px',
                       objectFit: 'contain',

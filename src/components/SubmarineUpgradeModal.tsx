@@ -296,6 +296,10 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
                     <img
                       src={currentFishInfo.image}
                       alt={currentFishInfo.fishName}
+                      width={96}
+                      height={56}
+                      loading="eager"
+                      decoding="async"
                       className="w-24 h-14 rounded-lg object-contain bg-[#060d1c] p-1 border border-sky-400/50 shrink-0"
                     />
                     <div className="flex-1 min-w-0">
@@ -332,6 +336,10 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
                       <img
                         src={currentFishInfo.image}
                         alt={currentFishInfo.fishName}
+                        width={64}
+                        height={40}
+                        loading="eager"
+                        decoding="async"
                         className="w-16 h-10 rounded-lg object-contain bg-[#060d1c] p-0.5 border border-sky-400/40 shrink-0"
                       />
                       <div className="min-w-0 flex-1">
@@ -375,6 +383,10 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
                       <img
                         src={nextFishInfo.image}
                         alt={nextFishInfo.fishName}
+                        width={64}
+                        height={40}
+                        loading="eager"
+                        decoding="async"
                         className="w-16 h-10 rounded-lg object-contain bg-[#060d1c] p-0.5 border border-amber-400/50 shrink-0"
                       />
                       <div className="min-w-0 flex-1">
@@ -417,6 +429,10 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
                       <img
                         src={stepFish.image}
                         alt={stepFish.fishName}
+                        width={56}
+                        height={36}
+                        loading="eager"
+                        decoding="async"
                         className="w-14 h-9 rounded object-contain bg-[#060d1c] p-0.5 border border-sky-400/35"
                       />
                       <div className="text-[10.5px] font-black text-white leading-tight">

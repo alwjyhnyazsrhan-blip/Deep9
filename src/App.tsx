@@ -25,7 +25,7 @@ import {
   subscribeToChats,
 } from './services/supabaseDb';
 import { ShipState, ChatMessage, Tribe, CrewMember, Quest, BattleReport, GlobalNotification, NotificationEventType, TribeJoinRequest, TribeInvitation } from './types';
-import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getShipBaseCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getFishRewardForShip, getFishUnitPrice, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA } from './data';
+import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getShipBaseCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getFishRewardForShip, getFishUnitPrice, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, SHIP_BACKGROUND_IMAGE, PIRATE_SHOP_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA } from './data';
 import FishHouseComponent from './components/FishHouseComponent';
 import GoogleAccountSelector from './components/GoogleAccountSelector';
 import LandingScreen from './components/LandingScreen';
@@ -66,7 +66,8 @@ import {
   getSpeedUpGemCost,
 } from './utils/fishingTimer';
 
-import ShipImage from './components/ShipImage';
+import ShipImage, { getAllShipImageUrls, getShipImageUrl } from './components/ShipImage';
+import { preloadImage, preloadImageBatch } from './utils/imagePreloader';
 import ShipCrewMember, { CREW_VISUAL_MAP, sanitizeShipCrew } from './components/ShipCrewMember';
 import { SettingsView } from './components/SettingsView';
 import { LeaderboardView } from './components/LeaderboardView';
@@ -2800,53 +2801,89 @@ export default function App() {
     setNotificationAudioState({ isMuted, isSfxMuted, notifSoundEnabled: showSoundTones });
   }, [isMuted, isSfxMuted, showSoundTones]);
 
-  // --- Preloading & Optimization (Lazy & Deferred) ---
+  // --- Preloading & Async Decoding Optimization (In-Memory Only, Zero localStorage Cache) ---
   useEffect(() => {
-    // 1. Immediately preload ONLY critical UI icons for instant rendering
-    const criticalAssets = [
+    // 1. Immediate high-priority preload of visible port buildings, active ships, HUD, and shop frames
+    const immediateAssets: (string | undefined)[] = [
       GOLD_COIN_ICON,
       GEM_ICON,
-      "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/harbor_sprite_final.png"
+      SHIP_BACKGROUND_IMAGE,
+      WAREHOUSE_BG,
+      PIRATE_SHOP_BG,
+      '/assets/top_hud_clean.png',
+      '/assets/profile_hex_default.png',
+      '/assets/profile_hex_frame.png',
+      '/assets/icon_clan_alliance.png',
+      '/assets/icon_rank_attack.png',
+      '/assets/icon_shop_market.png',
+      '/assets/icon_storage_backpack.png',
+      '/assets/icon_chat_bubble.png',
+      '/assets/icon_settings_wheel.png',
+      getHarborImageUrl(shipTowerLevel || 1),
+      getHarborImageUrl(Math.min(35, (shipTowerLevel || 1) + 1)),
+      getFishHouseImageUrl(fishStorageLevel || 1),
+      getFishHouseImageUrl(Math.min(35, (fishStorageLevel || 1) + 1)),
+      ...ships.filter((s) => s.exists).map((s) => getShipImageUrl(typeof s.level === 'number' ? s.level : 0)),
     ];
 
-    criticalAssets.forEach(url => {
-      if (!url) return;
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = url;
-    });
+    preloadImageBatch(immediateAssets, 6, 'high');
 
-    // 2. Defer heavy background asset preloading until 3 seconds after boot
-    const deferredTimer = setTimeout(() => {
-      // Preload current building levels
-      const harborUrl = getHarborImageUrl(shipTowerLevel || 1);
-      const fishUrl = getFishHouseImageUrl(fishStorageLevel || 1);
-      [harborUrl, fishUrl].forEach(url => {
-        const img = new Image();
-        img.decoding = 'async';
-        img.src = url;
-      });
-
-      // Preload remaining UI assets in background
-      const githubAssets = [
-        "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/settings.png",
-        "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/chat.png",
-        "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/shop.png",
-        "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/storage.png",
-        "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/friends.png",
-        "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/rank.png",
-        "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/clan.png"
+    // 2. Non-blocking background preload of all ship, submarine, building levels & store assets
+    const bgTimer = setTimeout(() => {
+      const allShipUrls = getAllShipImageUrls();
+      const allHarborUrls = Array.from({ length: 31 }, (_, i) => getHarborImageUrl(i + 1));
+      const allFishHouseUrls = Array.from({ length: 31 }, (_, i) => getFishHouseImageUrl(i + 1));
+      const shopAssetUrls = [
+        ...WEAPONS_DATA.flatMap((w) => [w.image, w.bgImage]),
+        ...CREW_SHOP_ITEMS.flatMap((c) => [c.image, c.bgImage]),
       ];
+      const fishImageUrls = Object.values(FISH_REWARD_DATA).map((f) => f.image);
 
-      githubAssets.forEach(url => {
-        const img = new Image();
-        img.decoding = 'async';
-        img.src = url;
-      });
-    }, 3000);
+      preloadImageBatch(
+        [
+          ...allShipUrls,
+          ...allHarborUrls,
+          ...allFishHouseUrls,
+          ...shopAssetUrls,
+          ...fishImageUrls,
+        ],
+        6,
+        'auto'
+      );
+    }, 150);
 
-    return () => clearTimeout(deferredTimer);
+    return () => clearTimeout(bgTimer);
   }, []);
+
+  // Keep current & next building levels and owned ships preloaded whenever Supabase state updates
+  useEffect(() => {
+    const towerLvl = Math.max(1, Number(shipTowerLevel) || 1);
+    const fishLvl = Math.max(1, Number(fishStorageLevel) || 1);
+    const activeUrls: string[] = [
+      getHarborImageUrl(towerLvl),
+      getHarborImageUrl(Math.min(35, towerLvl + 1)),
+      getFishHouseImageUrl(fishLvl),
+      getFishHouseImageUrl(Math.min(35, fishLvl + 1)),
+      ...ships.filter((s) => s.exists).map((s) => getShipImageUrl(typeof s.level === 'number' ? s.level : 0)),
+    ];
+    activeUrls.forEach((url) => {
+      void preloadImage(url, 'high');
+    });
+  }, [shipTowerLevel, fishStorageLevel, ships]);
+
+  // Preload visited player's buildings and ships immediately when inspecting another harbor
+  useEffect(() => {
+    if (!inspectedPlayer) return;
+    const visitedShips = Array.isArray(inspectedPlayer.ships) ? inspectedPlayer.ships : [];
+    const visitedUrls = [
+      getHarborImageUrl(inspectedPlayer.shipTowerLevel || 1),
+      getFishHouseImageUrl(inspectedPlayer.fishStorageLevel || 1),
+      ...visitedShips
+        .filter((s: any) => s && s.exists !== false)
+        .map((s: any) => getShipImageUrl(typeof s.level === 'number' ? s.level : 0)),
+    ];
+    preloadImageBatch(visitedUrls, 6, 'high');
+  }, [inspectedPlayer]);
 
   // Sub-modals for settings interactions
   const [activeSettingsModal, setActiveSettingsModal] = useState<'email' | 'password' | 'ticket' | 'icons' | 'delete' | null>(null);
@@ -10437,6 +10474,9 @@ export default function App() {
                 <div style={{
                   width: '238px',
                   height: '238px',
+                  minWidth: '238px',
+                  minHeight: '238px',
+                  flexShrink: 0,
                   position: 'relative',
                   filter: portDestroyed
                     ? 'grayscale(0.9) brightness(0.22) contrast(1.5) sepia(0.8) hue-rotate(-20deg) drop-shadow(0 0 16px rgba(239, 68, 68, 0.9))'
@@ -10452,17 +10492,19 @@ export default function App() {
                     key={`beach-fish-house-img-${fishStorageLevel}`}
                     src={getFishHouseImageUrl(fishStorageLevel)} 
                     alt={`بيت السمك - مستوى ${fishStorageLevel}`}
+                    width={238}
+                    height={238}
+                    decoding="async"
+                    loading="eager"
                     style={{
                       width: '100%',
-                      height: 'auto',
-                      maxHeight: '100%',
+                      height: '100%',
                       objectFit: 'contain',
                       pointerEvents: 'none',
-                      transition: 'opacity 0.4s ease-in-out, transform 0.3s ease',
+                      transition: 'opacity 0.25s ease-in-out, transform 0.3s ease',
                       filter: 'drop-shadow(0 8px 16px rgba(0,0,0,0.7))',
                       transform: 'scaleX(-1)'
                     }}
-                    loading="eager"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src = "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/FISH/refs/heads/main/level-01.png";
                     }}
@@ -10531,6 +10573,9 @@ export default function App() {
                 <div style={{
                   width: '192px',
                   height: '192px',
+                  minWidth: '192px',
+                  minHeight: '192px',
+                  flexShrink: 0,
                   position: 'relative',
                   filter: portDestroyed
                     ? 'grayscale(0.9) brightness(0.22) contrast(1.5) sepia(0.8) hue-rotate(-20deg) drop-shadow(0 0 16px rgba(239, 68, 68, 0.9))'
@@ -10543,22 +10588,27 @@ export default function App() {
                   justifyContent: 'center'
                 }} className="hover:scale-110 active:scale-95">
                   <img 
+                    key={`beach-ship-tower-img-${shipTowerLevel}`}
                     src={getHarborImageUrl(shipTowerLevel)} 
                     alt="بيت السفن"
+                    width={192}
+                    height={192}
                     loading="eager"
                     decoding="async"
                     style={{
                       width: '100%',
-                      height: 'auto',
-                      maxHeight: '100%',
+                      height: '100%',
                       objectFit: 'contain',
                       pointerEvents: 'none',
                       imageRendering: 'auto',
-                      transition: 'opacity 0.4s ease-in-out',
+                      transition: 'opacity 0.25s ease-in-out',
                       willChange: 'transform',
                       transform: 'translateZ(0)',
                       backfaceVisibility: 'hidden',
                       WebkitBackfaceVisibility: 'hidden'
+                    }}
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/Aamaaq/refs/heads/main/level-01.png";
                     }}
                   />
 
@@ -10689,6 +10739,10 @@ export default function App() {
                                   <img
                                     src={expectedImg}
                                     alt={expectedName}
+                                    width={36}
+                                    height={24}
+                                    decoding="async"
+                                    loading="eager"
                                     className="w-9 h-6 object-contain"
                                     style={{
                                       filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.95)) drop-shadow(0 0 4px rgba(186,230,253,0.4)) contrast(1.08) saturate(1.1)'
@@ -10796,6 +10850,10 @@ export default function App() {
                             <img
                               src="https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/golden_fishing_net.png"
                               alt="شبكة صيد"
+                              width={120}
+                              height={120}
+                              decoding="async"
+                              loading="eager"
                               referrerPolicy="no-referrer"
                               style={{
                                 width: '100%',
@@ -11440,6 +11498,10 @@ export default function App() {
                         <img 
                           src={WEAPON_SMALL_MISSILE_ICON} 
                           alt="صاروخ صغير" 
+                          width={56}
+                          height={56}
+                          loading="eager"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           style={{ maxHeight: '56px', maxWidth: '56px', objectFit: 'contain', filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.35))' }}
                         />
@@ -11541,6 +11603,10 @@ export default function App() {
                         <img 
                           src={WEAPON_MEDIUM_MISSILE_ICON} 
                           alt="صاروخ متوسط" 
+                          width={56}
+                          height={56}
+                          loading="eager"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           style={{ maxHeight: '56px', maxWidth: '56px', objectFit: 'contain', filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.5))' }}
                         />
@@ -11642,6 +11708,10 @@ export default function App() {
                         <img 
                           src={WEAPON_LARGE_MISSILE_ICON} 
                           alt="صاروخ كبير" 
+                          width={56}
+                          height={56}
+                          loading="eager"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           style={{ maxHeight: '56px', maxWidth: '56px', objectFit: 'contain', filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.5))' }}
                         />
@@ -11729,6 +11799,10 @@ export default function App() {
                         <img 
                           src={WEAPON_ATOMIC_BOMB_ICON} 
                           alt="قنبلة ذرية" 
+                          width={68}
+                          height={68}
+                          loading="eager"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           style={{ maxHeight: '68px', maxWidth: '68px', objectFit: 'contain', filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.35))' }}
                         />
@@ -11829,6 +11903,10 @@ export default function App() {
                         <img 
                           src={FIXER_SMALL_ICON} 
                           alt="مصلح صغير" 
+                          width={60}
+                          height={60}
+                          loading="eager"
+                          decoding="async"
                           referrerPolicy="no-referrer" 
                           style={{ maxHeight: '60px', maxWidth: '60px', objectFit: 'contain', filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.6))' }} 
                         />
@@ -11908,6 +11986,10 @@ export default function App() {
                         <img 
                           src={FIXER_MEDIUM_ICON} 
                           alt="مصلح وسط" 
+                          width={60}
+                          height={60}
+                          loading="eager"
+                          decoding="async"
                           referrerPolicy="no-referrer" 
                           style={{ maxHeight: '60px', maxWidth: '60px', objectFit: 'contain', filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.6))' }} 
                         />
@@ -12005,6 +12087,10 @@ export default function App() {
                         <img 
                           src={FIXER_LARGE_ICON} 
                           alt="مصلح كبير" 
+                          width={64}
+                          height={64}
+                          loading="eager"
+                          decoding="async"
                           referrerPolicy="no-referrer" 
                           style={{ maxHeight: '64px', maxWidth: '64px', objectFit: 'contain', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))' }} 
                         />
@@ -12085,6 +12171,10 @@ export default function App() {
                         <img 
                           src={FIXER_LEGENDARY_ICON} 
                           alt="مصلح أسطوري" 
+                          width={64}
+                          height={64}
+                          loading="eager"
+                          decoding="async"
                           referrerPolicy="no-referrer" 
                           style={{ maxHeight: '64px', maxWidth: '64px', objectFit: 'contain', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))' }} 
                         />
@@ -13920,6 +14010,9 @@ export default function App() {
               <div style={{
                 width: '160px',
                 height: '160px',
+                minWidth: '160px',
+                minHeight: '160px',
+                flexShrink: 0,
                 position: 'relative',
                 filter: inspectedPlayer.portDestroyed 
                   ? 'grayscale(0.9) brightness(0.24) contrast(1.5) sepia(0.8) hue-rotate(-20deg) drop-shadow(0 0 14px rgba(239,68,68,0.85))'
@@ -13932,10 +14025,13 @@ export default function App() {
                 <img
                   src={getFishHouseImageUrl(inspectedPlayer.fishStorageLevel || 1)}
                   alt={`بيت السمك - مستوى ${inspectedPlayer.fishStorageLevel || 1}`}
+                  width={160}
+                  height={160}
+                  decoding="async"
+                  loading="eager"
                   style={{
                     width: '100%',
-                    height: 'auto',
-                    maxHeight: '100%',
+                    height: '100%',
                     objectFit: 'contain',
                     pointerEvents: 'none',
                     filter: 'drop-shadow(0 8px 16px rgba(0,0,0,0.7))',
@@ -14015,6 +14111,9 @@ export default function App() {
               <div style={{
                 width: '160px',
                 height: '160px',
+                minWidth: '160px',
+                minHeight: '160px',
+                flexShrink: 0,
                 position: 'relative',
                 filter: inspectedPlayer.portDestroyed
                   ? 'grayscale(0.9) brightness(0.24) contrast(1.5) sepia(0.8) hue-rotate(-20deg) drop-shadow(0 0 14px rgba(239,68,68,0.85))'
@@ -14027,13 +14126,19 @@ export default function App() {
                 <img
                   src={getHarborImageUrl(inspectedPlayer.shipTowerLevel || 1)}
                   alt="بيت السفن"
+                  width={160}
+                  height={160}
+                  decoding="async"
+                  loading="eager"
                   style={{
                     width: '100%',
-                    height: 'auto',
-                    maxHeight: '100%',
+                    height: '100%',
                     objectFit: 'contain',
                     pointerEvents: 'none',
                     filter: 'drop-shadow(0 8px 16px rgba(0,0,0,0.7))'
+                  }}
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/Aamaaq/refs/heads/main/level-01.png";
                   }}
                 />
 
@@ -14563,6 +14668,9 @@ export default function App() {
                 <div style={{
                   width: '230px',
                   height: '230px',
+                  minWidth: '230px',
+                  minHeight: '230px',
+                  flexShrink: 0,
                   margin: '0 auto',
                   display: 'flex',
                   alignItems: 'center',
@@ -14575,9 +14683,13 @@ export default function App() {
                   <img
                     src={visitedBuildingModal.image}
                     alt={visitedBuildingModal.title}
+                    width={198}
+                    height={198}
+                    decoding="async"
+                    loading="eager"
                     style={{
-                      maxHeight: '100%',
-                      maxWidth: '100%',
+                      width: '100%',
+                      height: '100%',
                       objectFit: 'contain',
                       filter: 'drop-shadow(0 8px 16px rgba(0,0,0,0.7))'
                     }}
@@ -15608,7 +15720,7 @@ export default function App() {
                         boxShadow: 'inset 0 0 8px rgba(0,0,0,0.6)',
                         flexShrink: 0
                       }}>
-                        <img src={WEAPON_MEDIA_BOMB_ICON} alt="رسالة التفجير" referrerPolicy="no-referrer" style={{ width: '98px', height: '98px', objectFit: 'contain', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))', position: 'relative', zIndex: 2 }} />
+                        <img src={WEAPON_MEDIA_BOMB_ICON} alt="رسالة التفجير" width={98} height={98} loading="eager" decoding="async" referrerPolicy="no-referrer" style={{ width: '98px', height: '98px', objectFit: 'contain', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))', position: 'relative', zIndex: 2 }} />
                       </div>
                     </div>
                     <div style={{ textAlign: 'left', flex: 1, paddingRight: '16px' }}>
@@ -15664,7 +15776,7 @@ export default function App() {
                         boxShadow: 'inset 0 0 8px rgba(0,0,0,0.6)',
                         flexShrink: 0
                       }}>
-                        <img src={WEAPON_ATOMIC_BOMB_ICON} alt="قنبلة الموت الأسود" referrerPolicy="no-referrer" style={{ width: '98px', height: '98px', objectFit: 'contain', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))', position: 'relative', zIndex: 2 }} />
+                        <img src={WEAPON_ATOMIC_BOMB_ICON} alt="قنبلة الموت الأسود" width={98} height={98} loading="eager" decoding="async" referrerPolicy="no-referrer" style={{ width: '98px', height: '98px', objectFit: 'contain', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))', position: 'relative', zIndex: 2 }} />
                       </div>
                     </div>
                     <div style={{ textAlign: 'left', flex: 1, paddingRight: '16px' }}>
@@ -15720,7 +15832,7 @@ export default function App() {
                         boxShadow: 'inset 0 0 8px rgba(0,0,0,0.6)',
                         flexShrink: 0
                       }}>
-                        <img src={WEAPON_SMALL_MISSILE_ICON} alt="صاروخ صغير" referrerPolicy="no-referrer" style={{ width: '98px', height: '98px', objectFit: 'contain', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))', position: 'relative', zIndex: 2 }} />
+                        <img src={WEAPON_SMALL_MISSILE_ICON} alt="صاروخ صغير" width={98} height={98} loading="eager" decoding="async" referrerPolicy="no-referrer" style={{ width: '98px', height: '98px', objectFit: 'contain', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))', position: 'relative', zIndex: 2 }} />
                       </div>
                     </div>
                     <div style={{ textAlign: 'left', flex: 1, paddingRight: '16px' }}>
@@ -15776,7 +15888,7 @@ export default function App() {
                         boxShadow: 'inset 0 0 8px rgba(0,0,0,0.6)',
                         flexShrink: 0
                       }}>
-                        <img src={WEAPON_MEDIUM_MISSILE_ICON} alt="صاروخ المتوسط" referrerPolicy="no-referrer" style={{ width: '98px', height: '98px', objectFit: 'contain', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))', position: 'relative', zIndex: 2 }} />
+                        <img src={WEAPON_MEDIUM_MISSILE_ICON} alt="صاروخ المتوسط" width={98} height={98} loading="eager" decoding="async" referrerPolicy="no-referrer" style={{ width: '98px', height: '98px', objectFit: 'contain', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))', position: 'relative', zIndex: 2 }} />
                       </div>
                     </div>
                     <div style={{ textAlign: 'left', flex: 1, paddingRight: '16px' }}>
@@ -15832,7 +15944,7 @@ export default function App() {
                         boxShadow: 'inset 0 0 8px rgba(0,0,0,0.6)',
                         flexShrink: 0
                       }}>
-                        <img src={WEAPON_LARGE_MISSILE_ICON} alt="صاروخ كبير" referrerPolicy="no-referrer" style={{ width: '98px', height: '98px', objectFit: 'contain', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))', position: 'relative', zIndex: 2 }} />
+                        <img src={WEAPON_LARGE_MISSILE_ICON} alt="صاروخ كبير" width={98} height={98} loading="eager" decoding="async" referrerPolicy="no-referrer" style={{ width: '98px', height: '98px', objectFit: 'contain', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))', position: 'relative', zIndex: 2 }} />
                       </div>
                     </div>
                     <div style={{ textAlign: 'left', flex: 1, paddingRight: '16px' }}>
@@ -16892,6 +17004,10 @@ export default function App() {
               <img
                 src={getFishImageUrl(rewardFish.name, rewardFish.shipLevel)}
                 alt={rewardFish.name}
+                width={188}
+                height={108}
+                decoding="async"
+                loading="eager"
                 style={{
                   width: '188px',
                   height: '108px',
@@ -17081,6 +17197,10 @@ export default function App() {
                             <img
                               src={subFishInfo?.image || getFishImageUrl(fishName, typeof targetShip.level === 'number' ? targetShip.level : undefined)}
                               alt={fishName}
+                              width={136}
+                              height={84}
+                              decoding="async"
+                              loading="eager"
                               style={{
                                 width: '136px',
                                 height: '84px',
@@ -17545,7 +17665,7 @@ export default function App() {
                           className="flex-1 min-w-[220px] flex items-center gap-3.5 bg-[#0c1a30] border-2 border-cyan-500/45 rounded-2xl p-3.5"
                         >
                           {fImg ? (
-                            <img src={fImg} alt={fName} className="w-20 h-14 object-contain shrink-0" />
+                            <img src={fImg} alt={fName} width={80} height={56} decoding="async" loading="eager" className="w-20 h-14 object-contain shrink-0" />
                           ) : (
                             <span className="text-4xl shrink-0">{subFishInfo?.emoji || getFishEmoji(fName)}</span>
                           )}
@@ -17993,7 +18113,11 @@ export default function App() {
         >
           <img 
             src="/assets/icon_clan_alliance.png" 
-            alt="تحالف الأعماق" 
+            alt="تحالف الأعماق"
+            width={48}
+            height={48}
+            decoding="async"
+            loading="eager"
           />
         </div>
 
@@ -18005,7 +18129,11 @@ export default function App() {
         >
           <img 
             src="/assets/icon_rank_attack.png" 
-            alt="ترتيب الهجوم" 
+            alt="ترتيب الهجوم"
+            width={48}
+            height={48}
+            decoding="async"
+            loading="eager"
           />
         </div>
 
@@ -18017,7 +18145,11 @@ export default function App() {
         >
           <img 
             src="/assets/icon_shop_market.png" 
-            alt="متجر" 
+            alt="متجر"
+            width={48}
+            height={48}
+            decoding="async"
+            loading="eager"
           />
         </div>
 
@@ -18029,7 +18161,11 @@ export default function App() {
         >
           <img 
             src="/assets/icon_storage_backpack.png" 
-            alt="شنطة الأغراض" 
+            alt="شنطة الأغراض"
+            width={48}
+            height={48}
+            decoding="async"
+            loading="eager"
           />
         </div>
 
@@ -18041,7 +18177,11 @@ export default function App() {
         >
           <img 
             src="/assets/icon_chat_bubble.png" 
-            alt="شات" 
+            alt="شات"
+            width={48}
+            height={48}
+            decoding="async"
+            loading="eager"
           />
         </div>
 
@@ -18053,7 +18193,11 @@ export default function App() {
         >
           <img 
             src="/assets/icon_settings_wheel.png" 
-            alt="إعدادات" 
+            alt="إعدادات"
+            width={48}
+            height={48}
+            decoding="async"
+            loading="eager"
           />
         </div>
       </div>

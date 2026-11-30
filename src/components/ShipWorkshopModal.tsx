@@ -85,6 +85,10 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
           <img 
             src="/assets/ship_workshop_header.jpg" 
             alt="ورشة ملوك الأعماق" 
+            width={1206}
+            height={245}
+            loading="eager"
+            decoding="async"
             className="w-full h-full object-fill pointer-events-none"
             onError={(e) => {
               (e.target as HTMLElement).style.display = 'none';
@@ -185,6 +189,10 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                     <img 
                       src="/assets/workshop_boat_crop.png" 
                       alt={activeShip.name}
+                      width={80}
+                      height={56}
+                      loading="eager"
+                      decoding="async"
                       className="max-w-full max-h-full object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.9)]"
                       onError={(e) => {
                         (e.target as HTMLElement).style.display = 'none';
@@ -266,6 +274,10 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                   <img 
                     src="/assets/mechanic_small_photo.png" 
                     alt="مُصْلِح صغِير"
+                    width={96}
+                    height={96}
+                    loading="eager"
+                    decoding="async"
                     className="max-w-full max-h-full object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src = FIXER_SMALL_ICON;
@@ -317,6 +329,10 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                   <img 
                     src="/assets/mechanic_medium_photo.png" 
                     alt="مُصْلِح وسِيط"
+                    width={96}
+                    height={96}
+                    loading="eager"
+                    decoding="async"
                     className="max-w-full max-h-full object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src = FIXER_MEDIUM_ICON;
@@ -368,6 +384,10 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                   <img 
                     src="/assets/mechanic_large_photo.png" 
                     alt="مُصْلِح كبِير"
+                    width={96}
+                    height={96}
+                    loading="eager"
+                    decoding="async"
                     className="max-w-full max-h-full object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src = FIXER_LARGE_ICON;
@@ -420,6 +440,10 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                   <img 
                     src="/assets/mechanic_legendary_photo.png" 
                     alt="مُصْلِح أسطوري"
+                    width={96}
+                    height={96}
+                    loading="eager"
+                    decoding="async"
                     className="max-w-full max-h-full object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src = FIXER_LEGENDARY_ICON;

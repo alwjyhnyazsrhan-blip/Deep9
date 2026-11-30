@@ -85,6 +85,10 @@ export const TopBarHud: React.FC<TopBarHudProps> = ({
         <img
           src="/assets/top_hud_clean.png"
           alt="شريط الأيقونات العلوية"
+          width={720}
+          height={207}
+          loading="eager"
+          decoding="async"
           draggable={false}
           style={{
             width: '100%',
@@ -112,6 +116,10 @@ export const TopBarHud: React.FC<TopBarHudProps> = ({
             <img
               src="/assets/profile_hex_default.png"
               alt="البروفايل"
+              width={164}
+              height={192}
+              loading="eager"
+              decoding="async"
               draggable={false}
               style={{
                 width: '100%',
@@ -142,6 +150,10 @@ export const TopBarHud: React.FC<TopBarHudProps> = ({
                   <img
                     src={trimmedAvatar}
                     alt="صورة القبطان"
+                    width={128}
+                    height={128}
+                    loading="eager"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     draggable={false}
                     style={{
@@ -166,6 +178,10 @@ export const TopBarHud: React.FC<TopBarHudProps> = ({
               <img
                 src="/assets/profile_hex_frame.png"
                 alt="إطار البروفايل"
+                width={164}
+                height={192}
+                loading="eager"
+                decoding="async"
                 draggable={false}
                 style={{
                   position: 'relative',
@@ -463,6 +479,10 @@ export const TopBarHud: React.FC<TopBarHudProps> = ({
         <img
           src="/assets/alerts_tile.png"
           alt="التنبيهات"
+          width={120}
+          height={125}
+          loading="eager"
+          decoding="async"
           draggable={false}
           style={{
             width: '100%',

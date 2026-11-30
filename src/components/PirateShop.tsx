@@ -9,6 +9,7 @@ import {
   isNetworkOnline,
   notifyOfflineBlocked,
 } from '../services/financialTransaction';
+import { preloadImageBatch } from '../utils/imagePreloader';
 
 import rechargeShellGems from '../assets/images/recharge_shell_gems_1787165355968.jpg';
 import rechargeChestGems from '../assets/images/recharge_chest_gems_1787165366961.jpg';
@@ -384,6 +385,17 @@ export default function PirateShop({
   }, [loadPaymentConfig]);
 
   useEffect(() => {
+    const urls = [
+      PIRATE_SHOP_BG,
+      GOLD_COIN_ICON,
+      ...WEAPONS_DATA.flatMap((w) => [w.image, w.bgImage]),
+      ...CREW_SHOP_ITEMS.flatMap((c) => [c.image, c.bgImage]),
+      ...RECHARGE_PACKAGES.map((p) => p.image),
+    ].filter((u): u is string => Boolean(u));
+    preloadImageBatch(urls, 6, 'high');
+  }, []);
+
+  useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const providerParam = params.get('recharge_provider');
@@ -628,14 +640,21 @@ export default function PirateShop({
       }}
     >
       {/* High-definition Clear Shop Background Image Layer */}
-      <div
+      <img
+        src={PIRATE_SHOP_BG}
+        alt="خلفية المتجر"
+        width={1280}
+        height={720}
+        loading="eager"
+        decoding="async"
+        referrerPolicy="no-referrer"
         style={{
           position: 'absolute',
           inset: 0,
-          backgroundImage: `url(${PIRATE_SHOP_BG})`,
-          backgroundPosition: 'center top',
-          backgroundSize: 'cover',
-          backgroundRepeat: 'no-repeat',
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          objectPosition: 'center top',
           opacity: 1,
           filter: 'brightness(1.15) contrast(1.06)',
           pointerEvents: 'none',
@@ -837,6 +856,10 @@ export default function PirateShop({
             <img
               src={GOLD_COIN_ICON}
               alt="ذهب"
+              width={18}
+              height={18}
+              loading="eager"
+              decoding="async"
               style={{ width: '18px', height: '18px', objectFit: 'contain', filter: 'drop-shadow(0 0 4px rgba(250, 204, 21, 0.6))' }}
             />
             <span style={{ color: '#ffffff', fontSize: '13px', fontWeight: 'bold', letterSpacing: '0.3px', fontFamily: 'Cairo, sans-serif' }}>
@@ -1237,13 +1260,12 @@ export default function PirateShop({
                       style={{
                         width: '100%',
                         height: '96px',
+                        minHeight: '96px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         margin: '4px 0 8px 0',
-                        background: item.bgImage
-                          ? `url(${item.bgImage}) center/cover no-repeat`
-                          : 'radial-gradient(circle, rgba(249, 115, 22, 0.2) 0%, rgba(20, 6, 2, 0.5) 100%)',
+                        background: 'radial-gradient(circle, rgba(249, 115, 22, 0.2) 0%, rgba(20, 6, 2, 0.5) 100%)',
                         borderRadius: '12px',
                         border: '1px solid rgba(249, 115, 22, 0.3)',
                         overflow: 'hidden',
@@ -1251,15 +1273,24 @@ export default function PirateShop({
                       }}
                     >
                       {item.bgImage && (
-                        <div
+                        <img
+                          src={item.bgImage}
+                          alt="خلفية السلاح"
+                          width={160}
+                          height={96}
+                          loading="eager"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
                           style={{
                             position: 'absolute',
                             inset: 0,
-                            backgroundImage: `url(${item.bgImage})`,
-                            backgroundSize: 'cover',
-                            backgroundPosition: 'center',
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'cover',
+                            objectPosition: 'center',
                             filter: 'brightness(0.9)',
                             zIndex: 1,
+                            pointerEvents: 'none',
                           }}
                         />
                       )}
@@ -1267,10 +1298,16 @@ export default function PirateShop({
                         <img 
                           src={item.image} 
                           alt={item.name} 
+                          width={82}
+                          height={82}
+                          loading="eager"
+                          decoding="async"
                           referrerPolicy="no-referrer" 
                           style={{ 
                             position: 'relative', 
                             zIndex: 2, 
+                            width: '82px',
+                            height: '82px',
                             maxHeight: '82px', 
                             maxWidth: '82px', 
                             objectFit: 'contain', 
@@ -1593,6 +1630,10 @@ export default function PirateShop({
                       <img
                         src={(item as any).bgImage}
                         alt="خلفية"
+                        width={300}
+                        height={515}
+                        loading="eager"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         style={{
                           width: '100%',
@@ -1656,6 +1697,10 @@ export default function PirateShop({
                       <img
                         src={item.image}
                         alt={item.title}
+                        width={260}
+                        height={246}
+                        loading="eager"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         style={{
                           height: '100%',
@@ -2305,6 +2350,10 @@ export default function PirateShop({
                     <img
                       src={pkg.image}
                       alt={pkg.title}
+                      width={82}
+                      height={68}
+                      loading="eager"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       style={{
                         width: '100%',

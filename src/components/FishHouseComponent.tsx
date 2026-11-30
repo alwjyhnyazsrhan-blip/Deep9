@@ -1,5 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { FISH_REWARD_DATA, getFishHouseImageUrl, getFishHouseCapacity, getFishImageUrl } from '../data';
+import { preloadImageBatch } from '../utils/imagePreloader';
 
 interface FishHouseComponentProps {
   userLevel: number;
@@ -192,6 +193,15 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
   const totalFishCount = useMemo(() => {
     return Object.values(displayInventory).reduce((sum: number, val: number) => sum + val, 0);
   }, [displayInventory]);
+
+  useEffect(() => {
+    const urls: string[] = [
+      '/backgrounds/warehouse_bg.webp',
+      building.imageUrl,
+      ...Object.keys(displayInventory).map((name) => getFishImageUrl(name)),
+    ].filter((u): u is string => Boolean(u));
+    preloadImageBatch(urls, 6, 'high');
+  }, [building.imageUrl, displayInventory]);
 
   // Base value calculation (supports full price tiers including 31-36 gold)
   const getFishUnitVal = (name: string) => {
@@ -415,8 +425,14 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
                           <img
                             src={getFishImageUrl(name)}
                             alt={name}
+                            width={144}
+                            height={80}
+                            loading="eager"
+                            decoding="async"
                             className="w-36 h-20 object-contain pointer-events-none select-none"
                             style={{
+                              width: '144px',
+                              height: '80px',
                               filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.92)) drop-shadow(0 0 6px rgba(186,230,253,0.32)) contrast(1.08) saturate(1.1)'
                             }}
                           />
@@ -572,6 +588,10 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
                 <img
                   src={getFishImageUrl(selectedFish)}
                   alt={selectedFish}
+                  width={200}
+                  height={112}
+                  loading="eager"
+                  decoding="async"
                   className="w-full h-full object-contain"
                   style={{
                     filter: 'drop-shadow(0 5px 12px rgba(0,0,0,0.92)) drop-shadow(0 0 8px rgba(186,230,253,0.38)) contrast(1.08) saturate(1.1)'
