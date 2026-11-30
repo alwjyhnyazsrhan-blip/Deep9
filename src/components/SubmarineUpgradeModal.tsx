@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { X, ShieldCheck, AlertTriangle, CheckCircle2, Sparkles, ArrowLeft } from 'lucide-react';
 import { ShipState } from '../types';
 import {
@@ -11,7 +11,8 @@ import {
 } from '../data';
 import ShipImage from './ShipImage';
 import {
-  executeFinancialTransaction,
+  dispatchOptimisticFinancialTransaction,
+  emitToast,
   isNetworkOnline,
   notifyOfflineBlocked,
 } from '../services/financialTransaction';
@@ -46,12 +47,20 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
     return upgradable?.id || ownedSubmarines[0]?.id || '';
   });
 
-  const [isUpgrading, setIsUpgrading] = useState(false);
   const [attemptResult, setAttemptResult] = useState<{
     type: 'success' | 'fail';
     title: string;
     message: string;
   } | null>(null);
+
+  const shipsRef = useRef(ships);
+  const goldRef = useRef(gold);
+  useEffect(() => {
+    shipsRef.current = ships;
+  }, [ships]);
+  useEffect(() => {
+    goldRef.current = gold;
+  }, [gold]);
 
   useEffect(() => {
     if (!ownedSubmarines.some((s) => s.id === selectedShipId) && ownedSubmarines[0]) {
@@ -85,50 +94,57 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
     return `${millions} مليون ذهب`;
   };
 
-  const handleAttemptUpgrade = async () => {
-    if (!rule || !nextSpec || isUpgrading) return;
+  const handleAttemptUpgrade = () => {
+    const liveShips = shipsRef.current;
+    const liveGold = goldRef.current;
+    const liveSub = liveShips.find((s) => s.id === activeSub.id) || activeSub;
+    const liveLevel = liveSub.level || 32;
+    const liveRule = getSubmarineUpgradeRule(liveLevel);
+    const liveNextSpec = liveRule ? SHOP_SHIPS.find((s) => s.level === liveRule.toLevel) : null;
+    if (!liveRule || !liveNextSpec) return;
 
     if (!isNetworkOnline()) {
       notifyOfflineBlocked('ترقية الغواصة');
       return;
     }
 
-    if (gold < rule.cost) {
+    if (liveGold < liveRule.cost) {
+      const msg = `تحتاج إلى ${liveRule.cost.toLocaleString('en-US')} ذهب (${formatMillionLabel(
+        liveRule.cost
+      )}) لإجراء ${liveRule.title}. رصيدك الحالي: ${liveGold.toLocaleString('en-US')} ذهب.`;
       setAttemptResult({
         type: 'fail',
         title: 'الذهب غير كافٍ للترقية',
-        message: `تحتاج إلى ${rule.cost.toLocaleString('en-US')} ذهب (${formatMillionLabel(
-          rule.cost
-        )}) لإجراء ${rule.title}. رصيدك الحالي: ${gold.toLocaleString('en-US')} ذهب.`,
+        message: msg,
       });
+      emitToast(`⚠️ الذهب غير كافٍ للترقية (${liveRule.cost.toLocaleString('en-US')} ذهب)`, 'error');
       return;
     }
 
-    setIsUpgrading(true);
-    setAttemptResult(null);
-
+    const liveFailStreak = Math.max(0, Math.min(2, liveSub.upgradeFailStreak || 0));
+    const liveGuaranteed = liveFailStreak >= 2;
     const roll = Math.random() * 100;
-    const succeeded = isGuaranteed || roll < rule.successRate;
+    const succeeded = liveGuaranteed || roll < liveRule.successRate;
 
-    const updatedShips = ships.map((s) => {
-      if (s.id !== activeSub.id) return s;
+    const updatedShips = liveShips.map((s) => {
+      if (s.id !== liveSub.id) return s;
 
       if (succeeded) {
-        const nextEnergy = getShipMaxHeart({ ...s, level: nextSpec.level, cargo: nextSpec.cargo });
+        const nextEnergy = getShipMaxHeart({ ...s, level: liveNextSpec.level, cargo: liveNextSpec.cargo });
         return {
           ...s,
-          name: nextSpec.name,
-          level: nextSpec.level,
-          hook: nextSpec.hook,
-          cargo: nextSpec.cargo,
+          name: liveNextSpec.name,
+          level: liveNextSpec.level,
+          hook: liveNextSpec.hook,
+          cargo: liveNextSpec.cargo,
           heart: nextEnergy,
           maxHeart: nextEnergy,
           energySyncedToCargo: true,
-          durationStr: nextSpec.durationStr,
-          power: nextSpec.power,
-          armor: nextSpec.armor,
-          fishTypes: nextSpec.fishTypes,
-          imgEmoji: nextSpec.emoji,
+          durationStr: liveNextSpec.durationStr,
+          power: liveNextSpec.power,
+          armor: liveNextSpec.armor,
+          fishTypes: liveNextSpec.fishTypes,
+          imgEmoji: liveNextSpec.emoji,
           exists: true,
           upgradeFailStreak: 0,
         };
@@ -136,58 +152,58 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
 
       return {
         ...s,
-        upgradeFailStreak: Math.min(2, failStreak + 1),
+        upgradeFailStreak: Math.min(2, liveFailStreak + 1),
       };
     });
 
     const reasonText = succeeded
-      ? `${rule.title}: نجاح ترقية الغواصة إلى ${nextSpec.name}`
-      : `${rule.title}: محاولة ترقية الغواصة (فشل ${failStreak + 1}/2)`;
+      ? `${liveRule.title}: نجاح ترقية الغواصة إلى ${liveNextSpec.name}`
+      : `${liveRule.title}: محاولة ترقية الغواصة (فشل ${liveFailStreak + 1}/2)`;
 
-    const res = await executeFinancialTransaction({
-      goldDelta: -rule.cost,
+    const nextGold = Math.max(0, liveGold - liveRule.cost);
+
+    dispatchOptimisticFinancialTransaction({
+      goldDelta: -liveRule.cost,
       ships: updatedShips,
       reason: reasonText,
-      onLocalApply: () => {
-        setGold((prev) => prev - rule.cost);
+      onOptimisticApply: () => {
+        goldRef.current = nextGold;
+        shipsRef.current = updatedShips;
+        setGold(nextGold);
         setShips(updatedShips);
+
+        if (succeeded) {
+          const title = liveRule.isMax
+            ? '👑 تهانينا! وصلت الغواصة إلى أقصى مستوى (MAX)'
+            : `🎉 نجحت ${liveRule.title}!`;
+          setAttemptResult({
+            type: 'success',
+            title,
+            message: liveRule.isMax
+              ? `تم تطوير غواصتك بنجاح إلى ${getSubmarineDisplayTier(liveNextSpec.level)} وتم تصفير عداد المحاولات.`
+              : `تمت ترقية غواصتك إلى ${getSubmarineDisplayTier(liveNextSpec.level)} (${liveNextSpec.name}) بنجاح!${
+                  liveGuaranteed ? ' (بفضل الضمان المؤكد للمحاولة الثالثة)' : ''
+                }`,
+          });
+          emitToast(title, 'success');
+        } else {
+          const nextStreak = Math.min(2, liveFailStreak + 1);
+          const title = `💥 فشلت ${liveRule.title} هذه المرة!`;
+          setAttemptResult({
+            type: 'fail',
+            title,
+            message:
+              nextStreak >= 2
+                ? 'فشلت الترقية للمرة الثانية على التوالي. ⚡ المحاولة الثالثة القادمة مضمونة النجاح 100%!'
+                : 'فشلت محاولة الترقية (1 من 2). إذا فشلت محاولة ثانية، فستكون المحاولة الثالثة مضمونة النجاح 100%!',
+          });
+          emitToast(`${title} (المحاولة ${nextStreak}/2)`, 'warning');
+        }
+      },
+      onRollback: () => {
+        setAttemptResult(null);
       },
     });
-
-    setIsUpgrading(false);
-
-    if (!res.success) {
-      return;
-    }
-
-    if (typeof res.newGold === 'number') {
-      setGold(res.newGold);
-    }
-    setShips(updatedShips);
-
-    if (succeeded) {
-      setAttemptResult({
-        type: 'success',
-        title: rule.isMax
-          ? '👑 تهانينا! وصلت الغواصة إلى أقصى مستوى (MAX)'
-          : `🎉 نجحت ${rule.title}!`,
-        message: rule.isMax
-          ? `تم تطوير غواصتك بنجاح إلى ${getSubmarineDisplayTier(nextSpec.level)} وتم تصفير عداد المحاولات.`
-          : `تمت ترقية غواصتك إلى ${getSubmarineDisplayTier(nextSpec.level)} (${nextSpec.name}) بنجاح!${
-              isGuaranteed ? ' (بفضل الضمان المؤكد للمحاولة الثالثة)' : ''
-            }`,
-      });
-    } else {
-      const nextStreak = Math.min(2, failStreak + 1);
-      setAttemptResult({
-        type: 'fail',
-        title: `💥 فشلت ${rule.title} هذه المرة!`,
-        message:
-          nextStreak >= 2
-            ? 'فشلت الترقية للمرة الثانية على التوالي. ⚡ المحاولة الثالثة القادمة مضمونة النجاح 100%!'
-            : 'فشلت محاولة الترقية (1 من 2). إذا فشلت محاولة ثانية، فستكون المحاولة الثالثة مضمونة النجاح 100%!',
-      });
-    }
   };
 
   return (
@@ -195,7 +211,7 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
       className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm overflow-y-auto overflow-x-hidden"
       style={{ direction: 'rtl', overscrollBehaviorX: 'none', touchAction: 'pan-y' }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !isUpgrading) onClose();
+        if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
@@ -221,7 +237,6 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
 
           <button
             type="button"
-            disabled={isUpgrading}
             onClick={onClose}
             aria-label="إغلاق"
             className="w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-600 flex items-center justify-center text-slate-200 cursor-pointer transition-colors"
@@ -503,13 +518,10 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
               {/* Action Button */}
               <button
                 type="button"
-                disabled={isUpgrading || !canAfford}
                 onClick={handleAttemptUpgrade}
                 className={`w-full py-4 rounded-2xl font-black text-lg sm:text-xl flex items-center justify-center gap-2.5 transition-all cursor-pointer active:scale-[0.99] shadow-xl ${
-                  isUpgrading
-                    ? 'bg-slate-700 text-slate-300 cursor-wait'
-                    : !canAfford
-                    ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
+                  !canAfford
+                    ? 'bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700/80'
                     : isGuaranteed
                     ? 'bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-white border-2 border-emerald-300'
                     : 'bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white border-2 border-amber-300'
@@ -517,9 +529,7 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
               >
                 <Sparkles className="w-6 h-6" />
                 <span>
-                  {isUpgrading
-                    ? 'جاري تنفيذ الترقية...'
-                    : !canAfford
+                  {!canAfford
                     ? `تحتاج إلى ${rule.cost.toLocaleString('en-US')} ذهب`
                     : `${rule.title} الآن — ${rule.cost.toLocaleString('en-US')} 🪙`}
                 </span>

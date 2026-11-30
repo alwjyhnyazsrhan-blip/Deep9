@@ -2,7 +2,13 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { GOLD_COIN_ICON, PIRATE_SHOP_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_LARGE_MISSILE_ICON, WEAPON_MEDIA_BOMB_ICON, WEAPON_ATOMIC_BOMB_ICON, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA } from '../data';
 import { RECHARGE_CATALOG, RechargePackageSpec } from '../data/rechargeCatalog';
 import { auth } from '../firebase';
-import { executeFinancialTransaction, isNetworkOnline, notifyOfflineBlocked } from '../services/financialTransaction';
+import {
+  executeFinancialTransaction,
+  dispatchOptimisticFinancialTransaction,
+  emitToast,
+  isNetworkOnline,
+  notifyOfflineBlocked,
+} from '../services/financialTransaction';
 
 import rechargeShellGems from '../assets/images/recharge_shell_gems_1787165355968.jpg';
 import rechargeChestGems from '../assets/images/recharge_chest_gems_1787165366961.jpg';
@@ -538,10 +544,10 @@ export default function PirateShop({
   };
 
 
-  const buyBackground = async (bg: any) => {
+  const buyBackground = (bg: any) => {
     if (bg.isFree || bg.priceGold === 0) {
       setBgTheme(bg.id);
-      alert(`✨ تم تجهيز خلفية [${bg.title}] بنجاح!`);
+      emitToast(`✨ تم تجهيز خلفية [${bg.title}] بنجاح!`, 'success');
       return;
     }
     if (!isNetworkOnline()) {
@@ -549,24 +555,19 @@ export default function PirateShop({
       return;
     }
     if (gold < bg.priceGold) {
-      alert(`⚠️ الذهب غير كافٍ! تحتاج إلى ${bg.priceGold.toLocaleString()} 🪙 ذهب.`);
+      emitToast(`⚠️ الذهب غير كافٍ! تحتاج إلى ${bg.priceGold.toLocaleString()} 🪙 ذهب.`, 'error');
       return;
     }
 
-    const res = await executeFinancialTransaction({
+    dispatchOptimisticFinancialTransaction({
       goldDelta: -bg.priceGold,
       reason: `شراء وتجهيز خلفية ${bg.title}`,
-      onLocalApply: () => {
-        setGold(prev => prev - bg.priceGold);
+      onOptimisticApply: () => {
+        setGold((prev) => Math.max(0, prev - bg.priceGold));
         setBgTheme(bg.id);
-      }
+        emitToast(`🎉 تم شراء وتجهيز خلفية [${bg.title}] بنجاح!`, 'success');
+      },
     });
-
-    if (res.success) {
-      if (typeof res.newGold === 'number') setGold(res.newGold);
-      setBgTheme(bg.id);
-      alert(`🎉 تم شراء وتجهيز خلفية [${bg.title}] بنجاح عبر المعاملة الذرية!`);
-    }
   };
 
   const getRewardChipStyle = (label: string) => {
@@ -1086,9 +1087,9 @@ export default function PirateShop({
                           if (setShieldInventory) {
                             setShieldInventory(prev => ({ ...prev, [item.key]: (prev[item.key] || 0) + 1 }));
                           }
-                          alert(`🛡️ تم شراء [${item.title}] وإضافته للمخزن بنجاح!`);
+                          emitToast(`🛡️ تم شراء [${item.title}] وإضافته للمخزن بنجاح!`, 'success');
                         } else {
-                          alert(`❌ الجواهر غير كافية! تحتاج إلى ${item.price} 💎 جوهرة.`);
+                          emitToast(`❌ الجواهر غير كافية! تحتاج إلى ${item.price} 💎 جوهرة.`, 'error');
                         }
                       }
                     }}

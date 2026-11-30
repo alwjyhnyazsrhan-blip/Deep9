@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { ShipState } from '../types';
 import ShipImage from './ShipImage';
 import ShipCrewMember, { CREW_VISUAL_MAP, sanitizeShipCrew } from './ShipCrewMember';
 import { SHOP_SHIPS, GOLD_COIN_ICON, getShipDataByLevel, ShipData, SHIP_BACKGROUND_IMAGE, FISH_REWARD_DATA, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, getFishImageUrl, getFishUnitPrice, normalizeShipEnergyToCargo } from '../data';
-import { executeFinancialTransaction, isNetworkOnline, notifyOfflineBlocked } from '../services/financialTransaction';
+import { dispatchOptimisticFinancialTransaction, emitToast, isNetworkOnline, notifyOfflineBlocked } from '../services/financialTransaction';
 import { SubmarineUpgradeModal } from './SubmarineUpgradeModal';
 import {
   getShipFishingDurationMs,
@@ -55,7 +55,26 @@ export default function ShipWarehouse({
   const [timerNow, setTimerNow] = useState<number>(() => Date.now());
   const [showSubmarineUpgradeModal, setShowSubmarineUpgradeModal] = useState(false);
   const [upgradeSubmarineShipId, setUpgradeSubmarineShipId] = useState<string | undefined>(undefined);
+  const [pendingSellConfirm, setPendingSellConfirm] = useState<{ shipId: string; name: string; refund: number } | null>(null);
   const hasAnyFishingShip = activeShips.some((s) => s.status === 'fishing');
+
+  const goldRef = useRef(gold);
+  const shipsRef = useRef(ships);
+  const shipTowerLevelRef = useRef(shipTowerLevel);
+  const crewServicesRef = useRef(crewServices);
+
+  useEffect(() => {
+    goldRef.current = gold;
+  }, [gold]);
+  useEffect(() => {
+    shipsRef.current = ships;
+  }, [ships]);
+  useEffect(() => {
+    shipTowerLevelRef.current = shipTowerLevel;
+  }, [shipTowerLevel]);
+  useEffect(() => {
+    crewServicesRef.current = crewServices;
+  }, [crewServices]);
 
   useEffect(() => {
     if (!hasAnyFishingShip) return;
@@ -66,13 +85,15 @@ export default function ShipWarehouse({
     return () => clearInterval(interval);
   }, [hasAnyFishingShip]);
 
-  const upgradeStat = async (shipId: string, stat: 'speed' | 'capacity' | 'defense') => {
+  const upgradeStat = (shipId: string, stat: 'speed' | 'capacity' | 'defense') => {
     if (!isNetworkOnline()) {
       notifyOfflineBlocked('ترقية صفات القارب');
       return;
     }
 
-    const ship = ships.find((s) => s.id === shipId);
+    const liveShips = shipsRef.current;
+    const liveGold = goldRef.current;
+    const ship = liveShips.find((s) => s.id === shipId);
     if (!ship) return;
 
     const currentLvl =
@@ -83,17 +104,17 @@ export default function ShipWarehouse({
           : ship.defenseLevel || 1;
 
     if (currentLvl >= 10) {
-      alert('⚠️ هذا التطوير وصل للحد الأقصى (مستوى 10)!');
+      emitToast('⚠️ هذا التطوير وصل للحد الأقصى (مستوى 10)!', 'warning');
       return;
     }
 
     const cost = currentLvl * 250;
-    if (gold < cost) {
-      alert(`⚠️ الذهب غير كافٍ! تحتاج إلى ${cost} عملة ذهبية لتطوير هذه الصفة.`);
+    if (liveGold < cost) {
+      emitToast(`⚠️ الذهب غير كافٍ! تحتاج إلى ${cost.toLocaleString('en-US')} عملة ذهبية لتطوير هذه الصفة.`, 'error');
       return;
     }
 
-    const newShips = ships.map((s) => {
+    const newShips = liveShips.map((s) => {
       if (s.id === shipId) {
         const upgraded = {
           ...s,
@@ -107,115 +128,117 @@ export default function ShipWarehouse({
     });
 
     const statName = stat === 'speed' ? 'السرعة' : stat === 'capacity' ? 'السعة' : 'الدفاع الفولاذي';
+    const nextGold = Math.max(0, liveGold - cost);
 
-    const res = await executeFinancialTransaction({
+    dispatchOptimisticFinancialTransaction({
       goldDelta: -cost,
       ships: newShips,
       reason: `ترقية صفة ${statName} للقارب`,
-      onLocalApply: () => {
-        setGold((prev) => prev - cost);
+      onOptimisticApply: () => {
+        goldRef.current = nextGold;
+        shipsRef.current = newShips;
+        setGold(nextGold);
         setShips(newShips);
-      }
+        emitToast(`🎉 تم ترقية صفة ${statName} إلى المستوى ${currentLvl + 1}!`, 'success');
+      },
     });
-
-    if (res.success) {
-      if (typeof res.newGold === 'number') {
-        setGold(res.newGold);
-      }
-      setShips(newShips);
-      alert(`🎉 تم ترقية صفة ${statName} بنجاح عبر المعاملة السحابية الذرية!`);
-    }
   };
 
-  const sellShip = async (shipId: string) => {
+  const sellShip = (shipId: string) => {
     if (!isNetworkOnline()) {
       notifyOfflineBlocked('بيع وتفكيك القارب');
       return;
     }
 
-    const ship = ships.find((s) => s.id === shipId);
+    const ship = shipsRef.current.find((s) => s.id === shipId);
     if (!ship) return;
 
     if (ship.level === 0) {
-      alert(`⚠️ لا يمكن تفكيك هذا القارب لأنه في المستوى الأدنى بالفعل (مستوى 0)!`);
+      emitToast(`⚠️ لا يمكن تفكيك هذا القارب لأنه في المستوى الأدنى بالفعل (مستوى 0)!`, 'warning');
       return;
     }
-    
+
     const spec = SHOP_SHIPS.find((s) => s.level === ship.level) || SHOP_SHIPS[0];
     const refund = Math.floor(spec.price * 0.5);
-    
-    if (confirm(`هل أنت متأكد من تفكيك وتنزيل ${ship.name} وإعادتها إلى قارب صياد مبتدئ (مستوى 0) مقابل استرداد 🪙 ${refund.toLocaleString('en-US')} ذهب؟`)) {
-      const newShips = ships.map((s) => {
-        if (s.id === shipId) {
-          return {
-            ...s,
-            name: 'قارب خشبي متهالك',
-            level: 0,
-            hook: 25,
-            cargo: 2000,
-            heart: 2000,
-            maxHeart: 2000,
-            energySyncedToCargo: true,
-            durationStr: '2د',
-            power: 5,
-            armor: 5,
-            fishTypes: ['السردين'],
-            imgEmoji: '🛶',
-            speedLevel: 1,
-            capacityLevel: 1,
-            defenseLevel: 1,
-            assignedCrew: [],
-            crewPower: 0,
-            autoFishingPaused: false,
-          };
-        }
-        return s;
-      });
+    setPendingSellConfirm({ shipId, name: ship.name, refund });
+  };
 
-      const remainingAssigned = newShips.filter(s => s.exists).flatMap(s => s.assignedCrew || []);
-      const updatedCrewServices = crewServices ? {
-        ...crewServices,
-        golden_hunter: remainingAssigned.includes('golden_hunter') || remainingAssigned.includes('gold_fisher'),
-        gold_fisher: remainingAssigned.includes('golden_hunter') || remainingAssigned.includes('gold_fisher'),
-        luck: remainingAssigned.includes('luck'),
-        sailor: remainingAssigned.includes('sailor') || remainingAssigned.includes('sailors'),
-        sailors: remainingAssigned.includes('sailor') || remainingAssigned.includes('sailors'),
-        guide: remainingAssigned.includes('guide'),
-        cop: remainingAssigned.includes('cop') || remainingAssigned.includes('police'),
-        police: remainingAssigned.includes('cop') || remainingAssigned.includes('police'),
-        thief: remainingAssigned.includes('thief'),
-        market_expert: remainingAssigned.includes('market_expert'),
-        fixer_sm: remainingAssigned.includes('fixer_sm') || remainingAssigned.includes('repairer_small'),
-        fixer_md: remainingAssigned.includes('fixer_md') || remainingAssigned.includes('repairer_medium'),
-        fixer_lg: remainingAssigned.includes('fixer_lg') || remainingAssigned.includes('repairer_large'),
-        fixer_epic: remainingAssigned.includes('fixer_epic') || remainingAssigned.includes('repairer_legendary'),
-      } : undefined;
+  const executeDismantleShip = (shipId: string, refund: number, shipName: string) => {
+    if (!isNetworkOnline()) {
+      notifyOfflineBlocked('بيع وتفكيك القارب');
+      return;
+    }
 
-      const res = await executeFinancialTransaction({
-        goldDelta: refund,
-        ships: newShips,
-        crewServices: updatedCrewServices,
-        reason: `بيع وتفكيك قارب واسترداد الذهب (${ship.name}) وإخلاء طواقمها`,
-        onLocalApply: () => {
-          setGold((prev) => prev + refund);
-          setShips(newShips);
-          if (updatedCrewServices && setCrewServices) {
-            setCrewServices(updatedCrewServices);
-          }
-        }
-      });
+    const liveShips = shipsRef.current;
+    const liveGold = goldRef.current;
+    const liveCrewServices = crewServicesRef.current;
 
-      if (res.success) {
-        if (typeof res.newGold === 'number') {
-          setGold(res.newGold);
-        }
+    const newShips = liveShips.map((s) => {
+      if (s.id === shipId) {
+        return {
+          ...s,
+          name: 'قارب خشبي متهالك',
+          level: 0,
+          hook: 25,
+          cargo: 2000,
+          heart: 2000,
+          maxHeart: 2000,
+          energySyncedToCargo: true,
+          durationStr: '2د',
+          power: 5,
+          armor: 5,
+          fishTypes: ['السردين'],
+          imgEmoji: '🛶',
+          speedLevel: 1,
+          capacityLevel: 1,
+          defenseLevel: 1,
+          assignedCrew: [],
+          crewPower: 0,
+          autoFishingPaused: false,
+        };
+      }
+      return s;
+    });
+
+    const remainingAssigned = newShips.filter(s => s.exists).flatMap(s => s.assignedCrew || []);
+    const updatedCrewServices = liveCrewServices ? {
+      ...liveCrewServices,
+      golden_hunter: remainingAssigned.includes('golden_hunter') || remainingAssigned.includes('gold_fisher'),
+      gold_fisher: remainingAssigned.includes('golden_hunter') || remainingAssigned.includes('gold_fisher'),
+      luck: remainingAssigned.includes('luck'),
+      sailor: remainingAssigned.includes('sailor') || remainingAssigned.includes('sailors'),
+      sailors: remainingAssigned.includes('sailor') || remainingAssigned.includes('sailors'),
+      guide: remainingAssigned.includes('guide'),
+      cop: remainingAssigned.includes('cop') || remainingAssigned.includes('police'),
+      police: remainingAssigned.includes('cop') || remainingAssigned.includes('police'),
+      thief: remainingAssigned.includes('thief'),
+      market_expert: remainingAssigned.includes('market_expert'),
+      fixer_sm: remainingAssigned.includes('fixer_sm') || remainingAssigned.includes('repairer_small'),
+      fixer_md: remainingAssigned.includes('fixer_md') || remainingAssigned.includes('repairer_medium'),
+      fixer_lg: remainingAssigned.includes('fixer_lg') || remainingAssigned.includes('repairer_large'),
+      fixer_epic: remainingAssigned.includes('fixer_epic') || remainingAssigned.includes('repairer_legendary'),
+    } : undefined;
+
+    const nextGold = liveGold + refund;
+    setPendingSellConfirm(null);
+
+    dispatchOptimisticFinancialTransaction({
+      goldDelta: refund,
+      ships: newShips,
+      crewServices: updatedCrewServices,
+      reason: `بيع وتفكيك قارب واسترداد الذهب (${shipName}) وإخلاء طواقمها`,
+      onOptimisticApply: () => {
+        goldRef.current = nextGold;
+        shipsRef.current = newShips;
+        if (updatedCrewServices) crewServicesRef.current = updatedCrewServices;
+        setGold(nextGold);
         setShips(newShips);
         if (updatedCrewServices && setCrewServices) {
           setCrewServices(updatedCrewServices);
         }
-        alert(`💵 تم تفكيك وإعادة تعيين السفينة بنجاح إلى المستوى 0 وإخلاء طواقمها، وتأكيد إضافة 🪙 ${refund.toLocaleString('en-US')} ذهب ذرياً!`);
-      }
-    }
+        emitToast(`💵 تم تفكيك السفينة إلى المستوى 0 وإضافة 🪙 ${refund.toLocaleString('en-US')} ذهب!`, 'success');
+      },
+    });
   };
 
   return (
@@ -327,42 +350,43 @@ export default function ShipWarehouse({
 
         {shipTowerLevel < 30 && (
           <button
-            onClick={async () => {
+            onClick={() => {
               if (!isNetworkOnline()) {
                 notifyOfflineBlocked('ترقية بيت السفن');
                 return;
               }
 
-              const nextLvl = shipTowerLevel + 1;
+              const currentTowerLvl = shipTowerLevelRef.current;
+              if (currentTowerLvl >= 30) return;
+
+              const liveGold = goldRef.current;
+              const nextLvl = currentTowerLvl + 1;
               const nextShipSpec = SHOP_SHIPS.find(s => s.level === nextLvl);
               const upgradeCost = nextShipSpec ? Math.round(nextShipSpec.price * 0.8) : (nextLvl * 1000);
 
-              if (gold < upgradeCost) {
-                alert(`⚠️ الذهب غير كافٍ! تحتاج إلى 🪙 ${upgradeCost.toLocaleString('en-US')} ذهب لترقية بيت السفن إلى المستوى ${nextLvl}.`);
+              if (liveGold < upgradeCost) {
+                emitToast(`⚠️ الذهب غير كافٍ! تحتاج إلى 🪙 ${upgradeCost.toLocaleString('en-US')} ذهب لترقية بيت السفن إلى المستوى ${nextLvl}.`, 'error');
                 return;
               }
 
-              const res = await executeFinancialTransaction({
+              const nextGold = Math.max(0, liveGold - upgradeCost);
+
+              dispatchOptimisticFinancialTransaction({
                 goldDelta: -upgradeCost,
                 shipTowerLevel: nextLvl,
                 reason: `ترقية بيت السفن إلى المستوى ${nextLvl}`,
-                onLocalApply: () => {
-                  setGold(prev => prev - upgradeCost);
+                onOptimisticApply: () => {
+                  goldRef.current = nextGold;
+                  shipTowerLevelRef.current = nextLvl;
+                  setGold(nextGold);
                   setShipTowerLevel(nextLvl);
-                }
+                  if (nextLvl >= 30) {
+                    emitToast(`🎉 تهانينا! تم ترقية بيت السفن إلى أقصى مستوى (${nextLvl})! الغواصة الأسطورية متاحة الآن!`, 'success');
+                  } else {
+                    emitToast(`🎉 تم ترقية بيت السفن إلى المستوى ${nextLvl}!`, 'success');
+                  }
+                },
               });
-
-              if (res.success) {
-                if (typeof res.newGold === 'number') {
-                  setGold(res.newGold);
-                }
-                setShipTowerLevel(nextLvl);
-                if (nextLvl >= 30) {
-                  alert(`🎉 تهانينا! تم ترقية بيت السفن بنجاح إلى أقصى مستوى (${nextLvl})! أصبحت الغواصة الأسطورية وكافة سفن الأسطول متاحة للشراء الآن!`);
-                } else {
-                  alert(`🎉 تهانينا! تم ترقية بيت السفن بنجاح إلى المستوى ${nextLvl}! أصبح بإمكانك الآن شراء سفن هذا المستوى.`);
-                }
-              }
             }}
             style={{
               background: 'linear-gradient(to bottom, #10b981, #059669)',
@@ -1388,6 +1412,85 @@ export default function ShipWarehouse({
           initialShipId={upgradeSubmarineShipId}
           onClose={() => setShowSubmarineUpgradeModal(false)}
         />
+      )}
+
+      {pendingSellConfirm && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 99998,
+            background: 'rgba(0,0,0,0.8)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+            fontFamily: 'Cairo, sans-serif',
+          }}
+          dir="rtl"
+          onClick={() => setPendingSellConfirm(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'linear-gradient(180deg, #1e1b2e 0%, #0f172a 100%)',
+              border: '2px solid #f59e0b',
+              borderRadius: '18px',
+              padding: '24px',
+              maxWidth: '460px',
+              width: '100%',
+              textAlign: 'center',
+              color: '#f8fafc',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.85)',
+            }}
+          >
+            <div style={{ fontSize: '22px', fontWeight: '900', color: '#facc15', marginBottom: '12px' }}>
+              ⚠️ تأكيد تفكيك السفينة
+            </div>
+            <p style={{ fontSize: '16px', lineHeight: '1.6', color: '#e2e8f0', marginBottom: '20px' }}>
+              هل أنت متأكد من تفكيك وتنزيل <strong style={{ color: '#fde047' }}>{pendingSellConfirm.name}</strong> وإعادتها إلى قارب مبتدئ (مستوى 0) مقابل استرداد{' '}
+              <strong style={{ color: '#4ade80' }}>🪙 {pendingSellConfirm.refund.toLocaleString('en-US')} ذهب</strong>؟
+            </p>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() =>
+                  executeDismantleShip(pendingSellConfirm.shipId, pendingSellConfirm.refund, pendingSellConfirm.name)
+                }
+                style={{
+                  flex: 1,
+                  background: 'linear-gradient(to bottom, #dc2626, #991b1b)',
+                  border: '1.5px solid #f87171',
+                  color: '#fff',
+                  borderRadius: '12px',
+                  padding: '12px',
+                  fontSize: '16px',
+                  fontWeight: '900',
+                  cursor: 'pointer',
+                }}
+              >
+                نعم، تفكيك واسترداد 🪙
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingSellConfirm(null)}
+                style={{
+                  flex: 1,
+                  background: '#334155',
+                  border: '1.5px solid #64748b',
+                  color: '#f1f5f9',
+                  borderRadius: '12px',
+                  padding: '12px',
+                  fontSize: '16px',
+                  fontWeight: '800',
+                  cursor: 'pointer',
+                }}
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

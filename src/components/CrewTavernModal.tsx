@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CREW_SHOP_ITEMS } from '../data';
 import { CREW_VISUAL_MAP, sanitizeShipCrew } from './ShipCrewMember';
 import { ShipState } from '../types';
+import { emitToast } from '../services/financialTransaction';
 
 interface CrewTavernModalProps {
   isOpen: boolean;
@@ -1111,7 +1112,7 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                             <button
                               onClick={() => {
                                 handleUnassignAll(item.id);
-                                alert('🗑️ تم إلغاء تعيين الصياد الذهبي وسحبه من كافة سفن الأسطول بنجاح!');
+                                emitToast('🗑️ تم إلغاء تعيين الصياد الذهبي وسحبه من كافة سفن الأسطول بنجاح!', 'info');
                               }}
                               style={{
                                 flex: 1,
@@ -1132,7 +1133,7 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                               <button
                                 onClick={() => {
                                   handleUnassignSingle(item.id, selectedShipId);
-                                  alert(`🗑️ تم إلغاء تعيين الصياد الذهبي من [${currentShip?.name}] بنجاح!`);
+                                  emitToast(`🗑️ تم إلغاء تعيين الصياد الذهبي من [${currentShip?.name}] بنجاح!`, 'info');
                                 }}
                                 style={{
                                   background: 'rgba(239, 68, 68, 0.24)',
@@ -1153,7 +1154,7 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                               <button
                                 onClick={() => {
                                   handleAssignAll(item.id);
-                                  alert('🌐 تم تعيين الصياد الذهبي على كافة سفن الأسطول الثلاث بنجاح!');
+                                  emitToast('🌐 تم تعيين الصياد الذهبي على كافة سفن الأسطول الثلاث بنجاح!', 'success');
                                 }}
                                 style={{
                                   flex: 1,
@@ -1214,7 +1215,7 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                           <button
                             onClick={() => {
                               handleUnassignSingle(item.id, selectedShipId);
-                              alert(`🗑️ تم إلغاء تعيين [${item.title}] من [${currentShip?.name}] بنجاح!`);
+                              emitToast(`🗑️ تم إلغاء تعيين [${item.title}] من [${currentShip?.name}] بنجاح!`, 'info');
                             }}
                             title="إلغاء تعيين هذا الطاقم"
                             style={{

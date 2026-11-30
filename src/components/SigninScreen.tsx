@@ -5,6 +5,7 @@ import { findUsersByEmail, findUsersByUsername, getUserDoc } from '../services/s
 import { Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
 import { registerNewUserSession, setLoginInProgress } from '../services/sessionManager';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
+import { emitToast } from '../services/financialTransaction';
 
 interface SigninScreenProps {
   onSuccess: (name: string, email: string) => void;
@@ -473,7 +474,7 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
           {/* Forgot Password Link */}
           <button
             type="button"
-            onClick={() => alert('ميزة استعادة كلمة المرور عبر البريد الإلكتروني قيد التهيئة!')}
+            onClick={() => emitToast('ميزة استعادة كلمة المرور عبر البريد الإلكتروني قيد التهيئة!', 'info')}
             className="absolute pointer-events-auto rounded flex items-center justify-center cursor-pointer bg-transparent border-none text-transparent"
             style={{ top: '65.2%', left: '35%', width: '30%', height: '2.5%' }}
           >

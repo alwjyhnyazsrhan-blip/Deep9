@@ -14,6 +14,21 @@ export const isNetworkOnline = (): boolean => {
   return true;
 };
 
+export type ToastType = 'success' | 'error' | 'warning' | 'info';
+
+/**
+ * Dispatches a non-blocking in-game toast notification across all screens.
+ */
+export const emitToast = (message: string, type: ToastType = 'info'): void => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('app-toast', {
+        detail: { message, type, timestamp: Date.now() },
+      })
+    );
+  }
+};
+
 /**
  * Dispatches a global event when a financial operation is blocked due to offline status.
  */
@@ -352,3 +367,62 @@ export const executeFinancialTransaction = async (
     success: true,
   };
 };
+
+export interface OptimisticFinancialTransactionParams extends FinancialTransactionParams {
+  /** Synchronous optimistic UI update executed immediately on click */
+  onOptimisticApply: () => void;
+  /** Optional rollback callback if background Supabase sync fails */
+  onRollback?: (result: FinancialTransactionResult) => void;
+  /** Optional confirmation callback after Supabase commits */
+  onConfirmed?: (result: FinancialTransactionResult) => void;
+}
+
+/**
+ * Applies UI state immediately (0ms Optimistic UI) and executes the Supabase
+ * financial transaction asynchronously in the background via the per-UID serialized queue.
+ */
+export const dispatchOptimisticFinancialTransaction = (
+  params: OptimisticFinancialTransactionParams
+): boolean => {
+  if (!isNetworkOnline()) {
+    notifyOfflineBlocked(params.reason);
+    return false;
+  }
+
+  const expectedUid = auth.currentUser?.uid || null;
+
+  // 1. Apply UI state immediately without waiting for network
+  params.onOptimisticApply();
+
+  // 2. Persist in the background through serialized per-UID queue
+  void executeFinancialTransaction(params).then((res) => {
+    if (!res.success) {
+      try {
+        params.onRollback?.(res);
+      } catch (rollbackErr) {
+        console.error('Rollback handler error:', rollbackErr);
+      }
+      if (typeof window !== 'undefined' && expectedUid) {
+        window.dispatchEvent(
+          new CustomEvent('financial-transaction-rollback', {
+            detail: {
+              uid: expectedUid,
+              result: res,
+              reason: params.reason,
+              timestamp: Date.now(),
+            },
+          })
+        );
+      }
+    } else {
+      try {
+        params.onConfirmed?.(res);
+      } catch (confirmedErr) {
+        console.error('Confirmed handler error:', confirmedErr);
+      }
+    }
+  });
+
+  return true;
+};
+

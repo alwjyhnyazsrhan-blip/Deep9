@@ -84,6 +84,9 @@ import destroyedPortImg from './assets/images/destroyed_port_1784900250438.jpg';
 import { auth } from './firebase';
 import {
   executeFinancialTransaction,
+  dispatchOptimisticFinancialTransaction,
+  isUserDocBusy,
+  ToastType,
   isNetworkOnline,
   notifyOfflineBlocked,
   runSerializedUserDocOp,
@@ -568,6 +571,17 @@ export default function App() {
     setCrewServices(DEFAULT_CREW_SERVICES);
     setCrewInventory(DEFAULT_CREW_INVENTORY);
     setShieldInventory(DEFAULT_SHIELD_INVENTORY);
+    goldRef.current = DEFAULT_GOLD;
+    gemsRef.current = DEFAULT_GEMS;
+    fishStorageLevelRef.current = DEFAULT_FISH_STORAGE_LEVEL;
+    shipTowerLevelRef.current = DEFAULT_SHIP_TOWER_LEVEL;
+    shipsRef.current = DEFAULT_SHIPS;
+    crewRef.current = DEFAULT_CREW;
+    fishInventoryRef.current = DEFAULT_FISH_INVENTORY;
+    weaponsRef.current = DEFAULT_WEAPONS;
+    crewServicesRef.current = DEFAULT_CREW_SERVICES;
+    crewInventoryRef.current = DEFAULT_CREW_INVENTORY;
+    shieldInventoryRef.current = DEFAULT_SHIELD_INVENTORY;
     setPortDestroyed(false);
     setActiveAd(null);
     setUserDocReadyUid(null);
@@ -1497,7 +1511,6 @@ export default function App() {
 
     const validation = validateAttackOrSteal();
     if (!validation.allowed) {
-      alert(validation.message);
       showToast(validation.message, 'error');
       return;
     }
@@ -1660,7 +1673,6 @@ export default function App() {
 
     const validation = validateAttackOrSteal();
     if (!validation.allowed) {
-      alert(validation.message);
       showToast(validation.message, 'error');
       return;
     }
@@ -1823,7 +1835,6 @@ export default function App() {
 
     const validation = validateAttackOrSteal();
     if (!validation.allowed) {
-      alert(validation.message);
       showToast(validation.message, 'error');
       return;
     }
@@ -2039,7 +2050,6 @@ export default function App() {
 
     const validation = validateAttackOrSteal();
     if (!validation.allowed) {
-      alert(validation.message);
       showToast(validation.message, 'error');
       return;
     }
@@ -2284,7 +2294,6 @@ export default function App() {
 
     const validation = validateAttackOrSteal();
     if (!validation.allowed) {
-      alert(validation.message);
       showToast(validation.message, 'error');
       return;
     }
@@ -2737,6 +2746,31 @@ export default function App() {
   const [redGems, setRedGems] = useState<number>(DEFAULT_RED_GEMS);
   const [weapons, setWeapons] = useState<Record<string, number>>(DEFAULT_WEAPONS);
 
+  // --- Synchronous Live Refs for 0ms Optimistic Multi-Click Safety ---
+  const goldRef = useRef<number>(gold);
+  const gemsRef = useRef<number>(gems);
+  const shipsRef = useRef<ShipState[]>(ships);
+  const shipTowerLevelRef = useRef<number>(shipTowerLevel);
+  const fishStorageLevelRef = useRef<number>(fishStorageLevel);
+  const fishInventoryRef = useRef<Record<string, number>>(fishInventory);
+  const weaponsRef = useRef<Record<string, number>>(weapons);
+  const crewInventoryRef = useRef<Record<string, number>>(crewInventory);
+  const shieldInventoryRef = useRef<Record<string, number>>(shieldInventory);
+  const crewServicesRef = useRef<Record<string, any>>(crewServices);
+  const crewRef = useRef<CrewMember[]>(crew);
+
+  useEffect(() => { goldRef.current = gold; }, [gold]);
+  useEffect(() => { gemsRef.current = gems; }, [gems]);
+  useEffect(() => { shipsRef.current = ships; }, [ships]);
+  useEffect(() => { shipTowerLevelRef.current = shipTowerLevel; }, [shipTowerLevel]);
+  useEffect(() => { fishStorageLevelRef.current = fishStorageLevel; }, [fishStorageLevel]);
+  useEffect(() => { fishInventoryRef.current = fishInventory; }, [fishInventory]);
+  useEffect(() => { weaponsRef.current = weapons; }, [weapons]);
+  useEffect(() => { crewInventoryRef.current = crewInventory; }, [crewInventory]);
+  useEffect(() => { shieldInventoryRef.current = shieldInventory; }, [shieldInventory]);
+  useEffect(() => { crewServicesRef.current = crewServices; }, [crewServices]);
+  useEffect(() => { crewRef.current = crew; }, [crew]);
+
   // --- Audio Settings ---
   const [isMuted, setIsMuted] = useState(false);
   const [isMusicMuted, setIsMusicMuted] = useState(false);
@@ -2820,10 +2854,10 @@ export default function App() {
   const [ticketSubject, setTicketSubject] = useState<string>('');
   const [ticketMessage, setTicketMessage] = useState<string>('');
   const [newEmailInput, setNewEmailInput] = useState<string>('');
-  const [settingsToast, setSettingsToast] = useState<{ message: string; type: 'success' | 'error' | 'warning' | 'info' } | null>(null);
+  const [settingsToast, setSettingsToast] = useState<{ message: string; type: ToastType } | null>(null);
   const settingsToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = useCallback((message: string, type: 'success' | 'error' | 'warning' | 'info' = 'success') => {
+  const showToast = useCallback((message: string, type: ToastType = 'success') => {
     setSettingsToast({ message, type });
     if (settingsToastTimerRef.current) {
       clearTimeout(settingsToastTimerRef.current);
@@ -2831,8 +2865,10 @@ export default function App() {
     settingsToastTimerRef.current = setTimeout(() => {
       setSettingsToast(null);
       settingsToastTimerRef.current = null;
-    }, 4000);
+    }, 3000);
   }, []);
+
+  const applyFirestoreUserDataRef = useRef<((data: any, options?: { isInitialLoad?: boolean; force?: boolean }) => void) | null>(null);
 
   useEffect(() => {
     const handleFinancialCommitted = (e: any) => {
@@ -2857,11 +2893,44 @@ export default function App() {
       }
     };
 
+    const handleAppToast = (e: any) => {
+      const msg = e?.detail?.message;
+      const type: ToastType = e?.detail?.type || 'info';
+      if (msg) {
+        showToast(msg, type);
+      }
+    };
+
+    const handleFinancialRollback = async (e: any) => {
+      const uid = e?.detail?.uid;
+      if (!uid || auth.currentUser?.uid !== uid || isUserDocBusy(uid)) return;
+
+      try {
+        if (isNetworkOnline()) {
+          const freshDoc = await getUserDoc(uid);
+          if (freshDoc && !isUserDocBusy(uid)) {
+            applyFirestoreUserDataRef.current?.(freshDoc, { isInitialLoad: false, force: true });
+            return;
+          }
+        }
+      } catch (err) {
+        console.error('[Supabase Rollback Re-fetch Error]:', err);
+      }
+
+      if (lastDbData.current && !isUserDocBusy(uid)) {
+        applyFirestoreUserDataRef.current?.(lastDbData.current, { isInitialLoad: false, force: true });
+      }
+    };
+
     window.addEventListener('financial-transaction-committed', handleFinancialCommitted);
     window.addEventListener('financial-transaction-error', handleFinancialError);
+    window.addEventListener('financial-transaction-rollback', handleFinancialRollback);
+    window.addEventListener('app-toast', handleAppToast);
     return () => {
       window.removeEventListener('financial-transaction-committed', handleFinancialCommitted);
       window.removeEventListener('financial-transaction-error', handleFinancialError);
+      window.removeEventListener('financial-transaction-rollback', handleFinancialRollback);
+      window.removeEventListener('app-toast', handleAppToast);
     };
   }, [showToast]);
 
@@ -3336,11 +3405,11 @@ export default function App() {
     };
   };
 
-  const applyFirestoreUserData = (data: any, options?: { isInitialLoad?: boolean }) => {
+  const applyFirestoreUserData = (data: any, options?: { isInitialLoad?: boolean; force?: boolean }) => {
     if (!data) return;
     const isInitial = Boolean(options?.isInitialLoad);
 
-    if (!isInitial && lastDbData.current && areFieldsEqual(lastDbData.current, data)) {
+    if (!isInitial && !options?.force && lastDbData.current && areFieldsEqual(lastDbData.current, data)) {
       return;
     }
 
@@ -3371,11 +3440,11 @@ export default function App() {
     if (data.pirateClass) setPirateClass(data.pirateClass);
     else if (isInitial) setPirateClass('صياد البحار');
 
-    if (typeof data.gold === 'number') setGold(data.gold);
-    else if (isInitial) setGold(DEFAULT_GOLD);
+    if (typeof data.gold === 'number') { goldRef.current = data.gold; setGold(data.gold); }
+    else if (isInitial) { goldRef.current = DEFAULT_GOLD; setGold(DEFAULT_GOLD); }
 
-    if (typeof data.gems === 'number') setGems(data.gems);
-    else if (isInitial) setGems(DEFAULT_GEMS);
+    if (typeof data.gems === 'number') { gemsRef.current = data.gems; setGems(data.gems); }
+    else if (isInitial) { gemsRef.current = DEFAULT_GEMS; setGems(DEFAULT_GEMS); }
 
     if (typeof data.exp === 'number') {
       if (isInitial) {
@@ -3390,11 +3459,11 @@ export default function App() {
     if (typeof data.redGems === 'number') setRedGems(data.redGems);
     else if (isInitial) setRedGems(DEFAULT_RED_GEMS);
 
-    if (typeof data.fishStorageLevel === 'number') setFishStorageLevel(data.fishStorageLevel);
-    else if (isInitial) setFishStorageLevel(DEFAULT_FISH_STORAGE_LEVEL);
+    if (typeof data.fishStorageLevel === 'number') { fishStorageLevelRef.current = data.fishStorageLevel; setFishStorageLevel(data.fishStorageLevel); }
+    else if (isInitial) { fishStorageLevelRef.current = DEFAULT_FISH_STORAGE_LEVEL; setFishStorageLevel(DEFAULT_FISH_STORAGE_LEVEL); }
 
-    if (typeof data.shipTowerLevel === 'number') setShipTowerLevel(data.shipTowerLevel);
-    else if (isInitial) setShipTowerLevel(DEFAULT_SHIP_TOWER_LEVEL);
+    if (typeof data.shipTowerLevel === 'number') { shipTowerLevelRef.current = data.shipTowerLevel; setShipTowerLevel(data.shipTowerLevel); }
+    else if (isInitial) { shipTowerLevelRef.current = DEFAULT_SHIP_TOWER_LEVEL; setShipTowerLevel(DEFAULT_SHIP_TOWER_LEVEL); }
 
     if (Array.isArray(data.ships) && data.ships.length > 0) {
       const synced = data.ships.map((s: any) => {
@@ -3403,14 +3472,18 @@ export default function App() {
         const nextPos = s.status === 'fishing' ? correctFish : correctDock;
         return syncShipMetadata({ ...s, moving: false, left: nextPos.l, top: nextPos.t });
       });
+      shipsRef.current = synced;
       setShips(synced);
     } else if (isInitial) {
+      shipsRef.current = DEFAULT_SHIPS;
       setShips(DEFAULT_SHIPS);
     }
 
     if (Array.isArray(data.crew) && data.crew.length > 0) {
+      crewRef.current = data.crew;
       setCrew(data.crew);
     } else if (isInitial) {
+      crewRef.current = DEFAULT_CREW;
       setCrew(DEFAULT_CREW);
     }
 
@@ -3455,32 +3528,46 @@ export default function App() {
     }
 
     if (data.fishInventory && typeof data.fishInventory === 'object') {
+      fishInventoryRef.current = data.fishInventory;
       setFishInventory(data.fishInventory);
     } else if (isInitial) {
+      fishInventoryRef.current = DEFAULT_FISH_INVENTORY;
       setFishInventory(DEFAULT_FISH_INVENTORY);
     }
 
     if (data.weapons && typeof data.weapons === 'object') {
-      setWeapons({ ...DEFAULT_WEAPONS, ...data.weapons });
+      const nextWeapons = { ...DEFAULT_WEAPONS, ...data.weapons };
+      weaponsRef.current = nextWeapons;
+      setWeapons(nextWeapons);
     } else if (isInitial) {
+      weaponsRef.current = DEFAULT_WEAPONS;
       setWeapons(DEFAULT_WEAPONS);
     }
 
     if (data.crewServices && typeof data.crewServices === 'object') {
-      setCrewServices({ ...DEFAULT_CREW_SERVICES, ...data.crewServices });
+      const nextServices = { ...DEFAULT_CREW_SERVICES, ...data.crewServices };
+      crewServicesRef.current = nextServices;
+      setCrewServices(nextServices);
     } else if (isInitial) {
+      crewServicesRef.current = DEFAULT_CREW_SERVICES;
       setCrewServices(DEFAULT_CREW_SERVICES);
     }
 
     if (data.crewInventory && typeof data.crewInventory === 'object') {
-      setCrewInventory({ ...DEFAULT_CREW_INVENTORY, ...data.crewInventory });
+      const nextCrewInv = { ...DEFAULT_CREW_INVENTORY, ...data.crewInventory };
+      crewInventoryRef.current = nextCrewInv;
+      setCrewInventory(nextCrewInv);
     } else if (isInitial) {
+      crewInventoryRef.current = DEFAULT_CREW_INVENTORY;
       setCrewInventory(DEFAULT_CREW_INVENTORY);
     }
 
     if (data.shieldInventory && typeof data.shieldInventory === 'object') {
-      setShieldInventory({ ...DEFAULT_SHIELD_INVENTORY, ...data.shieldInventory });
+      const nextShieldInv = { ...DEFAULT_SHIELD_INVENTORY, ...data.shieldInventory };
+      shieldInventoryRef.current = nextShieldInv;
+      setShieldInventory(nextShieldInv);
     } else if (isInitial) {
+      shieldInventoryRef.current = DEFAULT_SHIELD_INVENTORY;
       setShieldInventory(DEFAULT_SHIELD_INVENTORY);
     }
 
@@ -3565,6 +3652,8 @@ export default function App() {
     }
   };
 
+  applyFirestoreUserDataRef.current = applyFirestoreUserData;
+
   const scoreAccountDocProgress = (d: any): number => {
     if (!d) return 0;
     const shipLvlScore = Array.isArray(d.ships)
@@ -3638,6 +3727,10 @@ export default function App() {
 
           if (serverDeviceId === localDeviceId && serverSessionId && localSessionId !== serverSessionId) {
             setLocalSessionId(serverSessionId);
+          }
+
+          if (isLoadedFromFirebase.current && isUserDocBusy(user.uid)) {
+            return;
           }
 
           applyFirestoreUserData(data, { isInitialLoad: !isLoadedFromFirebase.current });
@@ -3888,6 +3981,10 @@ export default function App() {
             return;
           }
 
+          if (isUserDocBusy(targetUid)) {
+            return;
+          }
+
           applyFirestoreUserData(snapData, { isInitialLoad: false });
         },
         (err) => {
@@ -3898,7 +3995,7 @@ export default function App() {
       console.log(`[SESSION RECOVERY] Successfully recovered session ${sessionId} for user ${targetUid} on device ${deviceId}`);
     } catch (err: any) {
       console.error('Failed to recover session:', err);
-      alert('تعذر استعادة الجلسة في الوقت الحالي. يرجى إعادة المحاولة.');
+      showToast('تعذر استعادة الجلسة في الوقت الحالي. يرجى إعادة المحاولة.', 'error');
     } finally {
       setIsRecoveringSession(false);
     }
@@ -6531,9 +6628,10 @@ export default function App() {
     }, flipDuration);
   };
 
-  const speedUpShipFishing = async (targetShipId: string) => {
+  const speedUpShipFishing = (targetShipId: string) => {
     if (!targetShipId) return;
-    const selectedShip = ships.find(s => s.id === targetShipId);
+    const liveShips = shipsRef.current;
+    const selectedShip = liveShips.find(s => s.id === targetShipId);
     if (!selectedShip || selectedShip.status !== 'fishing') return;
 
     const timerState = getShipFishingTimerState(selectedShip, Date.now());
@@ -6548,36 +6646,33 @@ export default function App() {
     }
 
     const gemCost = getSpeedUpGemCost(timerState.remainingMs);
-    if (gems < gemCost) {
+    const liveGems = gemsRef.current;
+    if (liveGems < gemCost) {
       showToast(`❌ الجواهر غير كافية للتسريع! تحتاج إلى ${gemCost} 💎 جوهرة.`, 'error');
       return;
     }
 
     const now = Date.now();
-    const updatedShips = ships.map(s =>
+    const nextGems = Math.max(0, liveGems - gemCost);
+    const updatedShips = liveShips.map(s =>
       s.id === targetShipId ? { ...s, fishingEndTime: now } : s
     );
 
-    const res = await executeFinancialTransaction({
+    const ok = dispatchOptimisticFinancialTransaction({
       gemsDelta: -gemCost,
       ships: updatedShips,
       reason: `تسريع مؤقت صيد [${selectedShip.name}]`,
-      onLocalApply: () => {
-        setGems(prev => prev - gemCost);
+      onOptimisticApply: () => {
+        gemsRef.current = nextGems;
+        shipsRef.current = updatedShips;
+        setGems(nextGems);
         setShips(updatedShips);
         setTimerNow(now);
+        showToast(`⚡ تم تسريع صيد [${selectedShip.name}] بنجاح! جاري جمع الصيد...`, 'success');
+        collectShipFish(targetShipId, false, true);
       }
     });
-
-    if (res.success) {
-      if (typeof res.newGems === 'number') {
-        setGems(res.newGems);
-      }
-      setShips(updatedShips);
-      setTimerNow(Date.now());
-      showToast(`⚡ تم تسريع صيد [${selectedShip.name}] بنجاح! جاري جمع الصيد...`, 'success');
-      collectShipFish(targetShipId, false, true);
-    }
+    if (!ok) return;
   };
 
   // --- Offline Auto-Fishing & Gathering Progress Catch-Up Engine ---
@@ -6719,10 +6814,6 @@ export default function App() {
   }, [processOfflineAutoHarvest]);
 
   // --- Autonomous Golden Hunter Engine (Obeys Each Ship's Real Fishing Duration) ---
-  const shipsRef = useRef(ships);
-  useEffect(() => {
-    shipsRef.current = ships;
-  }, [ships]);
 
   const collectingAutoShipsRef = useRef<Set<string>>(new Set());
   const autoDockReadyAtRef = useRef<Record<string, number>>({});
@@ -7025,14 +7116,19 @@ export default function App() {
     }
   };
 
-  const confirmSell = async () => {
+  const confirmSell = () => {
     if (!currentShipId) return;
     if (!isNetworkOnline()) {
       notifyOfflineBlocked('بيع وإلغاء السفينة');
       return;
     }
 
-    const updatedShips = ships.map(s => {
+    const liveShips = shipsRef.current;
+    const liveServices = crewServicesRef.current;
+    const liveGold = goldRef.current;
+    const targetShip = liveShips.find(s => s.id === currentShipId);
+
+    const updatedShips = liveShips.map(s => {
       if (s.id === currentShipId) {
         const { fishingStartTime: _fs, fishingEndTime: _fe, fishingDurationMs: _fd, ...cleanShip } = s;
         return {
@@ -7050,7 +7146,7 @@ export default function App() {
 
     const remainingAssigned = updatedShips.filter(s => s.exists).flatMap(s => s.assignedCrew || []);
     const updatedCrewServices = {
-      ...crewServices,
+      ...liveServices,
       golden_hunter: remainingAssigned.includes('golden_hunter') || remainingAssigned.includes('gold_fisher'),
       gold_fisher: remainingAssigned.includes('golden_hunter') || remainingAssigned.includes('gold_fisher'),
       luck: remainingAssigned.includes('luck'),
@@ -7061,55 +7157,49 @@ export default function App() {
       police: remainingAssigned.includes('cop') || remainingAssigned.includes('police'),
       thief: remainingAssigned.includes('thief'),
     };
+    const nextGold = liveGold + 250;
 
-    const res = await executeFinancialTransaction({
+    dispatchOptimisticFinancialTransaction({
       goldDelta: 250,
       ships: updatedShips,
       crewServices: updatedCrewServices,
       reason: 'بيع سفينة وإلغاؤها وإخلاء طواقمها (+250 ذهب)',
-      onLocalApply: () => {
-        setGold(prev => prev + 250);
+      onOptimisticApply: () => {
+        goldRef.current = nextGold;
+        shipsRef.current = updatedShips;
+        crewServicesRef.current = updatedCrewServices;
+        setGold(nextGold);
         setShips(updatedShips);
         setCrewServices(updatedCrewServices);
+        setConfirmModal(false);
+
+        if (targetShip) {
+          const sx = parseFloat(targetShip.left) || 45;
+          const sy = parseFloat(targetShip.top) || 48;
+          window.dispatchEvent(new CustomEvent('spawn-pirate-particles', {
+            detail: { x: sx, y: sy, type: 'destroy', count: 35 }
+          }));
+        }
+        showToast('💵 تم بيع وتفكيك السفينة وإخلاء كافة طواقمها بنجاح وإضافة 250 🪙 ذهب!', 'success');
       }
     });
-
-    if (res.success) {
-      if (typeof res.newGold === 'number') {
-        setGold(res.newGold);
-      }
-      setShips(updatedShips);
-      setCrewServices(updatedCrewServices);
-      setConfirmModal(false);
-
-      // Trigger ship destruction/sell explosion at its coordinate
-      const targetShip = ships.find(s => s.id === currentShipId);
-      if (targetShip) {
-        const sx = parseFloat(targetShip.left) || 45;
-        const sy = parseFloat(targetShip.top) || 48;
-        
-        window.dispatchEvent(new CustomEvent('spawn-pirate-particles', {
-          detail: { x: sx, y: sy, type: 'destroy', count: 35 }
-        }));
-      }
-      alert('💵 تم بيع وتفكيك السفينة وإخلاء كافة طواقمها بنجاح وإضافة 250 🪙 ذهب عبر المعاملة الذرية!');
-    }
   };
 
-  const hireCrew = async (cMember: CrewMember) => {
+  const hireCrew = (cMember: CrewMember) => {
     if (!currentShipId) return;
     if (!isNetworkOnline()) {
       notifyOfflineBlocked(`تعيين البحار ${cMember.name}`);
       return;
     }
 
-    if (gold < cMember.cost) {
-      alert('الذهب غير كافٍ لتعيين هذا البحار!');
+    const liveGold = goldRef.current;
+    if (liveGold < cMember.cost) {
+      showToast('الذهب غير كافٍ لتعيين هذا البحار!', 'error');
       return;
     }
 
-    const updatedCrew = crew.map(item => item.id === cMember.id ? { ...item, hired: true, shipId: currentShipId } : item);
-    const updatedShips = ships.map(s => {
+    const updatedCrew = crewRef.current.map(item => item.id === cMember.id ? { ...item, hired: true, shipId: currentShipId } : item);
+    const updatedShips = shipsRef.current.map(s => {
       if (s.id === currentShipId) {
         return {
           ...s,
@@ -7118,57 +7208,57 @@ export default function App() {
       }
       return s;
     });
+    const nextGold = Math.max(0, liveGold - cMember.cost);
 
-    const res = await executeFinancialTransaction({
+    dispatchOptimisticFinancialTransaction({
       goldDelta: -cMember.cost,
       ships: updatedShips,
       reason: `تعيين بحار ${cMember.name}`,
-      onLocalApply: () => {
-        setGold(prev => prev - cMember.cost);
+      onOptimisticApply: () => {
+        goldRef.current = nextGold;
+        crewRef.current = updatedCrew;
+        shipsRef.current = updatedShips;
+        setGold(nextGold);
         setCrew(updatedCrew);
         setShips(updatedShips);
+        updateQuestProgress('q2', 1);
+        showToast(`🎉 تم تعيين البحار [${cMember.name}] بنجاح!`, 'success');
       }
     });
-
-    if (res.success) {
-      if (typeof res.newGold === 'number') {
-        setGold(res.newGold);
-      }
-      setCrew(updatedCrew);
-      setShips(updatedShips);
-      updateQuestProgress('q2', 1);
-      alert(`🎉 تم تعيين البحار [${cMember.name}] بنجاح وتأكيد العملية في السحابة!`);
-    }
   };
 
-  const buyShopItem = async (type: 'ship' | 'net' | 'engine' | 'gold_pack', costGold: number, costGems: number, extraId?: string) => {
+  const buyShopItem = (type: 'ship' | 'net' | 'engine' | 'gold_pack', costGold: number, costGems: number, extraId?: string) => {
     if (!isNetworkOnline()) {
       notifyOfflineBlocked('شراء عناصر المتجر');
       return;
     }
 
-    if (gold < costGold) {
-      alert('الذهب غير كافٍ!');
+    const liveGold = goldRef.current;
+    const liveGems = gemsRef.current;
+    const liveShips = shipsRef.current;
+
+    if (liveGold < costGold) {
+      showToast('الذهب غير كافٍ!', 'error');
       return;
     }
-    if (gems < costGems) {
-      alert('الجواهر غير كافية!');
+    if (liveGems < costGems) {
+      showToast('الجواهر غير كافية!', 'error');
       return;
     }
 
-    let updatedShips = ships;
+    let updatedShips = liveShips;
     let goldGain = 0;
 
     if (type === 'ship') {
-      const activeCount = ships.filter(s => s.exists).length;
+      const activeCount = liveShips.filter(s => s.exists).length;
       if (activeCount >= 3) {
-        alert('لقد وصلت للحد الأقصى من السفن في الميناء (3 سفن)!');
+        showToast('لقد وصلت للحد الأقصى من السفن في الميناء (3 سفن)!', 'warning');
         return;
       }
 
-      const existingInactive = ships.find(s => !s.exists);
+      const existingInactive = liveShips.find(s => !s.exists);
       if (existingInactive) {
-        updatedShips = ships.map(s => s.id === existingInactive.id ? {
+        updatedShips = liveShips.map(s => s.id === existingInactive.id ? {
           ...s,
           exists: true,
           status: 'docked',
@@ -7183,7 +7273,7 @@ export default function App() {
           hasEngineUpgrade: false
         } : s);
       } else {
-        const nextId = `s${ships.length + 1}`;
+        const nextId = `s${liveShips.length + 1}`;
         const newShip: ShipState = {
           id: nextId,
           name: extraId === 'royal' ? 'المدمرة الملكية الأسطورية' : 'سفينة المغامر المطورة',
@@ -7199,49 +7289,44 @@ export default function App() {
           hasNetUpgrade: false,
           hasEngineUpgrade: false
         };
-        updatedShips = [...ships, newShip];
+        updatedShips = [...liveShips, newShip];
       }
     } else if (type === 'net') {
-      updatedShips = ships.map(s => ({ ...s, hasNetUpgrade: true }));
+      updatedShips = liveShips.map(s => ({ ...s, hasNetUpgrade: true }));
     } else if (type === 'engine') {
-      updatedShips = ships.map(s => ({ ...s, hasEngineUpgrade: true }));
+      updatedShips = liveShips.map(s => ({ ...s, hasEngineUpgrade: true }));
     } else if (type === 'gold_pack') {
       goldGain = 1500;
     }
 
     const netGoldDelta = -costGold + goldGain;
+    const nextGold = Math.max(0, liveGold + netGoldDelta);
+    const nextGems = Math.max(0, liveGems - costGems);
 
-    const res = await executeFinancialTransaction({
+    dispatchOptimisticFinancialTransaction({
       goldDelta: netGoldDelta,
       gemsDelta: -costGems,
       ships: updatedShips,
       reason: `شراء متجر (${type})`,
-      onLocalApply: () => {
-        setGold(prev => prev + netGoldDelta);
-        setGems(prev => prev - costGems);
+      onOptimisticApply: () => {
+        goldRef.current = nextGold;
+        gemsRef.current = nextGems;
+        shipsRef.current = updatedShips;
+        setGold(nextGold);
+        setGems(nextGems);
         setShips(updatedShips);
+
+        if (type === 'ship') {
+          showToast('تم شراء سفينة جديدة بنجاح في الميناء!', 'success');
+        } else if (type === 'net') {
+          showToast('تمت ترقية شباك جميع السفن إلى شباك هامور شابك المزدوجة!', 'success');
+        } else if (type === 'engine') {
+          showToast('تمت ترقية المحركات لجميع السفن بنجاح! زادت سرعة الإياب بشكل مضاعف.', 'success');
+        } else if (type === 'gold_pack') {
+          showToast('تم شراء باقة ذهب ملوك الأعماق (+1500 ذهب) بنجاح!', 'success');
+        }
       }
     });
-
-    if (res.success) {
-      if (typeof res.newGold === 'number') {
-        setGold(res.newGold);
-      }
-      if (typeof res.newGems === 'number') {
-        setGems(res.newGems);
-      }
-      setShips(updatedShips);
-
-      if (type === 'ship') {
-        alert('تم شراء سفينة جديدة بنجاح في الميناء عبر المعاملة الذرية!');
-      } else if (type === 'net') {
-        alert('تمت ترقية شباك جميع السفن إلى شباك هامور شابك المزدوجة!');
-      } else if (type === 'engine') {
-        alert('تمت ترقية المحركات لجميع السفن بنجاح! زادت سرعة الإياب بشكل مضاعف.');
-      } else if (type === 'gold_pack') {
-        alert('تم شراء باقة ذهب ملوك الأعماق (+1500 ذهب) وتأكيدها في السحابة!');
-      }
-    }
   };
 
   const [upgradeTargetSpec, setUpgradeTargetSpec] = useState<any | null>(null);
@@ -7253,18 +7338,20 @@ export default function App() {
       notifyOfflineBlocked('شراء سفينة جديدة');
       return;
     }
+    const liveTowerLevel = shipTowerLevelRef.current;
+    const liveGold = goldRef.current;
     const isSubmarine = spec.level >= 32;
-    const isLockedByTower = isSubmarine ? (shipTowerLevel < 30) : (spec.level > 0 && spec.level > shipTowerLevel);
+    const isLockedByTower = isSubmarine ? (liveTowerLevel < 30) : (spec.level > 0 && spec.level > liveTowerLevel);
     if (isLockedByTower) {
       if (isSubmarine) {
-        alert(`⚠️ لا يمكنك شراء الغواصة الأسطورية! يجب أولاً ترقية بيت السفن إلى أقصى مستوى (المستوى 30).`);
+        showToast(`⚠️ لا يمكنك شراء الغواصة الأسطورية! يجب أولاً ترقية بيت السفن إلى أقصى مستوى (المستوى 30).`, 'warning');
       } else {
-        alert(`⚠️ لا يمكنك شراء هذه السفينة! يجب أولاً ترقية بيت السفن إلى المستوى ${spec.level}.`);
+        showToast(`⚠️ لا يمكنك شراء هذه السفينة! يجب أولاً ترقية بيت السفن إلى المستوى ${spec.level}.`, 'warning');
       }
       return;
     }
-    if (gold < spec.price) {
-      alert(`⚠️ الذهب غير كافٍ! تحتاج إلى ${spec.price.toLocaleString('en-US')} ذهب لترقية إحدى سفنك إلى هذا المستوى.`);
+    if (liveGold < spec.price) {
+      showToast(`⚠️ الذهب غير كافٍ! تحتاج إلى ${spec.price.toLocaleString('en-US')} ذهب لترقية إحدى سفنك إلى هذا المستوى.`, 'error');
       return;
     }
 
@@ -7272,17 +7359,21 @@ export default function App() {
     setUpgradeTargetSpec(spec);
   };
 
-  const confirmUpgradeShip = async (shipId: string, spec: any) => {
+  const confirmUpgradeShip = (shipId: string, spec: any) => {
     if (!isNetworkOnline()) {
       notifyOfflineBlocked(`ترقية السفينة إلى ${spec.name}`);
       return;
     }
-    if (gold < spec.price) {
-      alert(`⚠️ الذهب غير كافٍ!`);
+    const liveGold = goldRef.current;
+    const liveShips = shipsRef.current;
+    const liveServices = crewServicesRef.current;
+
+    if (liveGold < spec.price) {
+      showToast(`⚠️ الذهب غير كافٍ!`, 'error');
       return;
     }
 
-    const updatedShips = ships.map(s => {
+    const updatedShips = liveShips.map(s => {
       if (s.id === shipId) {
         const upgradedEnergy = getShipMaxHeart({ ...s, level: spec.level, cargo: spec.cargo });
         return {
@@ -7316,7 +7407,7 @@ export default function App() {
 
     const remainingAssigned = updatedShips.filter(s => s.exists).flatMap(s => s.assignedCrew || []);
     const updatedCrewServices = {
-      ...crewServices,
+      ...liveServices,
       golden_hunter: remainingAssigned.includes('golden_hunter') || remainingAssigned.includes('gold_fisher'),
       gold_fisher: remainingAssigned.includes('golden_hunter') || remainingAssigned.includes('gold_fisher'),
       luck: remainingAssigned.includes('luck'),
@@ -7327,39 +7418,36 @@ export default function App() {
       police: remainingAssigned.includes('cop') || remainingAssigned.includes('police'),
       thief: remainingAssigned.includes('thief'),
     };
+    const nextGold = Math.max(0, liveGold - spec.price);
 
-    const res = await executeFinancialTransaction({
+    dispatchOptimisticFinancialTransaction({
       goldDelta: -spec.price,
       ships: updatedShips,
       crewServices: updatedCrewServices,
       reason: `شراء/ترقية سفينة إلى ${spec.name} بدون طواقم سابقة`,
-      onLocalApply: () => {
-        setGold(prev => prev - spec.price);
+      onOptimisticApply: () => {
+        goldRef.current = nextGold;
+        shipsRef.current = updatedShips;
+        crewServicesRef.current = updatedCrewServices;
+        setGold(nextGold);
         setShips(updatedShips);
         setCrewServices(updatedCrewServices);
-      }
-    });
+        setUpgradeTargetSpec(null);
 
-    if (res.success) {
-      if (typeof res.newGold === 'number') {
-        setGold(res.newGold);
-      }
-      setShips(updatedShips);
-      setCrewServices(updatedCrewServices);
-      setUpgradeTargetSpec(null);
-      if (spec.level === 0) {
-        alert(`🎉 تم تفكيك وإعادة تعيين السفينة بنجاح إلى ${spec.name} (مستوى 0) وإخلاء طواقمها!`);
-      } else {
-        const sameLevelCount = updatedShips.filter(s => s.exists && s.level === spec.level).length;
-        if (sameLevelCount === 3) {
-          alert(`🎉 تهانينا الجبارة! تم تنزيل سفينتك الجديدة [${spec.name}] (مستوى ${spec.level})! أصبح أسطولك بالكامل يمتلك 3 سفن بنفس هذا المستوى المتطابق (3/3) بنجاح! ⚓👑`);
-        } else if (sameLevelCount > 1) {
-          alert(`🎉 تهانينا! تم شراء وتنزيل سفينتك الجديدة [${spec.name}] (مستوى ${spec.level})! أصبح لديك الآن (${sameLevelCount}/3) سفن بنفس هذا المستوى في أسطولك! ⚓`);
+        if (spec.level === 0) {
+          showToast(`🎉 تم تفكيك وإعادة تعيين السفينة بنجاح إلى ${spec.name} (مستوى 0) وإخلاء طواقمها!`, 'success');
         } else {
-          alert(`🎉 تهانينا! تم شراء وتنزيل سفينتك الجديدة [${spec.name}] (مستوى ${spec.level}) بنجاح وبدون طواقم عبر المعاملة الذرية!`);
+          const sameLevelCount = updatedShips.filter(s => s.exists && s.level === spec.level).length;
+          if (sameLevelCount === 3) {
+            showToast(`🎉 تهانينا الجبارة! تم تنزيل [${spec.name}] (مستوى ${spec.level}) وأصبح لديك 3/3 سفن متطابقة! ⚓👑`, 'success');
+          } else if (sameLevelCount > 1) {
+            showToast(`🎉 تهانينا! تم شراء وتنزيل [${spec.name}] (مستوى ${spec.level}) — (${sameLevelCount}/3) في أسطولك! ⚓`, 'success');
+          } else {
+            showToast(`🎉 تهانينا! تم شراء وتنزيل سفينتك الجديدة [${spec.name}] (مستوى ${spec.level}) بنجاح!`, 'success');
+          }
         }
       }
-    }
+    });
   };
 
   const handleUpgradeSubmarine = async (shipId: string, _currentLevel: number) => {
@@ -7368,12 +7456,7 @@ export default function App() {
   };
 
   /**
-   * دالة الشراء المركزية والمعاملة الذرية الموحدة (Unified Atomic Purchase Engine)
-   * تضمن:
-   * 1. التحقق من الرصيد والاتصال بالإنترنت قبل أي إجراء.
-   * 2. إضافة العنصر المشتري فوراً إلى المخزن المناسب (الأسلحة، أفراد الطاقم، الدروع).
-   * 3. مزامنة فورية بين المتجر والمخزن (React state + Supabase).
-   * 4. الحفاظ الصارم على الرصيد وعدم خصم أي ذهب أو جواهر إذا تعثرت العملية.
+   * دالة الشراء المركزية الفورية (Instant 0ms Optimistic Purchase Engine + Background Supabase Sync)
    */
   const handlePurchase = async (params: {
     category: 'weapon' | 'crew' | 'shield' | 'ship' | 'service' | 'item';
@@ -7391,22 +7474,30 @@ export default function App() {
       return false;
     }
 
+    const liveGold = goldRef.current;
+    const liveGems = gemsRef.current;
+    const liveWeapons = weaponsRef.current;
+    const liveCrewInventory = crewInventoryRef.current;
+    const liveShieldInventory = shieldInventoryRef.current;
+    const liveCrewServices = crewServicesRef.current;
+    const liveShips = shipsRef.current;
+
     const isGold = costType === 'gold';
-    if (isGold && gold < price) {
-      alert(`❌ الذهب غير كافٍ لإتمام عملية الشراء!\nتحتاج إلى: ${price.toLocaleString('en-US')} 🪙 ذهب.\nرصيدك المتوفر: ${gold.toLocaleString('en-US')} 🪙 ذهب.`);
+    if (isGold && liveGold < price) {
+      showToast(`❌ الذهب غير كافٍ لشراء [${itemName}]! تحتاج إلى ${price.toLocaleString('en-US')} 🪙 ذهب.`, 'error');
       return false;
     }
-    if (!isGold && gems < price) {
-      alert(`❌ الجواهر غير كافٍ لإتمام عملية الشراء!\nتحتاج إلى: ${price.toLocaleString('en-US')} 💎 جوهرة.\nرصيدك المتوفر: ${gems.toLocaleString('en-US')} 💎 جوهرة.`);
+    if (!isGold && liveGems < price) {
+      showToast(`❌ الجواهر غير كافية لشراء [${itemName}]! تحتاج إلى ${price.toLocaleString('en-US')} 💎 جوهرة.`, 'error');
       return false;
     }
 
-    // 1. حساب حالات المخازن المحدثة
-    let updatedWeapons = { ...weapons };
-    let updatedCrewInventory = { ...crewInventory };
-    let updatedShieldInventory = { ...shieldInventory };
-    let updatedCrewServices = { ...crewServices };
-    let updatedShips = [...ships];
+    // 1. حساب حالات المخازن المحدثة من المراجع الحية لدعم النقر المتكرر الفوري
+    const updatedWeapons = { ...liveWeapons };
+    const updatedCrewInventory = { ...liveCrewInventory };
+    const updatedShieldInventory = { ...liveShieldInventory };
+    const updatedCrewServices = { ...liveCrewServices };
+    let updatedShips = [...liveShips];
 
     const normKey = itemId === 'police' ? 'cop' 
       : itemId === 'sailors' ? 'sailor' 
@@ -7419,28 +7510,28 @@ export default function App() {
 
     // A) عناصر الأسلحة والترسانة الحربية
     if (category === 'weapon' || WEAPONS_DATA.some(w => w.key === itemId || w.id === itemId)) {
-      const curQty = weapons[itemId] || 0;
+      const curQty = liveWeapons[itemId] || 0;
       const newQty = curQty + quantity;
       updatedWeapons[itemId] = newQty;
 
       if (itemId === 'adBomb' || itemId === 'emp_bomb') {
-        const dualQty = (weapons.emp_bomb || weapons.adBomb || 0) + quantity;
+        const dualQty = (liveWeapons.emp_bomb || liveWeapons.adBomb || 0) + quantity;
         updatedWeapons.adBomb = dualQty;
         updatedWeapons.emp_bomb = dualQty;
       } else if (itemId === 'atomicBomb' || itemId === 'nuke_bomb') {
-        const dualQty = (weapons.nuke_bomb || weapons.atomicBomb || 0) + quantity;
+        const dualQty = (liveWeapons.nuke_bomb || liveWeapons.atomicBomb || 0) + quantity;
         updatedWeapons.atomicBomb = dualQty;
         updatedWeapons.nuke_bomb = dualQty;
       } else if (itemId === 'smallRocket' || itemId === 'small_missile') {
-        const dualQty = (weapons.small_missile || weapons.smallRocket || 0) + quantity;
+        const dualQty = (liveWeapons.small_missile || liveWeapons.smallRocket || 0) + quantity;
         updatedWeapons.smallRocket = dualQty;
         updatedWeapons.small_missile = dualQty;
       } else if (itemId === 'mediumRocket' || itemId === 'medium_missile') {
-        const dualQty = (weapons.medium_missile || weapons.mediumRocket || 0) + quantity;
+        const dualQty = (liveWeapons.medium_missile || liveWeapons.mediumRocket || 0) + quantity;
         updatedWeapons.mediumRocket = dualQty;
         updatedWeapons.medium_missile = dualQty;
       } else if (itemId === 'largeRocket' || itemId === 'large_missile') {
-        const dualQty = (weapons.large_missile || weapons.largeRocket || 0) + quantity;
+        const dualQty = (liveWeapons.large_missile || liveWeapons.largeRocket || 0) + quantity;
         updatedWeapons.largeRocket = dualQty;
         updatedWeapons.large_missile = dualQty;
       }
@@ -7448,7 +7539,7 @@ export default function App() {
 
     // B) عناصر الطاقم والشخصيات وحزم الصيانة
     if (category === 'crew' || CREW_SHOP_ITEMS.some(c => c.id === itemId || c.id === normKey)) {
-      const curCrewQty = crewInventory[itemId] || crewInventory[normKey] || 0;
+      const curCrewQty = liveCrewInventory[itemId] || liveCrewInventory[normKey] || 0;
       const newCrewQty = curCrewQty + quantity;
       updatedCrewInventory[itemId] = newCrewQty;
       updatedCrewInventory[normKey] = newCrewQty;
@@ -7484,35 +7575,35 @@ export default function App() {
 
       // مزامنة حزم الصيانة في كافة الجداول
       if (itemId === 'fixer_sm' || itemId === 'smallRepair' || itemId === 'repairer_small') {
-        const smQty = (crewInventory.fixer_sm || 0) + quantity;
+        const smQty = (liveCrewInventory.fixer_sm || 0) + quantity;
         updatedCrewInventory.fixer_sm = smQty;
-        updatedCrewServices.repairer_small = (crewServices.repairer_small || 0) + quantity;
+        updatedCrewServices.repairer_small = (liveCrewServices.repairer_small || 0) + quantity;
         updatedCrewServices.fixer_sm = true;
-        updatedWeapons.smallRepair = (weapons.smallRepair || 0) + quantity;
+        updatedWeapons.smallRepair = (liveWeapons.smallRepair || 0) + quantity;
       } else if (itemId === 'fixer_md' || itemId === 'mediumRepair' || itemId === 'repairer_medium') {
-        const mdQty = (crewInventory.fixer_md || 0) + quantity;
+        const mdQty = (liveCrewInventory.fixer_md || 0) + quantity;
         updatedCrewInventory.fixer_md = mdQty;
-        updatedCrewServices.repairer_medium = (crewServices.repairer_medium || 0) + quantity;
+        updatedCrewServices.repairer_medium = (liveCrewServices.repairer_medium || 0) + quantity;
         updatedCrewServices.fixer_md = true;
-        updatedWeapons.mediumRepair = (weapons.mediumRepair || 0) + quantity;
+        updatedWeapons.mediumRepair = (liveWeapons.mediumRepair || 0) + quantity;
       } else if (itemId === 'fixer_lg' || itemId === 'largeRepair' || itemId === 'repairer_large') {
-        const lgQty = (crewInventory.fixer_lg || 0) + quantity;
+        const lgQty = (liveCrewInventory.fixer_lg || 0) + quantity;
         updatedCrewInventory.fixer_lg = lgQty;
-        updatedCrewServices.repairer_large = (crewServices.repairer_large || 0) + quantity;
+        updatedCrewServices.repairer_large = (liveCrewServices.repairer_large || 0) + quantity;
         updatedCrewServices.fixer_lg = true;
-        updatedWeapons.largeRepair = (weapons.largeRepair || 0) + quantity;
+        updatedWeapons.largeRepair = (liveWeapons.largeRepair || 0) + quantity;
       } else if (itemId === 'fixer_epic' || itemId === 'legendaryRepair' || itemId === 'repairer_legendary') {
-        const epQty = (crewInventory.fixer_epic || 0) + quantity;
+        const epQty = (liveCrewInventory.fixer_epic || 0) + quantity;
         updatedCrewInventory.fixer_epic = epQty;
-        updatedCrewServices.repairer_legendary = (crewServices.repairer_legendary || 0) + quantity;
+        updatedCrewServices.repairer_legendary = (liveCrewServices.repairer_legendary || 0) + quantity;
         updatedCrewServices.fixer_epic = true;
-        updatedWeapons.legendaryRepair = (weapons.legendaryRepair || 0) + quantity;
+        updatedWeapons.legendaryRepair = (liveWeapons.legendaryRepair || 0) + quantity;
       }
 
       // تعيين الطاقم والمصلحين على السفينة إن لم يكن معيناً
-      const assignedShipId = targetShipId || currentShipId || (ships.find(s => s.exists)?.id || 's1');
+      const assignedShipId = targetShipId || currentShipId || (liveShips.find(s => s.exists)?.id || 's1');
       if (normKey === 'golden_hunter') {
-        updatedShips = ships.map(s => {
+        updatedShips = liveShips.map(s => {
           if (s.exists) {
             const currentCrew = s.assignedCrew || [];
             const newCrew = currentCrew.includes('golden_hunter') ? currentCrew : [...currentCrew, 'golden_hunter'];
@@ -7526,7 +7617,7 @@ export default function App() {
           return s;
         });
       } else {
-        updatedShips = ships.map(s => {
+        updatedShips = liveShips.map(s => {
           const normalized = normalizeShipEnergyToCargo(s);
           if (normalized.id === assignedShipId) {
             const currentCrew = normalized.assignedCrew || [];
@@ -7571,12 +7662,16 @@ export default function App() {
 
     // C) عناصر الدروع
     if (category === 'shield' || itemId.startsWith('shield_')) {
-      const curShieldQty = shieldInventory[itemId] || 0;
+      const curShieldQty = liveShieldInventory[itemId] || 0;
       updatedShieldInventory[itemId] = curShieldQty + quantity;
     }
 
-    // 2. تنفيذ المعاملة المالية الذرية في Firestore وقاعدة البيانات
-    const res = await executeFinancialTransaction({
+    const nextGold = isGold ? Math.max(0, liveGold - price) : liveGold;
+    const nextGems = !isGold ? Math.max(0, liveGems - price) : liveGems;
+    const qtyText = quantity > 1 ? ` (${quantity.toLocaleString()}x)` : '';
+
+    // 2. تطبيق التحديث فوراً (0ms Optimistic UI) وإرسال المزامنة إلى Supabase في الخلفية
+    const ok = dispatchOptimisticFinancialTransaction({
       goldDelta: isGold ? -price : 0,
       gemsDelta: !isGold ? -price : 0,
       weapons: updatedWeapons,
@@ -7585,35 +7680,31 @@ export default function App() {
       crewServices: updatedCrewServices,
       ships: updatedShips,
       reason: `شراء [${itemName}] وإضافته للمخزن`,
-      onLocalApply: () => {
-        if (isGold) setGold(prev => Math.max(0, prev - price));
-        else setGems(prev => Math.max(0, prev - price));
+      onOptimisticApply: () => {
+        if (isGold) {
+          goldRef.current = nextGold;
+          setGold(nextGold);
+        } else {
+          gemsRef.current = nextGems;
+          setGems(nextGems);
+        }
+        weaponsRef.current = updatedWeapons;
+        crewInventoryRef.current = updatedCrewInventory;
+        shieldInventoryRef.current = updatedShieldInventory;
+        crewServicesRef.current = updatedCrewServices;
+        shipsRef.current = updatedShips;
+
         setWeapons(updatedWeapons);
         setCrewInventory(updatedCrewInventory);
         setShieldInventory(updatedShieldInventory);
         setCrewServices(updatedCrewServices);
         setShips(updatedShips);
+
+        showToast(`🎉 تم شراء [${itemName}]${qtyText} وإضافته مباشرة إلى مخزنك!`, 'success');
       }
     });
 
-    // 3. فحص نجاح المعاملة: في حالة الفشل لن يتم خصم أي رصيد
-    if (!res.success) {
-      alert(`⚠️ فشلت عملية الشراء! لم يتم خصم أي رصيد من حسابك.`);
-      return false;
-    }
-
-    // 4. تطبيق الأرصدة المؤكدة وتحديث كافة الحالات والمخازن فوراً
-    if (typeof res.newGold === 'number') setGold(res.newGold);
-    if (typeof res.newGems === 'number') setGems(res.newGems);
-    setWeapons(updatedWeapons);
-    setCrewInventory(updatedCrewInventory);
-    setShieldInventory(updatedShieldInventory);
-    setCrewServices(updatedCrewServices);
-    setShips(updatedShips);
-
-    const qtyText = quantity > 1 ? ` (${quantity.toLocaleString()}x)` : '';
-    alert(`🎉 تم الشراء بنجاح عبر المعاملة الذرية!\nتم خصم الرصيد وإضافة [${itemName}]${qtyText} مباشرة إلى مخزنك.`);
-    return true;
+    return ok;
   };
 
   const buyItem = handlePurchase;
@@ -7764,29 +7855,29 @@ export default function App() {
     const normalizedKey = key === 'police' ? 'cop' : key === 'sailors' ? 'sailor' : key === 'gold_fisher' ? 'golden_hunter' : key;
     const targetShip = ships.find(s => s.id === toShipId);
     const targetName = targetShip?.name || 'السفينة الجديدة';
-    setShips(prev =>
-      prev.map(s => {
-        if (s.id === fromShipId) {
-          const currentCrew = s.assignedCrew || [];
-          return {
-            ...s,
-            assignedCrew: currentCrew.filter(c => c !== normalizedKey && c !== key),
-            crewPower: Math.max(0, (s.crewPower || 0) - 15)
-          };
-        }
-        if (s.id === toShipId) {
-          const currentCrew = s.assignedCrew || [];
-          const newCrew = currentCrew.includes(normalizedKey) ? currentCrew : [...currentCrew, normalizedKey];
-          return {
-            ...s,
-            assignedCrew: newCrew,
-            crewPower: (s.crewPower || 0) + 15
-          };
-        }
-        return s;
-      })
-    );
-    alert(`⚓ تم نقل الطاقم بنجاح إلى ظهر سفينة [${targetName}]!`);
+    const updatedShips = shipsRef.current.map(s => {
+      if (s.id === fromShipId) {
+        const currentCrew = s.assignedCrew || [];
+        return {
+          ...s,
+          assignedCrew: currentCrew.filter(c => c !== normalizedKey && c !== key),
+          crewPower: Math.max(0, (s.crewPower || 0) - 15)
+        };
+      }
+      if (s.id === toShipId) {
+        const currentCrew = s.assignedCrew || [];
+        const newCrew = currentCrew.includes(normalizedKey) ? currentCrew : [...currentCrew, normalizedKey];
+        return {
+          ...s,
+          assignedCrew: newCrew,
+          crewPower: (s.crewPower || 0) + 15
+        };
+      }
+      return s;
+    });
+    shipsRef.current = updatedShips;
+    setShips(updatedShips);
+    showToast(`⚓ تم نقل الطاقم بنجاح إلى ظهر سفينة [${targetName}]!`, 'success');
   };
 
   // --- Stealing / Pirate Raid Simulation (الشرطي حارس من السرقة) - تم إيقاف المحاكاة والاشعارات الوهمية تماماً تلبية لرغبة المستخدم ---
@@ -7798,14 +7889,13 @@ export default function App() {
   // --- Real Multiplayer Tribe Handlers ---
   const handleCreateTribe = async () => {
     if (!newTribeName.trim()) {
-      alert("يرجى إدخال اسم التحالف!");
+      showToast("يرجى إدخال اسم التحالف!", 'warning');
       return;
     }
     const currentUser = auth.currentUser;
     if (!currentUser) return;
 
     const nowIso = new Date().toISOString();
-    const localTribeId = 'tribe_' + Date.now();
     const baseTribeData = {
       name: newTribeName.trim(),
       description: newTribeDesc.trim() || 'تحالف أبطال البحار والأعماق',
@@ -7851,10 +7941,10 @@ export default function App() {
       setShowCreateTribeModal(false);
       setNewTribeName('');
       setNewTribeDesc('');
-      alert("🎉 تم إنشاء التحالف بنجاح وأصبحت القائد!");
+      showToast("🎉 تم إنشاء التحالف بنجاح وأصبحت القائد!", 'success');
     } catch (err) {
       console.error("Error creating tribe:", err);
-      alert("حدث خطأ أثناء إنشاء التحالف!");
+      showToast("حدث خطأ أثناء إنشاء التحالف!", 'error');
     }
   };
 
@@ -8385,50 +8475,66 @@ export default function App() {
     }
   };
 
-  const donateToTribe = async (targetTribe: any) => {
-    if (gold < 100) {
-      alert('الذهب غير كافٍ للتبرع (يتطلب 100 ذهب)!');
+  const donateToTribe = async (targetTribe: any): Promise<void> => {
+    const liveGold = goldRef.current;
+    if (liveGold < 100) {
+      showToast('الذهب غير كافٍ للتبرع (يتطلب 100 ذهب)!', 'error');
       return;
     }
     const currentUser = auth.currentUser;
     if (!currentUser) return;
-
-    try {
-      const nowIso = new Date().toISOString();
-      setGold(prev => Math.max(0, prev - 100));
-      const nextDonations = (targetTribe.donations || 0) + 100;
-      const nextPower = (targetTribe.power || 0) + 2000;
-      const nextLevel = Math.floor(nextDonations / 3000) + 1;
-
-      const updatedTribe = {
-        ...targetTribe,
-        donations: nextDonations,
-        power: nextPower,
-        level: nextLevel,
-        lastUpdated: nowIso
-      };
-      setTribes(prev => prev.map(t => t.id === targetTribe.id ? updatedTribe : t));
-
-      updateTribeDoc(targetTribe.id, {
-        donations: nextDonations,
-        power: nextPower,
-        level: nextLevel,
-        lastUpdated: nowIso
-      }).catch((err) => console.error('[Supabase Donate Tribe Update Error]:', err));
-
-      await runSerializedUserDocOp(currentUser.uid, () =>
-        upsertUserDoc(currentUser.uid, {
-          gold: Math.max(0, gold - 100),
-          tribeSnapshot: updatedTribe,
-          updatedAt: nowIso
-        })
-      );
-
-      updateQuestProgress('q3', 100);
-      alert(`🪙 شكرًا لتبرعك بـ 100 ذهب! ارتفعت قوة تحالف [${targetTribe.name}] إلى 🛡️ ${nextPower.toLocaleString()}.`);
-    } catch (err) {
-      console.error("Error donating to tribe:", err);
+    if (!isNetworkOnline()) {
+      notifyOfflineBlocked('التبرع للتحالف');
+      return;
     }
+
+    const nowIso = new Date().toISOString();
+    const prevGold = liveGold;
+    const nextGold = Math.max(0, liveGold - 100);
+    const nextDonations = (targetTribe.donations || 0) + 100;
+    const nextPower = (targetTribe.power || 0) + 2000;
+    const nextLevel = Math.floor(nextDonations / 3000) + 1;
+
+    const updatedTribe = {
+      ...targetTribe,
+      donations: nextDonations,
+      power: nextPower,
+      level: nextLevel,
+      lastUpdated: nowIso
+    };
+
+    // تحديث فوري (0ms Optimistic UI)
+    goldRef.current = nextGold;
+    setGold(nextGold);
+    setTribes(prev => prev.map(t => t.id === targetTribe.id ? updatedTribe : t));
+    updateQuestProgress('q3', 100);
+    showToast(`🪙 شكرًا لتبرعك بـ 100 ذهب! ارتفعت قوة تحالف [${targetTribe.name}] إلى 🛡️ ${nextPower.toLocaleString()}.`, 'success');
+
+    // إرسال التحديث إلى Supabase في الخلفية
+    void (async () => {
+      try {
+        await updateTribeDoc(targetTribe.id, {
+          donations: nextDonations,
+          power: nextPower,
+          level: nextLevel,
+          lastUpdated: nowIso
+        });
+
+        await runSerializedUserDocOp(currentUser.uid, () =>
+          upsertUserDoc(currentUser.uid, {
+            gold: nextGold,
+            tribeSnapshot: updatedTribe,
+            updatedAt: nowIso
+          })
+        );
+      } catch (err) {
+        console.error("Error donating to tribe:", err);
+        goldRef.current = prevGold;
+        setGold(prevGold);
+        setTribes(prev => prev.map(t => t.id === targetTribe.id ? targetTribe : t));
+        showToast('⚠️ تعذر حفظ التبرع في السحابة، تم استرجاع رصيدك.', 'error');
+      }
+    })();
   };
 
   // --- Real Multiplayer Friend Handlers ---
@@ -8515,8 +8621,9 @@ export default function App() {
     }
   };
 
-  const handleSendGiftToFriend = async (friendPlayer: any) => {
-    if (gold < 500) {
+  const handleSendGiftToFriend = (friendPlayer: any) => {
+    const liveGold = goldRef.current;
+    if (liveGold < 500) {
       showToast("الذهب غير كافٍ لإرسال هدية الصداقة (تتطلب 500 ذهب)!", "error");
       return;
     }
@@ -8524,42 +8631,52 @@ export default function App() {
     if (!currentUser) return;
     const friendId = getTargetDefenderId(friendPlayer);
     if (!friendId) return;
-
-    try {
-      setGold(prev => Math.max(0, prev - 500));
-      await runSerializedUserDocOp(currentUser.uid, () =>
-        upsertUserDoc(currentUser.uid, {
-          gold: Math.max(0, gold - 500)
-        })
-      );
-
-      // Secure collection-based dispatch to /harborEvents
-      await createHarborEvent(friendId, 'GIFT', {
-        amount: 500,
-        senderName: username,
-        targetName: friendPlayer.username || '',
-        targetEmail: friendPlayer.email || ''
-      });
-
-      sendSecureChatMessage(
-        'هدية الصداقة 🎁',
-        '🎁',
-        `🎁 أرسل القبطان @${username} هدية صيد قيمة تحتوي على 500 ذهب إلى صديقه القبطان @${friendPlayer.username}!`
-      );
-
-      showToast(`🎁 تم إرسال 500 ذهب بنجاح إلى القبطان @${friendPlayer.username}!`, 'success');
-    } catch (err: any) {
-      console.error("Error sending gift:", err);
-      showToast("تعذر إرسال الهدية: " + (err.message || ''), "error");
+    if (!isNetworkOnline()) {
+      notifyOfflineBlocked('إرسال هدية لصديق');
+      return;
     }
+
+    const prevGold = liveGold;
+    const nextGold = Math.max(0, liveGold - 500);
+    goldRef.current = nextGold;
+    setGold(nextGold);
+    showToast(`🎁 تم إرسال 500 ذهب بنجاح إلى القبطان @${friendPlayer.username}!`, 'success');
+
+    void (async () => {
+      try {
+        await runSerializedUserDocOp(currentUser.uid, () =>
+          upsertUserDoc(currentUser.uid, {
+            gold: nextGold
+          })
+        );
+
+        await createHarborEvent(friendId, 'GIFT', {
+          amount: 500,
+          senderName: username,
+          targetName: friendPlayer.username || '',
+          targetEmail: friendPlayer.email || ''
+        });
+
+        sendSecureChatMessage(
+          'هدية الصداقة 🎁',
+          '🎁',
+          `🎁 أرسل القبطان @${username} هدية صيد قيمة تحتوي على 500 ذهب إلى صديقه القبطان @${friendPlayer.username}!`
+        );
+      } catch (err: any) {
+        console.error("Error sending gift:", err);
+        goldRef.current = prevGold;
+        setGold(prevGold);
+        showToast("تعذر إرسال الهدية: " + (err.message || ''), "error");
+      }
+    })();
   };
 
   const handleCopyGameLink = () => {
     const gameUrl = window.location.href;
     navigator.clipboard.writeText(gameUrl).then(() => {
-      alert("🔗 تم نسخ رابط اللعبة بنجاح!\n\nشارك الرابط مع أصدقائك في أي دولة ليدخلوا اللعبة ويلتقوا بك في الميناء والدردشة والتحدي المباشر! 🏴‍☠️");
+      showToast("🔗 تم نسخ رابط اللعبة بنجاح! شاركه مع أصدقائك 🏴‍☠️", 'success');
     }).catch(() => {
-      alert(`رابط اللعبة هو:\n${gameUrl}`);
+      showToast(`🔗 رابط اللعبة: ${gameUrl}`, 'info');
     });
   };
 
@@ -8581,9 +8698,13 @@ export default function App() {
   // --- Claim Quest Rewards ---
   const claimQuestReward = (qId: string, rGold: number, rGems: number) => {
     setQuests(prev => prev.map(q => q.id === qId ? { ...q, claimed: true } : q));
-    setGold(prev => prev + rGold);
-    setGems(prev => prev + rGems);
-    alert(`تهانينا! حصلت على ${rGold} ذهب و ${rGems} جواهر.`);
+    const nextGold = goldRef.current + rGold;
+    const nextGems = gemsRef.current + rGems;
+    goldRef.current = nextGold;
+    gemsRef.current = nextGems;
+    setGold(nextGold);
+    setGems(nextGems);
+    showToast(`🎉 تهانينا! حصلت على ${rGold.toLocaleString()} 🪙 ذهب و ${rGems.toLocaleString()} 💎 جواهر.`, 'success');
   };
 
   // --- Send Chat Message ---
@@ -8682,172 +8803,220 @@ export default function App() {
     }
   };
 
+  const renderGlobalToastOverlay = () => {
+    if (!settingsToast) return null;
+    return (
+      <div
+        className="harbor-combat-layer"
+        style={{
+          position: 'fixed',
+          top: '20px',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          zIndex: 999999,
+          pointerEvents: 'none',
+          maxWidth: 'min(92vw, 480px)',
+          background: settingsToast.type === 'success'
+            ? 'linear-gradient(135deg, #10b981, #059669)'
+            : settingsToast.type === 'info' || settingsToast.type === 'warning'
+            ? 'linear-gradient(135deg, #f59e0b, #d97706)'
+            : 'linear-gradient(135deg, #ef4444, #dc2626)',
+          color: '#fff',
+          padding: '12px 22px',
+          borderRadius: '14px',
+          fontWeight: 'bold',
+          fontSize: '13.5px',
+          lineHeight: 1.5,
+          textAlign: 'center',
+          whiteSpace: 'pre-line',
+          boxShadow: '0 10px 30px rgba(0,0,0,0.55), 0 0 12px rgba(255,255,255,0.2)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '8px',
+          animation: 'fade-in-scale 0.2s ease-out',
+          direction: 'rtl',
+          fontFamily: '"Cairo", sans-serif',
+        }}
+      >
+        <span>{settingsToast.type === 'success' ? '✅' : settingsToast.type === 'info' || settingsToast.type === 'warning' ? '⚠️' : '❌'}</span>
+        <span>{settingsToast.message}</span>
+      </div>
+    );
+  };
+
   if (loadingFirebase) {
     return (
-      <div style={{
-        width: '100vw',
-        height: '100vh',
-        background: '#0b1329',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        color: '#ffffff',
-        fontFamily: '"Cairo", sans-serif'
-      }}>
+      <>
+        {renderGlobalToastOverlay()}
         <div style={{
-          border: '4px solid rgba(250, 204, 21, 0.1)',
-          width: '48px',
-          height: '48px',
-          borderRadius: '50%',
-          borderLeftColor: '#facc15',
-          animation: 'spin 1s linear infinite',
-          marginBottom: '20px'
-        }}></div>
-        <p>جاري تحميل أسطولك من السحابة...</p>
-        <style>{`
-          @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-          }
-        `}</style>
-      </div>
+          width: '100vw',
+          height: '100vh',
+          background: '#0b1329',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#ffffff',
+          fontFamily: '"Cairo", sans-serif'
+        }}>
+          <div style={{
+            border: '4px solid rgba(250, 204, 21, 0.1)',
+            width: '48px',
+            height: '48px',
+            borderRadius: '50%',
+            borderLeftColor: '#facc15',
+            animation: 'spin 1s linear infinite',
+            marginBottom: '20px'
+          }}></div>
+          <p>جاري تحميل أسطولك من السحابة...</p>
+          <style>{`
+            @keyframes spin {
+              0% { transform: rotate(0deg); }
+              100% { transform: rotate(360deg); }
+            }
+          `}</style>
+        </div>
+      </>
     );
   }
 
   // --- Render Impassable Modal If Session Was Terminated by Another Device ---
   if (sessionTerminationNotice) {
     return (
-      <div style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(5, 5, 8, 0.96)',
-        backdropFilter: 'blur(12px)',
-        zIndex: 999999,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px',
-        direction: 'rtl',
-        fontFamily: '"Cairo", sans-serif'
-      }}>
+      <>
+        {renderGlobalToastOverlay()}
         <div style={{
-          width: '100%',
-          maxWidth: '520px',
-          background: 'linear-gradient(145deg, #181118, #0d0a10)',
-          border: '2px solid #ef4444',
-          borderRadius: '20px',
-          boxShadow: '0 25px 50px -12px rgba(239, 68, 68, 0.35), 0 0 40px rgba(239, 68, 68, 0.2)',
-          padding: '28px 24px',
-          color: '#f8fafc',
-          textAlign: 'center'
+          position: 'fixed',
+          inset: 0,
+          backgroundColor: 'rgba(5, 5, 8, 0.96)',
+          backdropFilter: 'blur(12px)',
+          zIndex: 999999,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '20px',
+          direction: 'rtl',
+          fontFamily: '"Cairo", sans-serif'
         }}>
           <div style={{
-            width: '76px',
-            height: '76px',
-            borderRadius: '50%',
-            background: 'rgba(239, 68, 68, 0.15)',
+            width: '100%',
+            maxWidth: '520px',
+            background: 'linear-gradient(145deg, #181118, #0d0a10)',
             border: '2px solid #ef4444',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '36px',
-            margin: '0 auto 18px',
-            boxShadow: '0 0 25px rgba(239, 68, 68, 0.4)'
+            borderRadius: '20px',
+            boxShadow: '0 25px 50px -12px rgba(239, 68, 68, 0.35), 0 0 40px rgba(239, 68, 68, 0.2)',
+            padding: '28px 24px',
+            color: '#f8fafc',
+            textAlign: 'center'
           }}>
-            🔒
-          </div>
-
-          <h2 style={{ fontSize: '22px', fontWeight: 'bold', color: '#fca5a5', margin: '0 0 10px' }}>
-            تم إنهاء الجلسة تلقائياً
-          </h2>
-
-          <p style={{ fontSize: '14px', lineHeight: '1.7', color: '#cbd5e1', margin: '0 0 20px' }}>
-            تم تسجيل الدخول إلى هذا الحساب من جهاز أو متصفح آخر. للحفاظ على أمان بياناتك وتقدمك في اللعبة ومنع تضارب البيانات، لا يُسمح بتشغيل نفس الحساب في وقت واحد على جهازين.
-          </p>
-
-          <div style={{
-            background: 'rgba(0, 0, 0, 0.5)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            borderRadius: '12px',
-            padding: '14px 16px',
-            textAlign: 'right',
-            margin: '0 0 24px',
-            fontSize: '13px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: '#94a3b8' }}>الجهاز النشط الجديد:</span>
-              <span style={{ color: '#38bdf8', fontWeight: 'bold' }}>{sessionTerminationNotice.newDevice}</span>
+            <div style={{
+              width: '76px',
+              height: '76px',
+              borderRadius: '50%',
+              background: 'rgba(239, 68, 68, 0.15)',
+              border: '2px solid #ef4444',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '36px',
+              margin: '0 auto 18px',
+              boxShadow: '0 0 25px rgba(239, 68, 68, 0.4)'
+            }}>
+              🔒
             </div>
-            {sessionTerminationNotice.lastLoginAt && (
+
+            <h2 style={{ fontSize: '22px', fontWeight: 'bold', color: '#fca5a5', margin: '0 0 10px' }}>
+              تم إنهاء الجلسة تلقائياً
+            </h2>
+
+            <p style={{ fontSize: '14px', lineHeight: '1.7', color: '#cbd5e1', margin: '0 0 20px' }}>
+              تم تسجيل الدخول إلى هذا الحساب من جهاز أو متصفح آخر. للحفاظ على أمان بياناتك وتقدمك في اللعبة ومنع تضارب البيانات، لا يُسمح بتشغيل نفس الحساب في وقت واحد على جهازين.
+            </p>
+
+            <div style={{
+              background: 'rgba(0, 0, 0, 0.5)',
+              border: '1px solid rgba(239, 68, 68, 0.3)',
+              borderRadius: '12px',
+              padding: '14px 16px',
+              textAlign: 'right',
+              margin: '0 0 24px',
+              fontSize: '13px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px'
+            }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ color: '#94a3b8' }}>وقت تسجيل الدخول:</span>
-                <span style={{ color: '#facc15' }}>
-                  {new Date(sessionTerminationNotice.lastLoginAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                </span>
+                <span style={{ color: '#94a3b8' }}>الجهاز النشط الجديد:</span>
+                <span style={{ color: '#38bdf8', fontWeight: 'bold' }}>{sessionTerminationNotice.newDevice}</span>
               </div>
-            )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: '#94a3b8' }}>حالة هذه الجلسة:</span>
-              <span style={{ color: '#f87171', fontWeight: 'bold' }}>منتهية ومحظورة من تنفيذ أي عمليات</span>
+              {sessionTerminationNotice.lastLoginAt && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ color: '#94a3b8' }}>وقت تسجيل الدخول:</span>
+                  <span style={{ color: '#facc15' }}>
+                    {new Date(sessionTerminationNotice.lastLoginAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                  </span>
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ color: '#94a3b8' }}>حالة هذه الجلسة:</span>
+                <span style={{ color: '#f87171', fontWeight: 'bold' }}>منتهية ومحظورة من تنفيذ أي عمليات</span>
+              </div>
             </div>
-          </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <button
-              onClick={handleRecoverSessionFromThisDevice}
-              disabled={isRecoveringSession}
-              style={{
-                width: '100%',
-                padding: '13px 20px',
-                background: isRecoveringSession 
-                  ? 'linear-gradient(135deg, #713f12, #854d0e)' 
-                  : 'linear-gradient(135deg, #e11d48, #be123c)',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: '12px',
-                fontSize: '15px',
-                fontWeight: 'bold',
-                cursor: isRecoveringSession ? 'not-allowed' : 'pointer',
-                boxShadow: '0 4px 15px rgba(225, 29, 72, 0.4)',
-                transition: 'transform 0.15s, filter 0.15s',
-                opacity: isRecoveringSession ? 0.8 : 1
-              }}
-              onMouseEnter={(e) => { if (!isRecoveringSession) e.currentTarget.style.filter = 'brightness(1.1)'; }}
-              onMouseLeave={(e) => { if (!isRecoveringSession) e.currentTarget.style.filter = 'brightness(1)'; }}
-            >
-              {isRecoveringSession ? '⏳ جاري استعادة الجلسة ومزامنة الأسطول...' : '🔄 استعادة الجلسة وتسجيل الدخول من هذا الجهاز'}
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <button
+                onClick={handleRecoverSessionFromThisDevice}
+                disabled={isRecoveringSession}
+                style={{
+                  width: '100%',
+                  padding: '13px 20px',
+                  background: isRecoveringSession 
+                    ? 'linear-gradient(135deg, #713f12, #854d0e)' 
+                    : 'linear-gradient(135deg, #e11d48, #be123c)',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '12px',
+                  fontSize: '15px',
+                  fontWeight: 'bold',
+                  cursor: isRecoveringSession ? 'not-allowed' : 'pointer',
+                  boxShadow: '0 4px 15px rgba(225, 29, 72, 0.4)',
+                  transition: 'transform 0.15s, filter 0.15s',
+                  opacity: isRecoveringSession ? 0.8 : 1
+                }}
+                onMouseEnter={(e) => { if (!isRecoveringSession) e.currentTarget.style.filter = 'brightness(1.1)'; }}
+                onMouseLeave={(e) => { if (!isRecoveringSession) e.currentTarget.style.filter = 'brightness(1)'; }}
+              >
+                {isRecoveringSession ? '⏳ جاري استعادة الجلسة ومزامنة الأسطول...' : '🔄 استعادة الجلسة وتسجيل الدخول من هذا الجهاز'}
+              </button>
 
-            <button
-              onClick={async () => {
-                setSessionTerminationNotice(null);
-                isSessionTerminated.current = false;
-                setIsLoggedIn(false);
-                setAuthScreen('landing');
-                try {
-                  await auth.signOut();
-                } catch (e) {}
-              }}
-              style={{
-                width: '100%',
-                padding: '11px 18px',
-                background: 'rgba(255, 255, 255, 0.08)',
-                color: '#94a3b8',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
-                borderRadius: '12px',
-                fontSize: '14px',
-                cursor: 'pointer'
-              }}
-            >
-              العودة للشاشة الرئيسية
-            </button>
+              <button
+                onClick={async () => {
+                  setSessionTerminationNotice(null);
+                  isSessionTerminated.current = false;
+                  setIsLoggedIn(false);
+                  setAuthScreen('landing');
+                  try {
+                    await auth.signOut();
+                  } catch (e) {}
+                }}
+                style={{
+                  width: '100%',
+                  padding: '11px 18px',
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  color: '#94a3b8',
+                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                  borderRadius: '12px',
+                  fontSize: '14px',
+                  cursor: 'pointer'
+                }}
+              >
+                العودة للشاشة الرئيسية
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      </>
     );
   }
 
@@ -8866,30 +9035,39 @@ export default function App() {
 
     if (authScreen === 'landing') {
       return (
-        <LandingScreen
-          onStartFree={() => setAuthScreen('register')}
-          onLogin={() => setAuthScreen('login')}
-        />
+        <>
+          {renderGlobalToastOverlay()}
+          <LandingScreen
+            onStartFree={() => setAuthScreen('register')}
+            onLogin={() => setAuthScreen('login')}
+          />
+        </>
       );
     }
 
     if (authScreen === 'login') {
       return (
-        <SigninScreen
-          onSuccess={handleSelectAccount}
-          onNavigateToRegister={() => setAuthScreen('register')}
-          onNavigateToLanding={() => setAuthScreen('landing')}
-        />
+        <>
+          {renderGlobalToastOverlay()}
+          <SigninScreen
+            onSuccess={handleSelectAccount}
+            onNavigateToRegister={() => setAuthScreen('register')}
+            onNavigateToLanding={() => setAuthScreen('landing')}
+          />
+        </>
       );
     }
 
     if (authScreen === 'register') {
       return (
-        <RegisterScreen
-          onSuccess={handleSelectAccount}
-          onNavigateToLogin={() => setAuthScreen('login')}
-          onNavigateToLanding={() => setAuthScreen('landing')}
-        />
+        <>
+          {renderGlobalToastOverlay()}
+          <RegisterScreen
+            onSuccess={handleSelectAccount}
+            onNavigateToLogin={() => setAuthScreen('login')}
+            onNavigateToLanding={() => setAuthScreen('landing')}
+          />
+        </>
       );
     }
   }
@@ -10244,7 +10422,7 @@ export default function App() {
                 }} 
                 onClick={() => {
                   if (portDestroyed) {
-                    alert("⚠️ بيت السمك تعرض للقصف والاحتراق الشديد! أعد إعمار الميناء والأسطول لترميم المنشآت.");
+                    showToast("⚠️ بيت السمك تعرض للقصف والاحتراق الشديد! أعد إعمار الميناء والأسطول لترميم المنشآت.", 'warning');
                     return;
                   }
                   setFishStorageModal(true);
@@ -10341,7 +10519,7 @@ export default function App() {
                 }} 
                 onClick={() => {
                   if (portDestroyed) {
-                    alert("⚠️ بيت السفن والبرج تعرض للتفجير والاحتراق! أعد إعمار الميناء لترميم الترسانة والأسطول.");
+                    showToast("⚠️ بيت السفن والبرج تعرض للتفجير والاحتراق! أعد إعمار الميناء لترميم الترسانة والأسطول.", 'warning');
                     return;
                   }
                   setActiveTab('warehouse');
@@ -12655,37 +12833,52 @@ export default function App() {
 
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <button
-                    onClick={async () => {
+                    onClick={() => {
+                      const liveGold = goldRef.current;
                       if (donationAmount <= 0) {
-                        alert("الرجاء تحديد مبلغ دعم صحيح!");
+                        showToast("الرجاء تحديد مبلغ دعم صحيح!", 'warning');
                         return;
                       }
-                      if (gold < donationAmount) {
-                        alert("⚠️ رصيدك من الذهب لا يكفي لإتمام عملية التبرع!");
+                      if (liveGold < donationAmount) {
+                        showToast("⚠️ رصيدك من الذهب لا يكفي لإتمام عملية التبرع!", 'error');
                         return;
                       }
                       if (donationTargetPlayer.userId === auth.currentUser?.uid) {
-                        alert("⚠️ لا يمكنك إرسال ذهب لنفسك!");
+                        showToast("⚠️ لا يمكنك إرسال ذهب لنفسك!", 'warning');
+                        return;
+                      }
+                      if (!isNetworkOnline()) {
+                        notifyOfflineBlocked('التبرع بالذهب');
                         return;
                       }
 
-                      try {
-                        const targetUid = donationTargetPlayer.id || donationTargetPlayer.userId;
-                        const senderUid = auth.currentUser!.uid;
+                      const targetUid = donationTargetPlayer.id || donationTargetPlayer.userId;
+                      const targetUsername = donationTargetPlayer.username;
+                      const senderUid = auth.currentUser!.uid;
+                      const amountToSend = donationAmount;
+                      const prevGold = liveGold;
+                      const nextGold = Math.max(0, liveGold - amountToSend);
 
-                        await upsertUserDoc(targetUid, {}, { increments: { gold: donationAmount } });
+                      // تحديث فوري (0ms Optimistic UI)
+                      goldRef.current = nextGold;
+                      setGold(nextGold);
+                      setDonationTargetPlayer(null);
+                      showToast(`🪙 تم إرسال ${amountToSend.toLocaleString()} ذهب بنجاح إلى القبطان @${targetUsername}!`, 'success');
 
-                        await runSerializedUserDocOp(senderUid, () =>
-                          upsertUserDoc(senderUid, {}, { increments: { gold: -donationAmount } })
-                        );
-
-                        setGold(prev => Math.max(0, prev - donationAmount));
-                        showToast(`🪙 تم إرسال ${donationAmount.toLocaleString()} ذهب بنجاح إلى القبطان @${donationTargetPlayer.username}!`, 'success');
-                        setDonationTargetPlayer(null);
-                      } catch (err: any) {
-                        console.error("Error doing donation transfer: ", err);
-                        showToast("فشلت عملية التبرع: " + (err.message || 'خطأ في الاتصال'), 'error');
-                      }
+                      // المزامنة في الخلفية مع Supabase
+                      void (async () => {
+                        try {
+                          await upsertUserDoc(targetUid, {}, { increments: { gold: amountToSend } });
+                          await runSerializedUserDocOp(senderUid, () =>
+                            upsertUserDoc(senderUid, {}, { increments: { gold: -amountToSend } })
+                          );
+                        } catch (err: any) {
+                          console.error("Error doing donation transfer: ", err);
+                          goldRef.current = prevGold;
+                          setGold(prevGold);
+                          showToast("فشلت عملية التبرع في السحابة، تم استرجاع رصيدك: " + (err.message || 'خطأ في الاتصال'), 'error');
+                        }
+                      })();
                     }}
                     style={{
                       flex: 1,
@@ -13062,7 +13255,7 @@ export default function App() {
 
                 <button 
                   onClick={() => {
-                    alert(`✨ تم إرسال طلب صداقة رسمي إلى القبطان @${inspectedPlayer.username} بنجاح!`);
+                    void handleSendFriendRequest(inspectedPlayer);
                   }}
                   style={{
                     background: 'linear-gradient(to bottom, #059669, #047857)',
@@ -14539,7 +14732,6 @@ export default function App() {
                         onClick={() => {
                           const validation = validateAttackOrSteal();
                           if (!validation.allowed) {
-                            alert(validation.message);
                             showToast(validation.message, 'error');
                             return;
                           }
@@ -14585,7 +14777,6 @@ export default function App() {
                           onClick={() => {
                             const validation = validateAttackOrSteal();
                             if (!validation.allowed) {
-                              alert(validation.message);
                               showToast(validation.message, 'error');
                               return;
                             }
@@ -14648,7 +14839,6 @@ export default function App() {
                         onClick={() => {
                           const validation = validateAttackOrSteal();
                           if (!validation.allowed) {
-                            alert(validation.message);
                             showToast(validation.message, 'error');
                             return;
                           }
@@ -14862,20 +15052,19 @@ export default function App() {
 
                     {/* Start Steal Button */}
                     <button
-                      onClick={async () => {
+                      onClick={() => {
                         // التحقق من شرط مستوى السفينة/السفن (مستوى 6 وما فوق)
                         const validation = validateAttackOrSteal(selectedOwnShipId);
                         if (!validation.allowed) {
-                          alert(validation.message);
                           showToast(validation.message, 'error');
                           return;
                         }
 
-                        const hasThief = !!crewServices.thief;
+                        const hasThief = !!crewServicesRef.current.thief;
                         
                         // 1. Check if player has Thief
                         if (!hasThief) {
-                          alert(`⚠️ يجب تعيين وتوظيف (السارق) على سفنك أولاً للتمكن من التسلل والسرقة من أساطيل وقراصنة الآخرين!`);
+                          showToast(`⚠️ يجب تعيين وتوظيف (السارق) على سفنك أولاً للتمكن من التسلل والسرقة!`, 'warning');
                           return;
                         }
 
@@ -14883,7 +15072,7 @@ export default function App() {
                         const lastSteal = stealCooldownsRef.current[targetUid] || 0;
                         const now = Date.now();
                         if (lastSteal && now - lastSteal < 60000) {
-                          alert(`⚠️ لا يمكنك سرقة هذا القبطان مجدداً إلا بعد مرور دقيقة واحدة للحماية!`);
+                          showToast(`⚠️ لا يمكنك سرقة هذا القبطان مجدداً إلا بعد مرور دقيقة واحدة للحماية!`, 'warning');
                           return;
                         }
 
@@ -14892,53 +15081,59 @@ export default function App() {
 
                         const hasPolice = !!(inspectedPlayer.crewServices?.police || inspectedPlayer.crewServices?.cop);
 
-                        // 2. Hard Counter: If target has Cop, theft is 100% BLOCKED ("مايقدر يسرق تسرقه")
+                        // 2. Hard Counter: If target has Cop, theft is 100% BLOCKED
                         if (hasPolice) {
                           sendSecureChatMessage(
                             'شرطة الميناء 👮',
                             '👮',
                             `👮 أحبط شرطي أسطول القبطان @${inspectedPlayer.username} محاولة تسلل وسرقة من قِبل لصوص القبطان @${username}! حماية الشرطي تمنع سرقة السفن تماماً.`
                           );
-                          showToast(`👮‍♂️ تصدى شرطي أسطول القبطان @${inspectedPlayer.username} لمحاولة التسلل والسرقة وأحبطها بالكامل! أسطول القبطان محمي 100% بالشرطي ولا يمكن سرقته.`, 'error');
+                          showToast(`👮‍♂️ تصدى شرطي أسطول القبطان @${inspectedPlayer.username} لمحاولة التسلل والسرقة وأحبطها بالكامل!`, 'error');
                           return;
                         }
 
-                        // 3. Target does NOT have Cop -> Steal succeeds!
+                        // 3. Target does NOT have Cop -> Steal succeeds immediately (0ms Optimistic UI)
                         const targetGold = inspectedPlayer.gold || 0;
                         const maxStolen = Math.min(150000, Math.max(2000, Math.floor(targetGold * 0.15)));
                         const amount = Math.floor(2000 + Math.random() * maxStolen);
-                        
-                        setGold(prev => prev + amount);
+                        const prevGold = goldRef.current;
+                        const nextGold = prevGold + amount;
+                        const targetUsername = inspectedPlayer.username || '';
 
-                        try {
-                          // Update attacker's own user document in Supabase
-                          if (auth.currentUser) {
-                            const uid = auth.currentUser.uid;
-                            await runSerializedUserDocOp(uid, () =>
-                              upsertUserDoc(
-                                uid,
-                                { stealCooldowns: { ...stealCooldownsRef.current } },
-                                { increments: { gold: amount } }
-                              )
+                        goldRef.current = nextGold;
+                        setGold(nextGold);
+                        showToast(`🎉 نجحت عملية السرقة والتسلل! استولى سارق أسطولك على 🪙 ${amount.toLocaleString()} ذهبة من أسطول القبطان @${targetUsername}!`, 'success');
+
+                        void (async () => {
+                          try {
+                            if (auth.currentUser) {
+                              const uid = auth.currentUser.uid;
+                              await runSerializedUserDocOp(uid, () =>
+                                upsertUserDoc(
+                                  uid,
+                                  { stealCooldowns: { ...stealCooldownsRef.current } },
+                                  { increments: { gold: amount } }
+                                )
+                              );
+                            }
+
+                            await createHarborEvent(targetUid, 'STEAL', {
+                              amount,
+                              targetName: targetUsername
+                            });
+
+                            sendSecureChatMessage(
+                              'السارق 🏴‍☠️',
+                              '🥷',
+                              `🏴‍☠️ نجحت عملية السرقة والتسلل! استولى لصوص القبطان @${username} على 🪙 ${amount.toLocaleString()} ذهبة من أسطول القبطان @${targetUsername} لعدم وجود شرطي يحميه!`
                             );
+                          } catch (e) {
+                            console.error(e);
+                            goldRef.current = prevGold;
+                            setGold(prevGold);
+                            showToast('⚠️ تعذر تسجيل عملية السرقة في السحابة.', 'error');
                           }
-
-                          // Secure collection-based dispatch to /harborEvents
-                          await createHarborEvent(targetUid, 'STEAL', {
-                            amount,
-                            targetName: inspectedPlayer.username || ''
-                          });
-
-                          sendSecureChatMessage(
-                            'السارق 🏴‍☠️',
-                            '🥷',
-                            `🏴‍☠️ نجحت عملية السرقة والتسلل! استولى لصوص القبطان @${username} على 🪙 ${amount.toLocaleString()} ذهبة من أسطول القبطان @${inspectedPlayer.username} لعدم وجود شرطي يحميه!`
-                          );
-
-                          showToast(`🎉 نجحت عملية السرقة والتسلل! استولى سارق أسطولك على 🪙 ${amount.toLocaleString()} ذهبة من أسطول القبطان @${inspectedPlayer.username}!`, 'success');
-                        } catch (e) {
-                          console.error(e);
-                        }
+                        })();
                       }}
                       style={{
                         background: 'linear-gradient(to bottom, #ca8a04, #a16207)',
@@ -15084,7 +15279,7 @@ export default function App() {
                                           return current < max;
                                         });
                                         if (!anyNeedsHeal) {
-                                          alert(`⚠️ جميع سفن القبطان سليمة بالكامل بنسبة 100% ولا تحتاج إلى صيانة أسطورية!`);
+                                          showToast(`⚠️ جميع سفن القبطان سليمة بالكامل بنسبة 100% ولا تحتاج إلى صيانة أسطورية!`, 'info');
                                           return;
                                         }
                                       } else {
@@ -15092,16 +15287,18 @@ export default function App() {
                                         const maxHeart = getShipMaxHeart(normalizedSel);
                                         const currentHeart = typeof normalizedSel.heart === 'number' ? Math.min(Math.max(0, normalizedSel.heart), maxHeart) : (inspectedPlayer.portDestroyed ? 0 : maxHeart);
                                         if (currentHeart >= maxHeart) {
-                                          alert(`⚠️ هيكل السفينة سليم بالكامل بنسبة 100% ولا يحتاج إلى صيانة وإصلاح!`);
+                                          showToast(`⚠️ هيكل السفينة سليم بالكامل بنسبة 100% ولا يحتاج إلى صيانة وإصلاح!`, 'info');
                                           return;
                                         }
                                       }
 
-                                      // Deduct repairer count
-                                      setCrewServices(prev => ({
-                                        ...prev,
-                                        [rep.key]: Math.max(0, (prev[rep.key] || 0) - 1)
-                                      }));
+                                      // Deduct repairer count synchronously
+                                      const nextServices = {
+                                        ...crewServicesRef.current,
+                                        [rep.key]: Math.max(0, (crewServicesRef.current[rep.key] || 0) - 1)
+                                      };
+                                      crewServicesRef.current = nextServices;
+                                      setCrewServices(nextServices);
 
                                       if (isLegendary) {
                                         playLegendaryRepairSound();
@@ -15360,7 +15557,7 @@ export default function App() {
                         gap: '10px',
                         cursor: 'pointer',
                         whiteSpace: 'nowrap'
-                      }} onClick={() => alert("⚓ طاقمك جاهز للإبحار والصيد في مياهه الإقليمية!")}>
+                      }} onClick={() => showToast("⚓ طاقمك جاهز للإبحار والصيد في مياهه الإقليمية!", 'info')}>
                         <span style={{ fontSize: '34px' }}>⚓</span>
                         <span>تصيد في البحر</span>
                       </div>
@@ -15379,13 +15576,12 @@ export default function App() {
                     onClick={() => {
                       const validation = validateAttackOrSteal();
                       if (!validation.allowed) {
-                        alert(validation.message);
                         showToast(validation.message, 'error');
                         return;
                       }
                       const qty = weapons.adBomb || weapons.emp_bomb || 0;
                       if (qty <= 0) {
-                        alert("❌ لا تملك هذا السلاح!");
+                        showToast("❌ لا تملك هذا السلاح!", 'error');
                         return;
                       }
                       setShowWeaponSelector(false);
@@ -15441,7 +15637,7 @@ export default function App() {
                     onClick={() => {
                       const qty = weapons.atomicBomb || weapons.nuke_bomb || 0;
                       if (qty <= 0) {
-                        alert("❌ لا تملك هذا السلاح الفتاك!");
+                        showToast("❌ لا تملك هذا السلاح الفتاك!", 'error');
                         return;
                       }
                       setShowWeaponSelector(false);
@@ -15497,7 +15693,7 @@ export default function App() {
                     onClick={() => {
                       const qty = weapons.smallRocket || weapons.small_missile || 0;
                       if (qty <= 0) {
-                        alert("❌ لا تملك قذائف من هذا السلاح!");
+                        showToast("❌ لا تملك قذائف من هذا السلاح!", 'error');
                         return;
                       }
                       setShowWeaponSelector(false);
@@ -15553,7 +15749,7 @@ export default function App() {
                     onClick={() => {
                       const qty = weapons.mediumRocket || weapons.medium_missile || 0;
                       if (qty <= 0) {
-                        alert("❌ لا تملك قذائف من هذا السلاح!");
+                        showToast("❌ لا تملك قذائف من هذا السلاح!", 'error');
                         return;
                       }
                       setShowWeaponSelector(false);
@@ -15609,7 +15805,7 @@ export default function App() {
                     onClick={() => {
                       const qty = weapons.largeRocket || weapons.large_missile || 0;
                       if (qty <= 0) {
-                        alert("❌ لا تملك قذائف من هذا السلاح!");
+                        showToast("❌ لا تملك قذائف من هذا السلاح!", 'error');
                         return;
                       }
                       setShowWeaponSelector(false);
@@ -15743,7 +15939,7 @@ export default function App() {
                   <button 
                     onClick={async () => {
                       if (!globalMessageText.trim()) {
-                        alert("⚠️ الرجاء كتابة نص الرسالة أولاً!");
+                        showToast("⚠️ الرجاء كتابة نص الرسالة أولاً!", 'warning');
                         return;
                       }
                       try {
@@ -16994,104 +17190,97 @@ export default function App() {
           redGems={redGems}
           fishInventory={fishInventory}
           onClose={() => setFishStorageModal(false)}
-          onUpgrade={async () => {
+          onUpgrade={() => {
             if (!isNetworkOnline()) {
               notifyOfflineBlocked('ترقية بيت السمك');
               return;
             }
-            const cost = fishStorageLevel * 500;
-            if (fishStorageLevel >= 31) {
-              alert('لقد وصلت للحد الأقصى من المستويات (المستوى 31)! السعة القصوى 24,000,000.');
+            const liveLevel = fishStorageLevelRef.current;
+            const liveGold = goldRef.current;
+            const cost = liveLevel * 500;
+            if (liveLevel >= 31) {
+              showToast('لقد وصلت للحد الأقصى من المستويات (المستوى 31)! السعة القصوى 24,000,000.', 'info');
               return;
             }
-            if (gold < cost) {
-              alert(`الذهب غير كافٍ! تحتاج إلى ${cost.toLocaleString()} 🪙 ذهب لترقية بيت السمك إلى المستوى ${fishStorageLevel + 1}.`);
+            if (liveGold < cost) {
+              showToast(`الذهب غير كافٍ! تحتاج إلى ${cost.toLocaleString()} 🪙 ذهب لترقية بيت السمك إلى المستوى ${liveLevel + 1}.`, 'error');
               return;
             }
 
-            const nextLevel = fishStorageLevel + 1;
-            const res = await executeFinancialTransaction({
+            const nextLevel = liveLevel + 1;
+            const nextGold = Math.max(0, liveGold - cost);
+            dispatchOptimisticFinancialTransaction({
               goldDelta: -cost,
               fishStorageLevel: nextLevel,
               reason: `ترقية بيت السمك إلى المستوى ${nextLevel}`,
-              onLocalApply: () => {
-                setGold(prev => prev - cost);
+              onOptimisticApply: () => {
+                goldRef.current = nextGold;
+                fishStorageLevelRef.current = nextLevel;
+                setGold(nextGold);
                 setFishStorageLevel(nextLevel);
+                window.dispatchEvent(new CustomEvent('spawn-pirate-particles', {
+                  detail: { x: window.innerWidth / 2, y: window.innerHeight / 2, type: 'gold-gain', count: 25 }
+                }));
+                showToast(`🎉 تم ترقية بيت السمك بنجاح إلى المستوى ${nextLevel}!`, 'success');
               }
             });
-
-            if (res.success) {
-              if (typeof res.newGold === 'number') {
-                setGold(res.newGold);
-              }
-              setFishStorageLevel(nextLevel);
-              window.dispatchEvent(new CustomEvent('spawn-pirate-particles', {
-                detail: { x: window.innerWidth / 2, y: window.innerHeight / 2, type: 'gold-gain', count: 25 }
-              }));
-              alert(`🎉 تم ترقية بيت السمك بنجاح إلى المستوى ${nextLevel} عبر المعاملة الذرية!`);
-            }
           }}
-          onSellFish={async (fishName, amount, totalEarned) => {
+          onSellFish={(fishName, amount, totalEarned) => {
             if (!isNetworkOnline()) {
               notifyOfflineBlocked(`بيع سمك ${fishName}`);
               return;
             }
 
-            const currentCount = fishInventory[fishName] || 0;
+            const liveInv = fishInventoryRef.current;
+            const currentCount = liveInv[fishName] || 0;
             const newCount = Math.max(0, currentCount - amount);
-            const nextInv = { ...fishInventory };
+            const nextInv = { ...liveInv };
             if (newCount > 0) {
               nextInv[fishName] = newCount;
             } else {
               delete nextInv[fishName];
             }
+            const nextGold = goldRef.current + totalEarned;
 
-            const res = await executeFinancialTransaction({
+            dispatchOptimisticFinancialTransaction({
               goldDelta: totalEarned,
               fishInventory: nextInv,
               reason: `بيع ${amount.toLocaleString()} من سمك ${fishName}`,
-              onLocalApply: () => {
+              onOptimisticApply: () => {
+                fishInventoryRef.current = nextInv;
+                goldRef.current = nextGold;
                 setFishInventory(nextInv);
-                setGold(prev => prev + totalEarned);
+                setGold(nextGold);
+                window.dispatchEvent(new CustomEvent('spawn-pirate-particles', {
+                  detail: { x: window.innerWidth / 2, y: window.innerHeight / 2, type: 'gold-gain', count: 30 }
+                }));
+                showToast(`🪙 تم بيع ${amount.toLocaleString()} من سمك ${fishName} (+${totalEarned.toLocaleString()} ذهب)!`, 'success');
               }
             });
-
-            if (res.success) {
-              if (typeof res.newGold === 'number') {
-                setGold(res.newGold);
-              }
-              setFishInventory(nextInv);
-              window.dispatchEvent(new CustomEvent('spawn-pirate-particles', {
-                detail: { x: window.innerWidth / 2, y: window.innerHeight / 2, type: 'gold-gain', count: 30 }
-              }));
-            }
           }}
-          onSellAllFish={async (totalEarned) => {
+          onSellAllFish={(totalEarned) => {
             if (!isNetworkOnline()) {
               notifyOfflineBlocked('بيع كل الأسماك');
               return;
             }
 
             const emptyInv: Record<string, number> = {};
-            const res = await executeFinancialTransaction({
+            const nextGold = goldRef.current + totalEarned;
+            dispatchOptimisticFinancialTransaction({
               goldDelta: totalEarned,
               fishInventory: emptyInv,
               reason: `بيع كل الأسماك بالمخزن بمبلغ ${totalEarned.toLocaleString()} ذهب`,
-              onLocalApply: () => {
+              onOptimisticApply: () => {
+                fishInventoryRef.current = emptyInv;
+                goldRef.current = nextGold;
                 setFishInventory(emptyInv);
-                setGold(prev => prev + totalEarned);
+                setGold(nextGold);
+                window.dispatchEvent(new CustomEvent('spawn-pirate-particles', {
+                  detail: { x: window.innerWidth / 2, y: window.innerHeight / 2, type: 'gold-gain', count: 40 }
+                }));
+                showToast(`🪙 تم بيع جميع الأسماك بنجاح (+${totalEarned.toLocaleString()} ذهب)!`, 'success');
               }
             });
-
-            if (res.success) {
-              if (typeof res.newGold === 'number') {
-                setGold(res.newGold);
-              }
-              setFishInventory(emptyInv);
-              window.dispatchEvent(new CustomEvent('spawn-pirate-particles', {
-                detail: { x: window.innerWidth / 2, y: window.innerHeight / 2, type: 'gold-gain', count: 40 }
-              }));
-            }
           }}
         />
       )}
@@ -17442,7 +17631,7 @@ export default function App() {
         onOpenShop={() => setActiveTab('shop')}
         onOpenFishStorage={() => {
           if (portDestroyed) {
-            alert("⚠️ بيت السمك تعرض للقصف والاحتراق الشديد! أعد إعمار الميناء والأسطول لترميم المنشآت.");
+            showToast("⚠️ بيت السمك تعرض للقصف والاحتراق الشديد! أعد إعمار الميناء والأسطول لترميم المنشآت.", 'warning');
             return;
           }
           setFishStorageModal(true);
@@ -17624,19 +17813,23 @@ export default function App() {
           </div>
           <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
             <button
-              onClick={async () => {
+              onClick={() => {
                 const REBUILD_COST_GEMS = 200;
-                if (gems < REBUILD_COST_GEMS) {
-                  alert(`❌ لا تملك جواهر كافية! تكلفة إعادة إعمار الميناء وترميم الأسطول هي ${REBUILD_COST_GEMS} 💎 جوهرة.\nرصيدك الحالي: ${gems.toLocaleString()} 💎`);
+                const liveGems = gemsRef.current;
+                const liveShips = shipsRef.current;
+                if (liveGems < REBUILD_COST_GEMS) {
+                  showToast(`❌ لا تملك جواهر كافية! تكلفة إعادة إعمار الميناء وترميم الأسطول هي ${REBUILD_COST_GEMS} 💎 جوهرة.`, 'error');
+                  return;
+                }
+                if (!isNetworkOnline()) {
+                  notifyOfflineBlocked('إعادة إعمار الميناء');
                   return;
                 }
 
-                const newGems = Math.max(0, gems - REBUILD_COST_GEMS);
-                setGems(newGems);
-
-                setPortDestroyed(false);
-
-                const restoredShips = ships.map(s => {
+                const prevGems = liveGems;
+                const prevShips = liveShips;
+                const newGems = Math.max(0, liveGems - REBUILD_COST_GEMS);
+                const restoredShips = liveShips.map(s => {
                   const maxH = getShipMaxHeart(s);
                   return {
                     ...s,
@@ -17647,14 +17840,18 @@ export default function App() {
                     moving: false
                   };
                 });
+
+                // تحديث فوري (0ms Optimistic UI)
+                gemsRef.current = newGems;
+                shipsRef.current = restoredShips;
+                setGems(newGems);
+                setPortDestroyed(false);
                 setShips(restoredShips);
 
-                // Cancel any pending auto-save to avoid race conditions
                 if (saveTimeoutRef.current) {
                   clearTimeout(saveTimeoutRef.current);
                 }
 
-                // Synchronize lastDbData immediately
                 if (lastDbData.current) {
                   lastDbData.current = {
                     ...lastDbData.current,
@@ -17664,24 +17861,28 @@ export default function App() {
                   };
                 }
 
-                // Explicit direct persistence to Supabase via serialized queue
-                if (auth.currentUser) {
-                  try {
-                    const uid = auth.currentUser.uid;
-                    await runSerializedUserDocOp(uid, () =>
-                      upsertUserDoc(uid, {
-                        portDestroyed: false,
-                        ships: restoredShips,
-                        gems: newGems,
-                        updatedAt: new Date().toISOString()
-                      })
-                    );
-                  } catch (e) {
-                    console.error("[Supabase Port Rebuild Save Error]:", e);
-                  }
-                }
+                showToast(`🎉 تم إعادة إعمار الميناء وصيانة كافة سفن الأسطول بنجاح! تم خصم ${REBUILD_COST_GEMS} 💎 جوهرة.`, 'success');
 
-                showToast(`🎉 تم إعادة إعمار الميناء وصيانة كافة سفن الأسطول بنجاح! تم خصم ${REBUILD_COST_GEMS} 💎 جوهرة، وأسطولك جاهز للإبحار.`, 'success');
+                // مزامنة Supabase في الخلفية
+                if (auth.currentUser) {
+                  const uid = auth.currentUser.uid;
+                  void runSerializedUserDocOp(uid, () =>
+                    upsertUserDoc(uid, {
+                      portDestroyed: false,
+                      ships: restoredShips,
+                      gems: newGems,
+                      updatedAt: new Date().toISOString()
+                    })
+                  ).catch((e) => {
+                    console.error("[Supabase Port Rebuild Save Error]:", e);
+                    gemsRef.current = prevGems;
+                    shipsRef.current = prevShips;
+                    setGems(prevGems);
+                    setPortDestroyed(true);
+                    setShips(prevShips);
+                    showToast('⚠️ تعذر حفظ إعادة الإعمار في السحابة، تم التراجع.', 'error');
+                  });
+                }
               }}
               style={{
                 background: 'linear-gradient(to bottom, #22c55e, #15803d)',
@@ -17892,7 +18093,7 @@ export default function App() {
                     key={ship.id}
                     onClick={() => {
                       if (isAlreadyThisLevel) {
-                        alert('⚠️ هذا القارب يمتلك نفس هذا المستوى بالفعل! يرجى اختيار إحدى سفنك الأخرى لتنزيل هذا المستوى عليها، حيث يمكنك امتلاك حتى 3 سفن بنفس المستوى.');
+                        showToast('⚠️ هذا القارب يمتلك نفس هذا المستوى بالفعل! اختر سفينة أخرى.', 'warning');
                         return;
                       }
                       confirmUpgradeShip(ship.id, upgradeTargetSpec);
@@ -18097,37 +18298,7 @@ export default function App() {
       )}
 
       {/* Global Toast Notification across all tabs */}
-      {settingsToast && (
-        <div
-          className="harbor-combat-layer"
-          style={{
-            position: 'fixed',
-            top: '20px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 999999,
-            background: settingsToast.type === 'success'
-              ? 'linear-gradient(135deg, #10b981, #059669)'
-              : settingsToast.type === 'info' || settingsToast.type === 'warning'
-              ? 'linear-gradient(135deg, #f59e0b, #d97706)'
-              : 'linear-gradient(135deg, #ef4444, #dc2626)',
-            color: '#fff',
-            padding: '12px 24px',
-            borderRadius: '12px',
-            fontWeight: 'bold',
-            fontSize: '13px',
-            boxShadow: '0 10px 30px rgba(0,0,0,0.5), 0 0 10px rgba(255,255,255,0.2)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            animation: 'fade-in-scale 0.25s ease-out',
-            direction: 'rtl'
-          }}
-        >
-          <span>{settingsToast.type === 'success' ? '✅' : settingsToast.type === 'info' || settingsToast.type === 'warning' ? '⚠️' : '❌'}</span>
-          <span>{settingsToast.message}</span>
-        </div>
-      )}
+      {renderGlobalToastOverlay()}
 
       {/* Global In-Game Real-time Event Notification / Toast Banner */}
       <InGameNotificationBanner
