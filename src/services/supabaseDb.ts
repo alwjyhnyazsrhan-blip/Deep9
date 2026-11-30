@@ -92,8 +92,12 @@ export function userDocToRow(uid: string, docData: Record<string, any>): Record<
       ? Math.round(docData.level)
       : Math.max(1, Math.floor(Math.sqrt(Math.max(0, expVal)) / 10) + 1);
 
-  const goldVal = Math.max(0, Math.round(Number(docData.gold) || 0));
-  const gemsVal = Math.max(0, Math.round(Number(docData.gems) || 0));
+  const goldVal = docData.gold !== undefined && docData.gold !== null && !isNaN(Number(docData.gold))
+    ? Math.max(0, Math.round(Number(docData.gold)))
+    : 500;
+  const gemsVal = docData.gems !== undefined && docData.gems !== null && !isNaN(Number(docData.gems))
+    ? Math.max(0, Math.round(Number(docData.gems)))
+    : 25;
 
   const normalizedData = {
     ...docData,
