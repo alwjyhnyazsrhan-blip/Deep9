@@ -222,6 +222,7 @@ export async function upsertUserDoc(
     fullPayload?: boolean;
     increments?: Record<string, number>;
     skipReadIfAbsent?: boolean;
+    mustExist?: boolean;
   }
 ): Promise<Record<string, any>> {
   if (!uid) throw new Error('Missing uid for upsertUserDoc');
@@ -240,6 +241,8 @@ export async function upsertUserDoc(
     }
     if (existingRow) {
       existingDoc = rowToUserDoc(existingRow) || {};
+    } else if (options?.mustExist) {
+      throw new Error(`[Supabase upsertUserDoc] Row for user ${uid} does not exist in public.users.`);
     }
   }
 
@@ -288,7 +291,8 @@ export async function deleteUserDoc(uid: string): Promise<void> {
 export function subscribeToUserDoc(
   uid: string,
   onData: (data: Record<string, any>) => void,
-  onError?: (err: any) => void
+  onError?: (err: any) => void,
+  onDelete?: () => void
 ): () => void {
   if (!uid) return () => {};
 
@@ -304,7 +308,13 @@ export function subscribeToUserDoc(
         filter: `id=eq.${uid}`,
       },
       (payload) => {
-        if (payload.eventType === 'DELETE') return;
+        if (payload.eventType === 'DELETE') {
+          console.warn(`[Supabase UserDoc Realtime] User doc ${uid} was DELETED from database.`);
+          if (onDelete) {
+            onDelete();
+          }
+          return;
+        }
         const row = payload.new as any;
         if (!row) return;
         const parsed = rowToUserDoc(row);
@@ -329,7 +339,8 @@ export function subscribeToUserDoc(
 
 export function subscribeToAllUsers(
   onList: (users: Record<string, any>[]) => void,
-  onError?: (err: any) => void
+  onError?: (err: any) => void,
+  onUserDeleted?: (deletedId: string) => void
 ): () => void {
   let isMounted = true;
   const usersMap = new Map<string, Record<string, any>>();
@@ -360,7 +371,12 @@ export function subscribeToAllUsers(
       if (!isMounted) return;
       if (payload.eventType === 'DELETE') {
         const oldId = (payload.old as any)?.id;
-        if (oldId) usersMap.delete(String(oldId));
+        if (oldId) {
+          usersMap.delete(String(oldId));
+          if (onUserDeleted) {
+            onUserDeleted(String(oldId));
+          }
+        }
         emit();
         return;
       }

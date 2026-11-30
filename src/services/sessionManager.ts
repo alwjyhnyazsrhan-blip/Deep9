@@ -133,15 +133,18 @@ export async function registerNewUserSession(userId: string): Promise<{ sessionI
   setLocalSessionId(newSessionId);
 
   try {
-    await upsertUserDoc(userId, {
-      currentSessionId: newSessionId,
-      currentDeviceId: deviceId,
-      sessionStatus: 'ACTIVE',
-      lastLoginDevice: deviceInfo,
-      lastLoginAt: now,
-      sessionUpdatedAt: now,
-      updatedAt: now,
-    });
+    const existing = await getUserDoc(userId);
+    if (existing) {
+      await upsertUserDoc(userId, {
+        currentSessionId: newSessionId,
+        currentDeviceId: deviceId,
+        sessionStatus: 'ACTIVE',
+        lastLoginDevice: deviceInfo,
+        lastLoginAt: now,
+        sessionUpdatedAt: now,
+        updatedAt: now,
+      });
+    }
   } catch (error: any) {
     console.error('[SESSION] Error registering session in Supabase:', error?.message || error, error);
   }
@@ -161,6 +164,11 @@ export async function recoverSessionFromDevice(
   const now = new Date().toISOString();
 
   setLocalSessionId(newSessionId);
+
+  const existing = await getUserDoc(userId);
+  if (!existing) {
+    return { sessionId: newSessionId, deviceId };
+  }
 
   const saved = await upsertUserDoc(userId, {
     currentSessionId: newSessionId,

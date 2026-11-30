@@ -385,7 +385,7 @@ export default function App() {
 
   const activeAuthUidRef = useRef<string | null>(null);
   const handleRecoverSessionRef = useRef<(() => Promise<void>) | null>(null);
-  const loadAndSubscribeUserDocRef = useRef<((user: any, opts?: { forceTakeoverSession?: boolean }) => Promise<void>) | null>(null);
+  const loadAndSubscribeUserDocRef = useRef<((user: any, opts?: { forceTakeoverSession?: boolean; isExplicitLogin?: boolean }) => Promise<void>) | null>(null);
   const handleRecoverSessionFromThisDevice = async () => {
     if (handleRecoverSessionRef.current) {
       await handleRecoverSessionRef.current();
@@ -3731,10 +3731,66 @@ export default function App() {
     }
   };
 
-  const loadAndSubscribeUserDoc = async (user: any, opts?: { forceTakeoverSession?: boolean }) => {
+  const isHandlingDeletionSignOutRef = useRef(false);
+  const handleImmediateSignOutOnDeletion = async (customMessage?: string) => {
+    if (isHandlingDeletionSignOutRef.current) return;
+    isHandlingDeletionSignOutRef.current = true;
+
+    console.warn('[Supabase Deletion Handler] Current user account was deleted from public.users. Performing immediate sign out...');
+
+    isDeletingAccount.current = true;
+    isLoadedFromFirebase.current = false;
+
+    // Clear auto-save timer immediately
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+    }
+
+    // Unsubscribe Realtime listeners
+    if (unsubUserSnapshot.current) {
+      try {
+        unsubUserSnapshot.current();
+      } catch {}
+      unsubUserSnapshot.current = null;
+    }
+
+    // Clear session data
+    clearLocalSessionId();
+    isSessionTerminated.current = false;
+    setSessionTerminationNotice(null);
+    setLoginInProgress(false);
+
+    // Reset local game state to defaults
+    resetStateToDefaults();
+    activeAuthUidRef.current = null;
+    setUserDocReadyUid(null);
+
+    // Sign out from Firebase Auth
+    try {
+      await auth.signOut();
+    } catch (err) {
+      console.error('[SignOut on Deletion Error]:', err);
+    }
+
+    // Redirect to login screen
+    setCurrentUser(null);
+    setIsLoggedIn(false);
+    setAuthScreen('login');
+    setLoadingFirebase(false);
+
+    showToast(customMessage || '⚠️ تم حذف الحساب من قاعدة البيانات. تم تسجيل الخروج فوراً.', 'warning');
+
+    setTimeout(() => {
+      isDeletingAccount.current = false;
+      isHandlingDeletionSignOutRef.current = false;
+    }, 2000);
+  };
+
+  const loadAndSubscribeUserDoc = async (user: any, opts?: { forceTakeoverSession?: boolean; isExplicitLogin?: boolean }) => {
     if (!user) return;
     const cleanEmail = (user.email || '').toLowerCase().trim();
-    const isActivelyLoggingIn = Boolean(opts?.forceTakeoverSession || isLoginInProgress());
+    const isActivelyLoggingIn = Boolean(opts?.forceTakeoverSession || opts?.isExplicitLogin || isLoginInProgress());
     if (unsubUserSnapshot.current) {
       try { unsubUserSnapshot.current(); } catch {}
       unsubUserSnapshot.current = null;
@@ -3779,6 +3835,10 @@ export default function App() {
         (err) => {
           console.error('[Supabase UserDoc Listener Error]:', err);
           setLoadingFirebase(false);
+        },
+        () => {
+          console.warn('[Realtime UserDoc DELETE] Current user row was deleted from public.users.');
+          void handleImmediateSignOutOnDeletion('⚠️ تم حذف الحساب من قاعدة البيانات. تم تسجيل الخروج فوراً.');
         }
       );
       unsubUserSnapshot.current = rawUnsub;
@@ -3878,6 +3938,12 @@ export default function App() {
         isLoadedFromFirebase.current = true;
         setUserDocReadyUid(user.uid);
       } else if (!isDeletingAccount.current) {
+        if (!isActivelyLoggingIn) {
+          console.warn('[Supabase DB Check] User row does not exist in public.users on load/refresh (deleted). Forcing immediate sign out...');
+          await handleImmediateSignOutOnDeletion('⚠️ لم يتم العثور على بيانات هذا الحساب في قاعدة البيانات (تم حذفه). تم تسجيل الخروج تلقائياً.');
+          return;
+        }
+
         // Check if this email already has an existing account doc under another UID
         const legacyMatch = cleanEmail ? await findBestLegacyAccountByEmail(cleanEmail, user.uid) : null;
 
@@ -4026,6 +4092,10 @@ export default function App() {
         },
         (err) => {
           console.error('[Supabase Recovery Listener Error]:', err);
+        },
+        () => {
+          console.warn('[Realtime Recovery UserDoc DELETE] Current user row was deleted from public.users.');
+          void handleImmediateSignOutOnDeletion('⚠️ تم حذف الحساب من قاعدة البيانات. تم تسجيل الخروج فوراً.');
         }
       );
 
@@ -4084,7 +4154,7 @@ export default function App() {
         userId: user.uid,
         ...currentData,
         updatedAt: new Date().toISOString()
-      }).catch((err) => {
+      }, { mustExist: true }).catch((err) => {
         console.error('[Supabase BeforeUnload Save Error]:', err);
       });
     };
@@ -4173,10 +4243,15 @@ export default function App() {
             userId: activeUid,
             ...currentData,
             updatedAt: new Date().toISOString()
-          });
+          }, { mustExist: true });
           lastDbData.current = currentData;
         });
-      } catch (error) {
+      } catch (error: any) {
+        if (error?.message && error.message.includes('does not exist in public.users')) {
+          console.warn('[Supabase Auto-Save] User row was deleted from public.users.');
+          void handleImmediateSignOutOnDeletion('⚠️ تم حذف الحساب من قاعدة البيانات. تم تسجيل الخروج فوراً.');
+          return;
+        }
         if (isVersionConflictError(error)) {
           console.error('[Supabase Auto-Save Version Conflict]:', error);
           return;
@@ -4607,6 +4682,13 @@ export default function App() {
       },
       (err: any) => {
         console.error('[Supabase Leaderboard Users Listener Error]:', err);
+      },
+      (deletedId: string) => {
+        const myUid = auth.currentUser?.uid || activeAuthUidRef.current;
+        if (myUid && (deletedId === myUid || deletedId === String(myUid))) {
+          console.warn('[Realtime Leaderboard Users DELETE] Current user row was deleted from public.users.');
+          void handleImmediateSignOutOnDeletion('⚠️ تم حذف الحساب من قاعدة البيانات. تم تسجيل الخروج فوراً.');
+        }
       }
     );
 
@@ -6077,7 +6159,7 @@ export default function App() {
     if (authUser) {
       await registerNewUserSession(authUser.uid);
       if (!isLoadedFromFirebase.current || activeAuthUidRef.current !== authUser.uid) {
-        await loadAndSubscribeUserDocRef.current?.(authUser, { forceTakeoverSession: true });
+        await loadAndSubscribeUserDocRef.current?.(authUser, { forceTakeoverSession: true, isExplicitLogin: true });
       }
     }
   };
@@ -6135,6 +6217,7 @@ export default function App() {
 
   // --- Handle Logout ---
   const handleLogout = async () => {
+    const wasLoaded = isLoadedFromFirebase.current;
     setActiveSettingsModal(null);
     setActiveTab('harbor');
     clearLocalSessionId();
@@ -6160,7 +6243,7 @@ export default function App() {
     const cleanEmail = (user?.email || '').toLowerCase().trim();
 
     // 1. Ensure latest player progress & achievements are securely preserved in Supabase database
-    if (user) {
+    if (user && wasLoaded) {
       try {
         const currentData = {
           userId: user.uid,
@@ -6169,7 +6252,7 @@ export default function App() {
           lastActive: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         };
-        await upsertUserDoc(user.uid, currentData);
+        await upsertUserDoc(user.uid, currentData, { mustExist: true });
       } catch (saveErr: any) {
         console.error('[Supabase Logout Snapshot Error]:', saveErr);
       }

@@ -155,6 +155,7 @@ export default function SigninScreen({ onSuccess, onNavigateToRegister, onNaviga
       if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password') {
         try {
           const { createUserWithEmailAndPassword, updateProfile } = await import('firebase/auth');
+          setLoginInProgress(true);
           const registerResult = await createUserWithEmailAndPassword(auth, googleEmailFallback.trim(), shadowPassword);
           
           if (registerResult.user) {
