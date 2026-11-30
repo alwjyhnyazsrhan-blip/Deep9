@@ -41,23 +41,43 @@ export function isOwnUserWriteEcho(uid: string, updatedAt?: string): boolean {
 
 export function rowToUserDoc(row: any): Record<string, any> | null {
   if (!row) return null;
-  const jsonData = row.data && typeof row.data === 'object' ? row.data : {};
+  const jsonData = row.data && typeof row.data === 'object' ? { ...row.data } : {};
+
+  const topGold = row.gold !== undefined && row.gold !== null && !isNaN(Number(row.gold)) ? Number(row.gold) : undefined;
+  const topGems = row.gems !== undefined && row.gems !== null && !isNaN(Number(row.gems)) ? Number(row.gems) : undefined;
+  const topLevel = row.level !== undefined && row.level !== null && !isNaN(Number(row.level)) ? Number(row.level) : undefined;
+  const topName = row.name ? String(row.name) : undefined;
+  const topAvatar = row.avatar ? String(row.avatar) : undefined;
+  const topEmail = row.email ? String(row.email) : undefined;
+  const topTribeId = row.tribe_id !== undefined ? row.tribe_id : undefined;
+
+  const gold = topGold !== undefined ? topGold : (typeof jsonData.gold === 'number' && !isNaN(jsonData.gold) ? jsonData.gold : 0);
+  const gems = topGems !== undefined ? topGems : (typeof jsonData.gems === 'number' && !isNaN(jsonData.gems) ? jsonData.gems : 0);
+  const level = topLevel !== undefined ? topLevel : (typeof jsonData.level === 'number' && !isNaN(jsonData.level) ? jsonData.level : undefined);
+  const username = topName !== undefined ? topName : (jsonData.username || jsonData.displayName || jsonData.name || '');
+  const avatar = topAvatar !== undefined ? topAvatar : (jsonData.avatar || jsonData.photoURL || '⚓');
+  const email = topEmail !== undefined ? topEmail : (jsonData.email || '');
+  const tribeId = topTribeId !== undefined ? topTribeId : jsonData.tribeId;
+
+  jsonData.gold = gold;
+  jsonData.gems = gems;
+  if (level !== undefined) jsonData.level = level;
+  if (username) jsonData.username = username;
+  if (avatar) jsonData.avatar = avatar;
+  if (email) jsonData.email = email;
+  if (tribeId !== undefined) jsonData.tribeId = tribeId;
+
   return {
     ...jsonData,
     id: String(row.id),
     userId: jsonData.userId || String(row.id),
-    username: jsonData.username || row.name || '',
-    email: String(jsonData.email || row.email || '').toLowerCase().trim(),
-    avatar: jsonData.avatar || row.avatar || '⚓',
-    gold: typeof jsonData.gold === 'number' ? jsonData.gold : typeof row.gold === 'number' ? Number(row.gold) : 0,
-    gems: typeof jsonData.gems === 'number' ? jsonData.gems : typeof row.gems === 'number' ? Number(row.gems) : 0,
-    level:
-      typeof jsonData.level === 'number'
-        ? jsonData.level
-        : typeof row.level === 'number'
-          ? Number(row.level)
-          : undefined,
-    tribeId: jsonData.tribeId !== undefined ? jsonData.tribeId : row.tribe_id || '',
+    username,
+    email: String(email).toLowerCase().trim(),
+    avatar,
+    gold,
+    gems,
+    level,
+    tribeId: tribeId || '',
     updatedAt: jsonData.updatedAt || row.updated_at || new Date().toISOString(),
   };
 }
@@ -68,15 +88,21 @@ export function userDocToRow(uid: string, docData: Record<string, any>): Record<
   const displayName = String(docData.username || docData.displayName || docData.name || 'قبطان').trim();
   const expVal = typeof docData.exp === 'number' ? docData.exp : 0;
   const computedLevel =
-    typeof docData.level === 'number' && docData.level > 0
+    typeof docData.level === 'number' && !isNaN(docData.level)
       ? Math.round(docData.level)
       : Math.max(1, Math.floor(Math.sqrt(Math.max(0, expVal)) / 10) + 1);
+
+  const goldVal = Math.max(0, Math.round(Number(docData.gold) || 0));
+  const gemsVal = Math.max(0, Math.round(Number(docData.gems) || 0));
 
   const normalizedData = {
     ...docData,
     userId: uid,
     email: cleanEmail,
     username: docData.username ?? displayName,
+    gold: goldVal,
+    gems: gemsVal,
+    level: computedLevel,
     updatedAt: nowIso,
   };
 
@@ -85,8 +111,8 @@ export function userDocToRow(uid: string, docData: Record<string, any>): Record<
     name: displayName,
     email: cleanEmail,
     avatar: String(docData.avatar || docData.photoURL || '⚓'),
-    gold: Math.max(0, Math.round(Number(docData.gold) || 0)),
-    gems: Math.max(0, Math.round(Number(docData.gems) || 0)),
+    gold: goldVal,
+    gems: gemsVal,
     level: computedLevel,
     tribe_id: docData.tribeId ? String(docData.tribeId) : null,
     data: normalizedData,
