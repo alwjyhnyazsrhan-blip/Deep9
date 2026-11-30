@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { ShipState } from '../types';
 import ShipImage, { getAllShipImageUrls } from './ShipImage';
 import ShipCrewMember, { CREW_VISUAL_MAP, sanitizeShipCrew } from './ShipCrewMember';
-import { SHOP_SHIPS, GOLD_COIN_ICON, getShipDataByLevel, ShipData, SHIP_BACKGROUND_IMAGE, FISH_REWARD_DATA, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, getFishImageUrl, getFishUnitPrice, normalizeShipEnergyToCargo } from '../data';
+import { SHOP_SHIPS, GOLD_COIN_ICON, getShipDataByLevel, ShipData, SHIP_BACKGROUND_IMAGE, FISH_REWARD_DATA, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, getFishImageUrl, getFishUnitPrice, normalizeShipEnergyToCargo, getShipHouseUpgradeCost } from '../data';
 import { dispatchOptimisticFinancialTransaction, emitToast, isNetworkOnline, notifyOfflineBlocked } from '../services/financialTransaction';
 import { SubmarineUpgradeModal } from './SubmarineUpgradeModal';
 import { preloadImageBatch } from '../utils/imagePreloader';
@@ -373,8 +373,7 @@ export default function ShipWarehouse({
 
               const liveGold = goldRef.current;
               const nextLvl = currentTowerLvl + 1;
-              const nextShipSpec = SHOP_SHIPS.find(s => s.level === nextLvl);
-              const upgradeCost = nextShipSpec ? Math.round(nextShipSpec.price * 0.8) : (nextLvl * 1000);
+              const upgradeCost = getShipHouseUpgradeCost(nextLvl);
 
               if (liveGold < upgradeCost) {
                 emitToast(`⚠️ الذهب غير كافٍ! تحتاج إلى 🪙 ${upgradeCost.toLocaleString('en-US')} ذهب لترقية بيت السفن إلى المستوى ${nextLvl}.`, 'error');
@@ -417,7 +416,7 @@ export default function ShipWarehouse({
           >
             <span>⚡ ترقية بيت السفن لـ ليفل {shipTowerLevel + 1}</span>
             <span style={{ color: '#fef08a', background: 'rgba(0,0,0,0.4)', padding: '4px 12px', borderRadius: '8px', fontSize: '18.5px' }}>
-              🪙 {(SHOP_SHIPS.find(s => s.level === shipTowerLevel + 1) ? Math.round((SHOP_SHIPS.find(s => s.level === shipTowerLevel + 1)?.price || 0) * 0.8) : (shipTowerLevel + 1) * 1000).toLocaleString('en-US')}
+              🪙 {getShipHouseUpgradeCost(shipTowerLevel + 1).toLocaleString('en-US')}
             </span>
           </button>
         )}
