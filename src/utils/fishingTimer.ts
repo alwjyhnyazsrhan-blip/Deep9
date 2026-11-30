@@ -6,7 +6,7 @@ export function parseDurationStrToMs(durationStr?: string, level = 0): number {
     durationStr ||
     getShipDataByLevel(level)?.withoutCrewFill ||
     SHOP_SHIPS.find((sp) => sp.level === level)?.durationStr ||
-    '00:30'
+    '2د'
   ).trim();
 
   // MM:SS format (e.g. "00:30", "01:00")
@@ -28,18 +28,20 @@ export function parseDurationStrToMs(durationStr?: string, level = 0): number {
     return Math.max(5000, Math.round((h * 3600 + m * 60 + s) * 1000));
   }
 
-  // Arabic format from shipsData (e.g. "2س 50د", "1س 52.5د", "1ي 1س", "2ي 32د", "25د")
+  // Arabic format from shipsData (e.g. "32د 30ث", "37د 30ث", "25د")
   const arDayMatch = raw.match(/(\d+(?:\.\d+)?)\s*ي/);
   const arHourMatch = raw.match(/(\d+(?:\.\d+)?)\s*س/);
   const arMinMatch = raw.match(/(\d+(?:\.\d+)?)\s*د/);
-  if (arDayMatch || arHourMatch || arMinMatch) {
+  const arSecMatch = raw.match(/(\d+(?:\.\d+)?)\s*ث/);
+  if (arDayMatch || arHourMatch || arMinMatch || arSecMatch) {
     const d = arDayMatch ? parseFloat(arDayMatch[1]) : 0;
     const h = arHourMatch ? parseFloat(arHourMatch[1]) : 0;
     const m = arMinMatch ? parseFloat(arMinMatch[1]) : 0;
-    return Math.max(5000, Math.round((d * 86400 + h * 3600 + m * 60) * 1000));
+    const s = arSecMatch ? parseFloat(arSecMatch[1]) : 0;
+    return Math.max(5000, Math.round((d * 86400 + h * 3600 + m * 60 + s) * 1000));
   }
 
-  return 30000;
+  return 120000;
 }
 
 export function getShipFishingDurationMs(

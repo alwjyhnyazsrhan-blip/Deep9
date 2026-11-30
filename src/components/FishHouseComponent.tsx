@@ -193,28 +193,28 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
     return Object.values(displayInventory).reduce((sum: number, val: number) => sum + val, 0);
   }, [displayInventory]);
 
-  // Base value calculation (capped at 30 max for single piece price)
+  // Base value calculation (supports full price tiers including 31-36 gold)
   const getFishUnitVal = (name: string) => {
     const trimmed = name.trim();
     const inlinePriceMatch = trimmed.match(/\((\d+)\s*🪙?\)/);
     if (inlinePriceMatch) {
       const parsedPrice = Number(inlinePriceMatch[1]);
       if (!Number.isNaN(parsedPrice) && parsedPrice > 0) {
-        return Math.min(30, parsedPrice);
+        return parsedPrice;
       }
     }
-    if (FISH_REWARD_DATA[trimmed]) return Math.min(30, FISH_REWARD_DATA[trimmed].valPerFish);
+    if (FISH_REWARD_DATA[trimmed]) return FISH_REWARD_DATA[trimmed].valPerFish;
     const stripped = trimmed
       .replace(/\([^)]*\)/g, '')
       .replace(/⭐+/g, '')
       .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '')
       .replace(/\s+/g, ' ')
       .trim();
-    if (FISH_REWARD_DATA[stripped]) return Math.min(30, FISH_REWARD_DATA[stripped].valPerFish);
+    if (FISH_REWARD_DATA[stripped]) return FISH_REWARD_DATA[stripped].valPerFish;
     const noAl = stripped.replace(/^ال/, '').trim();
-    if (FISH_REWARD_DATA[noAl]) return Math.min(30, FISH_REWARD_DATA[noAl].valPerFish);
+    if (FISH_REWARD_DATA[noAl]) return FISH_REWARD_DATA[noAl].valPerFish;
     const withAl = `ال${noAl}`;
-    if (FISH_REWARD_DATA[withAl]) return Math.min(30, FISH_REWARD_DATA[withAl].valPerFish);
+    if (FISH_REWARD_DATA[withAl]) return FISH_REWARD_DATA[withAl].valPerFish;
     return 1;
   };
 

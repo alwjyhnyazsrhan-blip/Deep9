@@ -273,6 +273,9 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
                 <p className="text-sm sm:text-base text-slate-300 max-w-lg">
                   {currentSpec?.description}
                 </p>
+                <div className="text-xs sm:text-sm text-sky-300 font-bold tabular-nums">
+                  السعة بدون الحظ: {(currentSpec?.cargo || 150000).toLocaleString('en-US')} | مع الحظ: {((currentSpec?.cargo || 150000) * 2).toLocaleString('en-US')} سمكة
+                </div>
                 {currentFishInfo && (
                   <div className="w-full max-w-md mt-1 rounded-2xl border border-amber-400/50 bg-[#0d1930] p-3 flex items-center gap-3 text-right">
                     <img
@@ -286,7 +289,7 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
                         سعر القطعة: {currentFishInfo.priceLabel}
                       </div>
                       <div className="text-[11px] text-emerald-300 font-bold mt-0.5">
-                        أعلى سعر للقطعة الواحدة: 30 ذهب
+                        أعلى سعر للقطعة الواحدة: {currentFishInfo.maxPrice} ذهب
                       </div>
                     </div>
                   </div>
@@ -306,8 +309,8 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
                   <div className="mt-2 text-base font-black text-white text-center">
                     {getSubmarineDisplayTier(currentLevel)}
                   </div>
-                  <div className="text-xs text-sky-300 font-bold mt-1 tabular-nums">
-                    السعة: {(currentSpec?.cargo || 125000).toLocaleString('en-US')} سمكة
+                  <div className="text-xs text-sky-300 font-bold mt-1 tabular-nums text-center">
+                    بدون الحظ: {(currentSpec?.cargo || 100000).toLocaleString('en-US')} | مع الحظ: {((currentSpec?.cargo || 100000) * 2).toLocaleString('en-US')}
                   </div>
                   {currentFishInfo && (
                     <div className="w-full mt-3 rounded-xl bg-[#081022] border border-sky-500/35 p-2 flex items-center gap-2.5 text-right">
@@ -349,8 +352,8 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
                   <div className="mt-2 text-base font-black text-amber-200 text-center">
                     {getSubmarineDisplayTier(rule.toLevel)}
                   </div>
-                  <div className="text-xs text-emerald-300 font-bold mt-1 tabular-nums">
-                    السعة: {(nextSpec.cargo || 155000).toLocaleString('en-US')} سمكة
+                  <div className="text-xs text-emerald-300 font-bold mt-1 tabular-nums text-center">
+                    بدون الحظ: {(nextSpec.cargo || 108000).toLocaleString('en-US')} | مع الحظ: {((nextSpec.cargo || 108000) * 2).toLocaleString('en-US')}
                   </div>
                   {nextFishInfo && (
                     <div className="w-full mt-3 rounded-xl bg-[#091229] border border-amber-400/45 p-2 flex items-center gap-2.5 text-right">

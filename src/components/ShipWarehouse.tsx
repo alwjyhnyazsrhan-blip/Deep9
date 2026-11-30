@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ShipState } from '../types';
 import ShipImage from './ShipImage';
 import ShipCrewMember, { CREW_VISUAL_MAP, sanitizeShipCrew } from './ShipCrewMember';
-import { SHOP_SHIPS, GOLD_COIN_ICON, getShipDataByLevel, ShipData, SHIP_BACKGROUND_IMAGE, FISH_REWARD_DATA, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, getFishImageUrl, normalizeShipEnergyToCargo } from '../data';
+import { SHOP_SHIPS, GOLD_COIN_ICON, getShipDataByLevel, ShipData, SHIP_BACKGROUND_IMAGE, FISH_REWARD_DATA, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, getFishImageUrl, getFishUnitPrice, normalizeShipEnergyToCargo } from '../data';
 import { executeFinancialTransaction, isNetworkOnline, notifyOfflineBlocked } from '../services/financialTransaction';
 import { SubmarineUpgradeModal } from './SubmarineUpgradeModal';
 import {
@@ -156,10 +156,10 @@ export default function ShipWarehouse({
             heart: 2000,
             maxHeart: 2000,
             energySyncedToCargo: true,
-            durationStr: '00:30',
+            durationStr: '2د',
             power: 5,
             armor: 5,
-            fishTypes: ['سردين', 'أنشوجة'],
+            fishTypes: ['السردين'],
             imgEmoji: '🛶',
             speedLevel: 1,
             capacityLevel: 1,
@@ -662,7 +662,7 @@ export default function ShipWarehouse({
                         <div>
                           <div style={{ color: '#f1f5f9', fontSize: '15.5px', fontWeight: '700' }}>معدل الصيد</div>
                           <div style={{ color: '#38bdf8', fontWeight: '900', fontSize: '17.5px', marginTop: '2px' }}>
-                            {shipData ? `${shipData.withoutCrewFishing}د (بدون طاقم) / ${shipData.sailorFishing}د (بحار)` : `${spec.hook.toLocaleString('en-US')} سمكة`}
+                            {shipData ? `${shipData.withoutCrewFill} (بدون طاقم) / ${shipData.sailor} (بحار)` : `${spec.hook.toLocaleString('en-US')} سمكة`}
                           </div>
                         </div>
                       </div>
@@ -714,7 +714,7 @@ export default function ShipWarehouse({
                             const subFishInfo = getSubmarineFishInfo(spec.level);
                             const fPriceLabel = subFishInfo
                               ? subFishInfo.priceLabel
-                              : (FISH_REWARD_DATA[fishName]?.valPerFish ?? FISH_REWARD_DATA[fishName.replace(/^ال/, '').trim()]?.valPerFish);
+                              : getFishUnitPrice(fishName, spec.level);
                             const fEmoji = subFishInfo?.emoji || getFishEmoji(fishName);
                             const fImg = subFishInfo?.image || getFishImageUrl(fishName, spec.level);
                             return (
@@ -1249,7 +1249,7 @@ export default function ShipWarehouse({
                     <span style={{ fontSize: '30px' }}>🎣</span>
                     <span style={{ fontSize: '16.5px', color: '#cbd5e1', fontWeight: '800' }}>معدل الصيد</span>
                     <span style={{ fontSize: '19px', color: '#7dd3fc', fontWeight: '900', textAlign: 'center' }}>
-                      {shipData ? `${shipData.withoutCrewFishing}د / ${shipData.sailorFishing}د` : currentSpec.hook.toLocaleString('en-US')}
+                      {shipData ? `${shipData.withoutCrewFill} / ${shipData.sailor}` : currentSpec.hook.toLocaleString('en-US')}
                     </span>
                   </div>
                 </div>
@@ -1316,7 +1316,7 @@ export default function ShipWarehouse({
                       const fImg = subFishInfo?.image || getFishImageUrl(fish, currentLevel);
                       const fPriceLabel = subFishInfo
                         ? subFishInfo.priceLabel
-                        : (FISH_REWARD_DATA[fish]?.valPerFish ?? FISH_REWARD_DATA[fish.replace(/^ال/, '').trim()]?.valPerFish);
+                        : getFishUnitPrice(fish, currentLevel);
                       return (
                         <div
                           key={idx}
