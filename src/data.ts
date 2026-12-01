@@ -70,8 +70,8 @@ export const FISH_HOUSE_CAPACITY_BY_LEVEL: Record<number, number> = {
 };
 
 export const SHIP_CAPACITY_BY_LEVEL: Record<number, number> = {
-  1: 2_000,
-  2: 3_000,
+  1: 500,
+  2: 1_000,
   3: 4_000,
   4: 5_000,
   5: 6_000,
@@ -117,14 +117,18 @@ export const SUBMARINE_CAPACITY_BY_LEVEL: Record<number, number> = {
 };
 
 export const getShipCapacity = (level: number): number => {
-  const currentLvl = Math.max(1, Math.min(Number(level) || 1, 37));
+  const numericLvl = Number(level);
+  if (numericLvl === 0) {
+    return 2_000;
+  }
+  const currentLvl = Math.max(1, Math.min(numericLvl || 1, 37));
   if (currentLvl >= 32) {
     return SUBMARINE_CAPACITY_BY_LEVEL[currentLvl] || 100_000;
   }
   if (currentLvl === 31) {
     return SHIP_CAPACITY_BY_LEVEL[30] || 90_000;
   }
-  return SHIP_CAPACITY_BY_LEVEL[currentLvl] || 2_000;
+  return SHIP_CAPACITY_BY_LEVEL[currentLvl] || 500;
 };
 
 export const getSubmarineDisplayTier = (level: number): string => {
@@ -395,8 +399,8 @@ const formatMinutesLabel = (mins: number): string => {
 
 export const shipsData: ShipData[] = [
   { level: 0, name: "قارب خشبي متهالك", storageCapacity: 2000, storageWithLucky: 4000, withoutCrewFishing: 2, sailorFishing: 1, withoutCrewFill: "2د", withoutCrewPlusLucky: "2د", sailor: "1د", sailorPlusLucky: "1د", fishTypes: ["السردين"] },
-  { level: 1, name: "قارب", storageCapacity: 2000, storageWithLucky: 4000, withoutCrewFishing: 4, sailorFishing: 2, withoutCrewFill: "4د", withoutCrewPlusLucky: "4د", sailor: "2د", sailorPlusLucky: "2د", fishTypes: ["هامور"] },
-  { level: 2, name: "الشوعي", storageCapacity: 3000, storageWithLucky: 6000, withoutCrewFishing: 6, sailorFishing: 3, withoutCrewFill: "6د", withoutCrewPlusLucky: "6د", sailor: "3د", sailorPlusLucky: "3د", fishTypes: ["شعري"] },
+  { level: 1, name: "قارب", storageCapacity: 500, storageWithLucky: 1000, withoutCrewFishing: 4, sailorFishing: 2, withoutCrewFill: "4د", withoutCrewPlusLucky: "4د", sailor: "2د", sailorPlusLucky: "2د", fishTypes: ["هامور"] },
+  { level: 2, name: "الشوعي", storageCapacity: 1000, storageWithLucky: 2000, withoutCrewFishing: 6, sailorFishing: 3, withoutCrewFill: "6د", withoutCrewPlusLucky: "6د", sailor: "3د", sailorPlusLucky: "3د", fishTypes: ["شعري"] },
   { level: 3, name: "الربان", storageCapacity: 4000, storageWithLucky: 8000, withoutCrewFishing: 8, sailorFishing: 4, withoutCrewFill: "8د", withoutCrewPlusLucky: "8د", sailor: "4د", sailorPlusLucky: "4د", fishTypes: ["ناجل", "صافي"] },
   { level: 4, name: "اليخت", storageCapacity: 5000, storageWithLucky: 10000, withoutCrewFishing: 10, sailorFishing: 5, withoutCrewFill: "10د", withoutCrewPlusLucky: "10د", sailor: "5د", sailorPlusLucky: "5د", fishTypes: ["كنعد", "بياض"] },
   { level: 5, name: "الشراعي", storageCapacity: 6000, storageWithLucky: 12000, withoutCrewFishing: 12, sailorFishing: 6, withoutCrewFill: "12د", withoutCrewPlusLucky: "12د", sailor: "6د", sailorPlusLucky: "6د", fishTypes: ["بدح", "حريد"] },
@@ -454,8 +458,8 @@ export const getShipDataByLevel = (level: number): ShipData | undefined => {
 
 export const SHOP_SHIPS: ShopShipSpec[] = [
   { level: 0, name: 'قارب خشبي متهالك', subName: 'قارب خشبي متهالك للمبتدئين وبداية المغامرة', hook: 25, cargo: 2000, heart: 200, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], price: 0, emoji: '🛶', image: "/ships/ship_00.webp" },
-  { level: 1, name: 'قارب', subName: 'قارب صيد خشبي تقليدي', hook: 50, cargo: 2000, heart: 500, durationStr: '4د', power: 10, armor: 10, fishTypes: ['هامور'], price: 1000, emoji: '🛶', image: "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/ship_01.png" },
-  { level: 2, name: 'الشوعي', subName: 'قارب شراعي خفيف سريع', hook: 100, cargo: 3000, heart: 1000, durationStr: '6د', power: 20, armor: 20, fishTypes: ['شعري'], price: 1500, emoji: '⛵', image: "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/ship_02.png" },
+  { level: 1, name: 'قارب', subName: 'قارب صيد خشبي تقليدي', hook: 50, cargo: 500, heart: 500, durationStr: '4د', power: 10, armor: 10, fishTypes: ['هامور'], price: 1000, emoji: '🛶', image: "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/ship_01.png" },
+  { level: 2, name: 'الشوعي', subName: 'قارب شراعي خفيف سريع', hook: 100, cargo: 1000, heart: 1000, durationStr: '6د', power: 20, armor: 20, fishTypes: ['شعري'], price: 1500, emoji: '⛵', image: "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/ship_02.png" },
   { level: 3, name: 'الربان', subName: 'مركب شراعي متين للبحار القريبة', hook: 200, cargo: 4000, heart: 2000, durationStr: '8د', power: 40, armor: 40, fishTypes: ['ناجل', 'صافي'], price: 3000, emoji: '⛵', image: "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/ship_03.png" },
   { level: 4, name: 'اليخت', subName: 'مركب شراعي عريض ومستقر', hook: 400, cargo: 5000, heart: 4000, durationStr: '10د', power: 80, armor: 80, fishTypes: ['كنعد', 'بياض'], price: 5500, emoji: '⛵', image: "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/ship_04.png" },
   { level: 5, name: 'الشراعي', subName: 'سفينة تجارية بحجم مدمج للربح السريع', hook: 800, cargo: 6000, heart: 8000, durationStr: '12د', power: 160, armor: 160, fishTypes: ['بدح', 'حريد'], price: 18000, emoji: '🚢', image: "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/ship_05.png" },
@@ -699,9 +703,20 @@ export const getShipBaseCapacity = (
   return Math.max(1, Math.round(baseCargo * (1 + (capLevel - 1) * 0.15)));
 };
 
+export const SHIP_ENERGY_BY_LEVEL: Record<number, number> = {
+  1: 2_000,
+  2: 3_000,
+};
+
 export const getShipMaxHeart = (
   ship: { maxHeart?: number; level?: number; heart?: number; cargo?: number; capacityLevel?: number } | null | undefined
 ): number => {
+  if (!ship) return 2000;
+  const lvl = typeof ship.level === 'number' && !isNaN(ship.level) ? ship.level : 0;
+  if (SHIP_ENERGY_BY_LEVEL[lvl]) {
+    const capLevel = typeof ship.capacityLevel === 'number' && ship.capacityLevel > 1 ? ship.capacityLevel : 1;
+    return Math.max(1, Math.round(SHIP_ENERGY_BY_LEVEL[lvl] * (1 + (capLevel - 1) * 0.15)));
+  }
   return getShipBaseCapacity(ship);
 };
 
@@ -1012,11 +1027,11 @@ export const FISH_REWARD_DATA: Record<string, FishRewardItem> = {
   'سمك السردين': { fullName: 'سمك السردين 🐟', valPerFish: 1, emoji: '🐟' },
 
   // المستوى 1
-  'الهامور': { fullName: 'الهامور 🐠', valPerFish: 2, emoji: '🐠', image: '/fish/hamour.png' },
-  'هامور': { fullName: 'الهامور 🐠', valPerFish: 2, emoji: '🐠', image: '/fish/hamour.png' },
-  'سمك الهامور': { fullName: 'سمك الهامور 🐠', valPerFish: 2, emoji: '🐠', image: '/fish/hamour.png' },
+  'الهامور': { fullName: 'الهامور 🐠', valPerFish: 1, emoji: '🐠', image: '/fish/hamour.png' },
+  'هامور': { fullName: 'الهامور 🐠', valPerFish: 1, emoji: '🐠', image: '/fish/hamour.png' },
+  'سمك الهامور': { fullName: 'سمك الهامور 🐠', valPerFish: 1, emoji: '🐠', image: '/fish/hamour.png' },
 
-  // المستوى 2 - 12 (شعري: لفل 2 = 3، لفل 12 = 12)
+  // المستوى 2 - 12 (شعري: لفل 2 = 2، لفل 12 = 12)
   'الشعري': { fullName: 'الشعري 🐟', valPerFish: 12, emoji: '🐟', image: '/fish/shaeri.png' },
   'شعري': { fullName: 'الشعري 🐟', valPerFish: 12, emoji: '🐟', image: '/fish/shaeri.png' },
 
@@ -1243,7 +1258,7 @@ export const FISH_REWARD_DATA: Record<string, FishRewardItem> = {
 };
 
 const LOW_LEVEL_SHARED_FISH: Record<string, { valPerFish: number; fullName: string; emoji: string; image: string }> = {
-  'شعري': { fullName: 'الشعري (3 🪙) 🐟', valPerFish: 3, emoji: '🐟', image: '/fish/shaeri_2.png' },
+  'شعري': { fullName: 'الشعري (2 🪙) 🐟', valPerFish: 2, emoji: '🐟', image: '/fish/shaeri_2.png' },
   'ناجل': { fullName: 'الناجل (3 🪙) 🐠', valPerFish: 3, emoji: '🐠', image: '/fish/najal_3.png' },
   'صافي': { fullName: 'الصافي (4 🪙) 🐟', valPerFish: 4, emoji: '🐟', image: '/fish/safi_3.png' },
   'دولفين': { fullName: 'دولفين (10 🪙) 🐬', valPerFish: 10, emoji: '🐬', image: '/fish/dolphinfish_9.png' },
@@ -1298,7 +1313,7 @@ export const getFishImageUrl = (fishName?: string, shipLevel?: number): string |
   if (
     (shipLevel !== undefined && shipLevel >= 1 && shipLevel <= 10) ||
     (inlinePrice !== undefined &&
-      ((noAl === 'شعري' && inlinePrice === 3) ||
+      ((noAl === 'شعري' && (inlinePrice === 2 || inlinePrice === 3)) ||
         (noAl === 'ناجل' && inlinePrice === 3) ||
         (noAl === 'صافي' && inlinePrice === 4) ||
         (noAl === 'دولفين' && inlinePrice === 10)))

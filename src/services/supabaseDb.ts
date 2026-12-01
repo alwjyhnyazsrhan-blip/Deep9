@@ -14,6 +14,38 @@ export function generateUuid(): string {
   });
 }
 
+export function isTransientRealtimeError(err: unknown, status?: string): boolean {
+  if (status === 'TIMED_OUT' || status === 'CLOSED') {
+    if (!err) return true;
+  }
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'string'
+        ? err
+        : err && typeof err === 'object' && typeof (err as any).message === 'string'
+          ? String((err as any).message)
+          : '';
+  const lower = msg.toLowerCase();
+  if (!lower && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED')) {
+    return true;
+  }
+  return (
+    lower.includes('socket closed') ||
+    lower.includes('1006') ||
+    lower.includes('1001') ||
+    lower.includes('1000') ||
+    lower.includes('transport failure') ||
+    lower.includes('connection lost') ||
+    lower.includes('timed_out') ||
+    lower.includes('timed out') ||
+    lower.includes('channel_error') ||
+    lower.includes('realtime channel') ||
+    lower.includes('websocket') ||
+    lower.includes('network')
+  );
+}
+
 // Track write timestamps originated by this browser tab per UID so our own Realtime echoes
 // do not overwrite in-flight local edits or trigger redundant React re-renders.
 const recentOwnUserWriteTimestamps = new Map<string, Set<string>>();
@@ -296,6 +328,8 @@ export function subscribeToUserDoc(
 ): () => void {
   if (!uid) return () => {};
 
+  let isMounted = true;
+  let hadDisconnect = false;
   const channelName = `user-doc-${uid}-${Math.random().toString(36).slice(2, 8)}`;
   const channel = supabase
     .channel(channelName)
@@ -308,6 +342,7 @@ export function subscribeToUserDoc(
         filter: `id=eq.${uid}`,
       },
       (payload) => {
+        if (!isMounted) return;
         if (payload.eventType === 'DELETE') {
           console.warn(`[Supabase UserDoc Realtime] User doc ${uid} was DELETED from database.`);
           if (onDelete) {
@@ -326,13 +361,38 @@ export function subscribeToUserDoc(
       }
     )
     .subscribe((status, err) => {
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      if (!isMounted) return;
+      if (status === 'SUBSCRIBED') {
+        if (hadDisconnect) {
+          hadDisconnect = false;
+          void getUserDoc(uid)
+            .then((fresh) => {
+              if (!isMounted) return;
+              if (!fresh) {
+                onDelete?.();
+                return;
+              }
+              if (!isOwnUserWriteEcho(uid, fresh.updatedAt)) {
+                onData(fresh);
+              }
+            })
+            .catch((resyncErr) => {
+              console.debug('[Supabase UserDoc Resync Info]:', resyncErr);
+            });
+        }
+        return;
+      }
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        hadDisconnect = true;
         console.debug(`[Supabase UserDoc Realtime Info] Status: ${status}`, err);
-        if (onError) onError(err || new Error(`UserDoc realtime ${status}`));
+        if (!isTransientRealtimeError(err, status) && onError) {
+          onError(err || new Error(`UserDoc realtime ${status}`));
+        }
       }
     });
 
   return () => {
+    isMounted = false;
     supabase.removeChannel(channel);
   };
 }
@@ -343,6 +403,7 @@ export function subscribeToAllUsers(
   onUserDeleted?: (deletedId: string) => void
 ): () => void {
   let isMounted = true;
+  let hadDisconnect = false;
   const usersMap = new Map<string, Record<string, any>>();
 
   const emit = () => {
@@ -353,13 +414,14 @@ export function subscribeToAllUsers(
   const loadInitial = async () => {
     try {
       const list = await listAllUsers();
+      if (!isMounted) return;
       usersMap.clear();
       list.forEach((u) => {
         usersMap.set(u.id, u);
       });
       emit();
     } catch (err) {
-      if (onError) onError(err);
+      if (isMounted && onError) onError(err);
     }
   };
 
@@ -387,9 +449,18 @@ export function subscribeToAllUsers(
       }
     })
     .subscribe((status, err) => {
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      if (!isMounted) return;
+      if (status === 'SUBSCRIBED') {
+        if (hadDisconnect) {
+          hadDisconnect = false;
+          void loadInitial();
+        }
+        return;
+      }
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        hadDisconnect = true;
         console.debug(`[Supabase Users Realtime Info] Status: ${status}`, err);
-        if (onError) {
+        if (!isTransientRealtimeError(err, status) && onError) {
           onError(err || new Error(`Users realtime channel ${status}`));
         }
       }
@@ -558,6 +629,7 @@ export function subscribeToTribes(
   onError?: (err: any) => void
 ): () => void {
   let isMounted = true;
+  let hadDisconnect = false;
   const tribesMap = new Map<string, Record<string, any>>();
 
   const emit = () => {
@@ -569,11 +641,12 @@ export function subscribeToTribes(
   const loadInitial = async () => {
     try {
       const list = await listTribes();
+      if (!isMounted) return;
       tribesMap.clear();
       list.forEach((t) => tribesMap.set(t.id, t));
       emit();
     } catch (err) {
-      if (onError) onError(err);
+      if (isMounted && onError) onError(err);
     }
   };
 
@@ -596,9 +669,18 @@ export function subscribeToTribes(
       }
     })
     .subscribe((status, err) => {
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      if (!isMounted) return;
+      if (status === 'SUBSCRIBED') {
+        if (hadDisconnect) {
+          hadDisconnect = false;
+          void loadInitial();
+        }
+        return;
+      }
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        hadDisconnect = true;
         console.debug(`[Supabase Tribes Realtime Info] Status: ${status}`, err);
-        if (onError) {
+        if (!isTransientRealtimeError(err, status) && onError) {
           onError(err || new Error(`Tribes realtime channel ${status}`));
         }
       }
@@ -810,30 +892,98 @@ export async function listHarborEventsByTypes(
   });
 }
 
-export function subscribeToHarborEvents(
-  channelName: string,
-  onChange: (eventType: 'INSERT' | 'UPDATE' | 'DELETE', ev: Record<string, any> | null, rawRow?: any) => void,
-  onError?: (err: any) => void
-): () => void {
-  const channel = supabase
-    .channel(`${channelName}-${Math.random().toString(36).slice(2, 8)}`)
+interface HarborEventsSubscriber {
+  id: string;
+  channelName: string;
+  onChange: (eventType: 'INSERT' | 'UPDATE' | 'DELETE', ev: Record<string, any> | null, rawRow?: any) => void;
+  onError?: (err: any) => void;
+  onReconnect?: () => void;
+}
+
+const harborEventsSubscribers = new Map<string, HarborEventsSubscriber>();
+let harborEventsChannel: ReturnType<typeof supabase.channel> | null = null;
+let harborEventsHadDisconnect = false;
+let harborEventsChannelSeq = 0;
+
+function ensureHarborEventsChannel() {
+  if (harborEventsChannel) return;
+  harborEventsHadDisconnect = false;
+  harborEventsChannelSeq += 1;
+  const activeChannel = supabase
+    .channel(`harbor-events-hub-${harborEventsChannelSeq}-${Math.random().toString(36).slice(2, 8)}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'harbor_events' }, (payload) => {
+      if (harborEventsSubscribers.size === 0) return;
       if (payload.eventType === 'DELETE') {
-        onChange('DELETE', null, payload.old);
+        harborEventsSubscribers.forEach((sub) => {
+          try {
+            sub.onChange('DELETE', null, payload.old);
+          } catch (cbErr) {
+            console.error(`[Supabase HarborEvents Listener Error] (${sub.channelName}):`, cbErr);
+          }
+        });
         return;
       }
       const ev = rowToHarborEvent(payload.new);
-      onChange(payload.eventType as 'INSERT' | 'UPDATE', ev, payload.new);
+      harborEventsSubscribers.forEach((sub) => {
+        try {
+          sub.onChange(payload.eventType as 'INSERT' | 'UPDATE', ev, payload.new);
+        } catch (cbErr) {
+          console.error(`[Supabase HarborEvents Listener Error] (${sub.channelName}):`, cbErr);
+        }
+      });
     })
     .subscribe((status, err) => {
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        console.debug(`[Supabase HarborEvents Realtime Info] (${channelName}) Status: ${status}`, err);
-        if (onError) onError(err || new Error(`HarborEvents realtime ${status}`));
+      if (harborEventsChannel !== activeChannel) return;
+      if (status === 'SUBSCRIBED') {
+        if (harborEventsHadDisconnect) {
+          harborEventsHadDisconnect = false;
+          harborEventsSubscribers.forEach((sub) => {
+            try {
+              sub.onReconnect?.();
+            } catch (reconnectErr) {
+              console.debug(`[Supabase HarborEvents Reconnect Info] (${sub.channelName}):`, reconnectErr);
+            }
+          });
+        }
+        return;
+      }
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        harborEventsHadDisconnect = true;
+        console.debug(`[Supabase HarborEvents Realtime Info] Status: ${status}`, err);
+        if (!isTransientRealtimeError(err, status)) {
+          harborEventsSubscribers.forEach((sub) => {
+            sub.onError?.(err || new Error(`HarborEvents realtime ${status}`));
+          });
+        }
       }
     });
+  harborEventsChannel = activeChannel;
+}
+
+export function subscribeToHarborEvents(
+  channelName: string,
+  onChange: (eventType: 'INSERT' | 'UPDATE' | 'DELETE', ev: Record<string, any> | null, rawRow?: any) => void,
+  onError?: (err: any) => void,
+  onReconnect?: () => void
+): () => void {
+  const subId = `${channelName}-${Math.random().toString(36).slice(2, 10)}`;
+  harborEventsSubscribers.set(subId, {
+    id: subId,
+    channelName,
+    onChange,
+    onError,
+    onReconnect,
+  });
+  ensureHarborEventsChannel();
 
   return () => {
-    supabase.removeChannel(channel);
+    harborEventsSubscribers.delete(subId);
+    if (harborEventsSubscribers.size === 0 && harborEventsChannel) {
+      const ch = harborEventsChannel;
+      harborEventsChannel = null;
+      harborEventsHadDisconnect = false;
+      supabase.removeChannel(ch);
+    }
   };
 }
 
@@ -875,24 +1025,86 @@ export async function insertChatMessage(params: {
   return data;
 }
 
+interface ChatsSubscriber {
+  id: string;
+  channelName: string;
+  onChange: (eventType: 'INSERT' | 'UPDATE' | 'DELETE', newRow: any, oldRow?: any) => void;
+  onError?: (err: any) => void;
+  onReconnect?: () => void;
+}
+
+const chatsSubscribers = new Map<string, ChatsSubscriber>();
+let chatsChannel: ReturnType<typeof supabase.channel> | null = null;
+let chatsHadDisconnect = false;
+let chatsChannelSeq = 0;
+
+function ensureChatsChannel() {
+  if (chatsChannel) return;
+  chatsHadDisconnect = false;
+  chatsChannelSeq += 1;
+  const activeChannel = supabase
+    .channel(`chats-hub-${chatsChannelSeq}-${Math.random().toString(36).slice(2, 8)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'chats' }, (payload) => {
+      if (chatsSubscribers.size === 0) return;
+      chatsSubscribers.forEach((sub) => {
+        try {
+          sub.onChange(payload.eventType as 'INSERT' | 'UPDATE' | 'DELETE', payload.new, payload.old);
+        } catch (cbErr) {
+          console.error(`[Supabase Chats Listener Error] (${sub.channelName}):`, cbErr);
+        }
+      });
+    })
+    .subscribe((status, err) => {
+      if (chatsChannel !== activeChannel) return;
+      if (status === 'SUBSCRIBED') {
+        if (chatsHadDisconnect) {
+          chatsHadDisconnect = false;
+          chatsSubscribers.forEach((sub) => {
+            try {
+              sub.onReconnect?.();
+            } catch (reconnectErr) {
+              console.debug(`[Supabase Chats Reconnect Info] (${sub.channelName}):`, reconnectErr);
+            }
+          });
+        }
+        return;
+      }
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        chatsHadDisconnect = true;
+        console.debug(`[Supabase Chats Realtime Info] Status: ${status}`, err);
+        if (!isTransientRealtimeError(err, status)) {
+          chatsSubscribers.forEach((sub) => {
+            sub.onError?.(err || new Error(`Chats realtime ${status}`));
+          });
+        }
+      }
+    });
+  chatsChannel = activeChannel;
+}
+
 export function subscribeToChats(
   channelName: string,
   onChange: (eventType: 'INSERT' | 'UPDATE' | 'DELETE', newRow: any, oldRow?: any) => void,
-  onError?: (err: any) => void
+  onError?: (err: any) => void,
+  onReconnect?: () => void
 ): () => void {
-  const channel = supabase
-    .channel(`${channelName}-${Math.random().toString(36).slice(2, 8)}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'chats' }, (payload) => {
-      onChange(payload.eventType as 'INSERT' | 'UPDATE' | 'DELETE', payload.new, payload.old);
-    })
-    .subscribe((status, err) => {
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        console.debug(`[Supabase Chats Realtime Info] (${channelName}) Status: ${status}`, err);
-        if (onError) onError(err || new Error(`Chats realtime ${status}`));
-      }
-    });
+  const subId = `${channelName}-${Math.random().toString(36).slice(2, 10)}`;
+  chatsSubscribers.set(subId, {
+    id: subId,
+    channelName,
+    onChange,
+    onError,
+    onReconnect,
+  });
+  ensureChatsChannel();
 
   return () => {
-    supabase.removeChannel(channel);
+    chatsSubscribers.delete(subId);
+    if (chatsSubscribers.size === 0 && chatsChannel) {
+      const ch = chatsChannel;
+      chatsChannel = null;
+      chatsHadDisconnect = false;
+      supabase.removeChannel(ch);
+    }
   };
 }

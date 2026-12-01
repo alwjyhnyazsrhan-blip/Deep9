@@ -23,6 +23,7 @@ import {
   subscribeToHarborEvents,
   insertChatMessage,
   subscribeToChats,
+  isTransientRealtimeError,
 } from './services/supabaseDb';
 import { ShipState, ShipTowerUpgradeState, ChatMessage, Tribe, CrewMember, Quest, BattleReport, GlobalNotification, NotificationEventType, TribeJoinRequest, TribeInvitation } from './types';
 import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getShipBaseCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getFishRewardForShip, getFishUnitPrice, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, SHIP_BACKGROUND_IMAGE, PIRATE_SHOP_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA } from './data';
@@ -3849,7 +3850,11 @@ export default function App() {
           setLoadingFirebase(false);
         },
         (err) => {
-          console.error('[Supabase UserDoc Listener Error]:', err);
+          if (isTransientRealtimeError(err)) {
+            console.debug('[Supabase UserDoc Listener Info]:', err);
+          } else {
+            console.warn('[Supabase UserDoc Listener Warning]:', err);
+          }
           setLoadingFirebase(false);
         },
         () => {
@@ -4108,7 +4113,11 @@ export default function App() {
           applyFirestoreUserData(snapData, { isInitialLoad: false });
         },
         (err) => {
-          console.error('[Supabase Recovery Listener Error]:', err);
+          if (isTransientRealtimeError(err)) {
+            console.debug('[Supabase Recovery Listener Info]:', err);
+            return;
+          }
+          console.warn('[Supabase Recovery Listener Warning]:', err);
         },
         () => {
           console.warn('[Realtime Recovery UserDoc DELETE] Current user row was deleted from public.users.');
@@ -4469,7 +4478,14 @@ export default function App() {
         });
       },
       (err) => {
-        console.error('[Supabase Global Chat Realtime Error]:', err);
+        if (isTransientRealtimeError(err)) {
+          console.debug('[Supabase Global Chat Realtime Info]:', err);
+          return;
+        }
+        console.warn('[Supabase Global Chat Realtime Warning]:', err);
+      },
+      () => {
+        void fetchChats();
       }
     );
 
@@ -4507,6 +4523,10 @@ export default function App() {
         }
       },
       (err: any) => {
+        if (isTransientRealtimeError(err)) {
+          console.debug('[Supabase Tribes Listener Info]:', err);
+          return;
+        }
         console.error('[Supabase Tribes Listener Error]:', err);
       }
     );
@@ -4698,6 +4718,10 @@ export default function App() {
         processRawPlayersList(playerList);
       },
       (err: any) => {
+        if (isTransientRealtimeError(err)) {
+          console.debug('[Supabase Leaderboard Users Listener Info]:', err);
+          return;
+        }
         console.error('[Supabase Leaderboard Users Listener Error]:', err);
       },
       (deletedId: string) => {
@@ -4754,7 +4778,11 @@ export default function App() {
         }
       },
       (err) => {
-        console.error('[Supabase GlobalNotifs Realtime Error]:', err);
+        if (isTransientRealtimeError(err)) {
+          console.debug('[Supabase GlobalNotifs Realtime Info]:', err);
+          return;
+        }
+        console.warn('[Supabase GlobalNotifs Realtime Warning]:', err);
       }
     );
 
@@ -4868,7 +4896,14 @@ export default function App() {
         }
       },
       (err) => {
-        console.error('[Supabase GlobalBombings Realtime Error]:', err);
+        if (isTransientRealtimeError(err)) {
+          console.debug('[Supabase GlobalBombings Realtime Info]:', err);
+          return;
+        }
+        console.warn('[Supabase GlobalBombings Realtime Warning]:', err);
+      },
+      () => {
+        loadInitial();
       }
     );
 
@@ -5749,7 +5784,14 @@ export default function App() {
         processHarborChanges([ev]);
       },
       (err) => {
-        console.error('[Supabase HarborDefender Realtime Error]:', err);
+        if (isTransientRealtimeError(err)) {
+          console.debug('[Supabase HarborDefender Realtime Info]:', err);
+          return;
+        }
+        console.warn('[Supabase HarborDefender Realtime Warning]:', err);
+      },
+      () => {
+        loadPendingEvents();
       }
     );
 
@@ -5885,7 +5927,11 @@ export default function App() {
         applySignDocs(Array.from(visitedEventsMap.values()));
       },
       (err) => {
-        console.error('[Supabase VisitedHarborSign Realtime Error]:', err);
+        if (isTransientRealtimeError(err)) {
+          console.debug('[Supabase VisitedHarborSign Realtime Info]:', err);
+          return;
+        }
+        console.warn('[Supabase VisitedHarborSign Realtime Warning]:', err);
       }
     );
 
@@ -5973,7 +6019,14 @@ export default function App() {
         }
       },
       (err) => {
-        console.error('[Supabase FriendRequests Realtime Error]:', err);
+        if (isTransientRealtimeError(err)) {
+          console.debug('[Supabase FriendRequests Realtime Info]:', err);
+          return;
+        }
+        console.warn('[Supabase FriendRequests Realtime Warning]:', err);
+      },
+      () => {
+        loadFriendEvents();
       }
     );
 
@@ -6112,7 +6165,14 @@ export default function App() {
         }
       },
       (err) => {
-        console.error('[Supabase Tribe Social Realtime Error]:', err);
+        if (isTransientRealtimeError(err)) {
+          console.debug('[Supabase Tribe Social Realtime Info]:', err);
+          return;
+        }
+        console.warn('[Supabase Tribe Social Realtime Warning]:', err);
+      },
+      () => {
+        void loadTribeSocialEvents();
       }
     );
 
@@ -13561,7 +13621,7 @@ export default function App() {
                         <div>
                           <div style={{ fontWeight: '900', color: '#ffffff', fontSize: '15px' }}>{ship.name}</div>
                           <div style={{ fontSize: '11.5px', color: '#93c5fd', marginTop: '3px', fontWeight: '500' }}>
-                            المستوى: {ship.level} • قوة تدمير السفن: {ship.power || 5} • سعة التخزين (الطاقة): {getShipMaxHeart(ship).toLocaleString()}
+                            المستوى: {ship.level} • قوة تدمير السفن: {ship.power || 5} • السعة: {getShipBaseCapacity(ship).toLocaleString()} • الطاقة: {getShipMaxHeart(ship).toLocaleString()}
                           </div>
                         </div>
                       </div>
@@ -14023,14 +14083,14 @@ export default function App() {
                 const baseShips = (inspectedPlayer.ships && Array.isArray(inspectedPlayer.ships) && inspectedPlayer.ships.length > 0)
                   ? inspectedPlayer.ships
                   : getInspectedPlayerShips(inspectedPlayer);
-                const firstShip = baseShips[0] || { name: 'سفينة الأسطول', level: 1, power: 10, cargo: 2000, heart: inspectedPlayer.portDestroyed ? 0 : 2000, maxHeart: 2000, energySyncedToCargo: true };
+                const firstShip = baseShips[0] || { name: 'سفينة الأسطول', level: 1, power: 10, cargo: 500, heart: inspectedPlayer.portDestroyed ? 0 : 2000, maxHeart: 2000, energySyncedToCargo: true };
                 const shipSpec = SHOP_SHIPS.find(s => s.level === firstShip.level) || SHOP_SHIPS[0];
-                const firstLevel = firstShip.level || shipSpec.level || 1;
+                const firstLevel = firstShip.level ?? shipSpec.level ?? 1;
                 const normalizedFirst = normalizeShipEnergyToCargo({
                   ...firstShip,
                   name: firstShip.name || shipSpec.name,
                   level: firstLevel,
-                  cargo: firstShip.cargo || getShipCapacity(firstLevel) || 2000,
+                  cargo: shipSpec.cargo || getShipCapacity(firstLevel),
                   power: firstShip.power || shipSpec.power || 10
                 }, Boolean(inspectedPlayer.portDestroyed));
                 setSelectedVisitedShip(normalizedFirst);
@@ -14973,7 +15033,7 @@ export default function App() {
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px' }}>
                         <span>📦 سعة الشحن:</span>
-                        <span style={{ color: '#4ade80', fontWeight: '900', fontSize: '36px' }}>{getShipMaxHeart(selectedVisitedShip).toLocaleString()}</span>
+                        <span style={{ color: '#4ade80', fontWeight: '900', fontSize: '36px' }}>{getShipBaseCapacity(selectedVisitedShip).toLocaleString()}</span>
                       </div>
                     </div>
 

@@ -7,6 +7,7 @@ import {
   upsertUserDoc,
   insertChatMessage,
   subscribeToChats,
+  isTransientRealtimeError,
 } from '../services/supabaseDb';
 import { TribeJoinRequest, TribeInvitation } from '../types';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
@@ -1083,7 +1084,14 @@ export default function TribeView({
         });
       },
       (err) => {
-        console.error('[Supabase Tribe Chat Realtime Error]:', err);
+        if (isTransientRealtimeError(err)) {
+          console.debug('[Supabase Tribe Chat Realtime Info]:', err);
+          return;
+        }
+        console.warn('[Supabase Tribe Chat Realtime Warning]:', err);
+      },
+      () => {
+        void loadTribeChats();
       }
     );
 

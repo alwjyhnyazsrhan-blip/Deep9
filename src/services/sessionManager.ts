@@ -1,5 +1,5 @@
 import { auth } from '../firebase';
-import { getUserDoc, upsertUserDoc, subscribeToUserDoc } from './supabaseDb';
+import { getUserDoc, upsertUserDoc, subscribeToUserDoc, isTransientRealtimeError } from './supabaseDb';
 
 export interface ActiveSessionInfo {
   sessionId: string;
@@ -303,7 +303,11 @@ export function listenToActiveSession(
       }
     },
     (err) => {
-      console.error('[SESSION] Real-time Supabase session listener error:', err);
+      if (isTransientRealtimeError(err)) {
+        console.debug('[SESSION] Transient Supabase session realtime disconnect:', err);
+        return;
+      }
+      console.warn('[SESSION] Real-time Supabase session listener warning:', err);
     }
   );
 }
