@@ -73,6 +73,72 @@ export const getHarborBackgroundUrl = (bgTheme?: string): string => {
   return found ? found.image : '/backgrounds/harbor_main.webp';
 };
 
+export interface HarborSpotCoord {
+  l: string;
+  t: string;
+}
+
+export interface HarborThemeLayout {
+  fishHouse: { left: string; top: string };
+  shipTowerOwn: { left: string; top: string };
+  shipTowerVisited: { left: string; top: string };
+  woodenSign: { left: string; top: string };
+  docks: Record<string, HarborSpotCoord>;
+  fishSpots: Record<string, HarborSpotCoord>;
+}
+
+const CLASSIC_HARBOR_LAYOUT: HarborThemeLayout = {
+  fishHouse: { left: '8%', top: '36%' },
+  shipTowerOwn: { left: '75%', top: '27%' },
+  shipTowerVisited: { left: '75%', top: '22%' },
+  woodenSign: { left: '27.8%', top: '39.5%' },
+  docks: {
+    s1: { l: '27%', t: '41%' },
+    s2: { l: '26%', t: '55%' },
+    s3: { l: '29%', t: '69%' },
+    s4: { l: '32%', t: '76%' },
+    s5: { l: '30%', t: '82%' },
+  },
+  fishSpots: {
+    s1: { l: '55%', t: '41%' },
+    s2: { l: '55%', t: '55%' },
+    s3: { l: '56%', t: '69%' },
+    s4: { l: '55%', t: '76%' },
+    s5: { l: '54%', t: '82%' },
+  },
+};
+
+const PIRATE_FORTRESS_HARBOR_LAYOUT: HarborThemeLayout = {
+  fishHouse: { left: '26%', top: '24%' },
+  shipTowerOwn: { left: '68%', top: '22%' },
+  shipTowerVisited: { left: '69%', top: '21%' },
+  woodenSign: { left: '44%', top: '31%' },
+  docks: {
+    s1: { l: '38%', t: '41%' },
+    s2: { l: '37%', t: '53%' },
+    s3: { l: '37%', t: '64%' },
+    s4: { l: '38%', t: '74%' },
+    s5: { l: '39%', t: '81%' },
+  },
+  fishSpots: {
+    s1: { l: '55%', t: '41%' },
+    s2: { l: '55%', t: '53%' },
+    s3: { l: '55%', t: '64%' },
+    s4: { l: '55%', t: '74%' },
+    s5: { l: '55%', t: '81%' },
+  },
+};
+
+export const getHarborThemeLayout = (
+  bgTheme?: string,
+  portDestroyed?: boolean
+): HarborThemeLayout => {
+  if (!portDestroyed && bgTheme === 'pirate_fortress') {
+    return PIRATE_FORTRESS_HARBOR_LAYOUT;
+  }
+  return CLASSIC_HARBOR_LAYOUT;
+};
+
 export const FISH_HOUSE_CAPACITY_BY_LEVEL: Record<number, number> = {
   1: 100_000,
   2: 200_000,

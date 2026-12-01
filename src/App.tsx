@@ -26,7 +26,7 @@ import {
   isTransientRealtimeError,
 } from './services/supabaseDb';
 import { ShipState, ShipTowerUpgradeState, ChatMessage, Tribe, CrewMember, Quest, BattleReport, GlobalNotification, NotificationEventType, TribeJoinRequest, TribeInvitation } from './types';
-import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getShipBaseCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getFishRewardForShip, getFishUnitPrice, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, SHIP_BACKGROUND_IMAGE, PIRATE_SHOP_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA, VALID_BG_THEMES, getHarborBackgroundUrl, resolvePokedexFishId } from './data';
+import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getShipBaseCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getFishRewardForShip, getFishUnitPrice, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, SHIP_BACKGROUND_IMAGE, PIRATE_SHOP_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA, VALID_BG_THEMES, getHarborBackgroundUrl, getHarborThemeLayout, resolvePokedexFishId } from './data';
 import FishHouseComponent from './components/FishHouseComponent';
 import GoogleAccountSelector from './components/GoogleAccountSelector';
 import LandingScreen from './components/LandingScreen';
@@ -1533,16 +1533,14 @@ export default function App() {
     let targetLeft = '45%';
     let targetTop = '49%';
     if (targetShip) {
-      if (targetShip.left && targetShip.top) {
-        targetLeft = targetShip.left;
-        targetTop = targetShip.top;
-      } else {
-        const idx = baseShips.findIndex((s: any) => s.id === targetShip.id);
-        const dockKey = `s${targetShip.id || (idx >= 0 ? idx + 1 : 1)}`;
-        const fallbackPos = docks[dockKey] || docks[`s${(idx >= 0 ? idx + 1 : 1)}`] || { l: '45%', t: '49%' };
-        targetLeft = fallbackPos.l;
-        targetTop = fallbackPos.t;
-      }
+      const targetLayout = getHarborThemeLayout(targetSnapshot.bgTheme, Boolean(targetSnapshot.portDestroyed));
+      const idx = baseShips.findIndex((s: any) => s.id === targetShip.id);
+      const dockKey = `s${targetShip.id || (idx >= 0 ? idx + 1 : 1)}`;
+      const dockPos = targetLayout.docks[targetShip.id] || targetLayout.docks[dockKey] || targetLayout.docks[`s${(idx >= 0 ? idx + 1 : 1)}`] || { l: '45%', t: '49%' };
+      const fishPos = targetLayout.fishSpots[targetShip.id] || targetLayout.fishSpots[dockKey] || targetLayout.fishSpots[`s${(idx >= 0 ? idx + 1 : 1)}`] || { l: '57%', t: '49%' };
+      const resolvedPos = targetShip.status === 'fishing' ? fishPos : dockPos;
+      targetLeft = resolvedPos.l;
+      targetTop = resolvedPos.t;
     }
 
     setRocketTargetPos({ l: targetLeft, t: targetTop });
@@ -1695,16 +1693,14 @@ export default function App() {
     let targetLeft = '45%';
     let targetTop = '49%';
     if (targetShip) {
-      if (targetShip.left && targetShip.top) {
-        targetLeft = targetShip.left;
-        targetTop = targetShip.top;
-      } else {
-        const idx = baseShips.findIndex((s: any) => s.id === targetShip.id);
-        const dockKey = `s${targetShip.id || (idx >= 0 ? idx + 1 : 1)}`;
-        const fallbackPos = docks[dockKey] || docks[`s${(idx >= 0 ? idx + 1 : 1)}`] || { l: '45%', t: '49%' };
-        targetLeft = fallbackPos.l;
-        targetTop = fallbackPos.t;
-      }
+      const targetLayout = getHarborThemeLayout(targetSnapshot.bgTheme, Boolean(targetSnapshot.portDestroyed));
+      const idx = baseShips.findIndex((s: any) => s.id === targetShip.id);
+      const dockKey = `s${targetShip.id || (idx >= 0 ? idx + 1 : 1)}`;
+      const dockPos = targetLayout.docks[targetShip.id] || targetLayout.docks[dockKey] || targetLayout.docks[`s${(idx >= 0 ? idx + 1 : 1)}`] || { l: '45%', t: '49%' };
+      const fishPos = targetLayout.fishSpots[targetShip.id] || targetLayout.fishSpots[dockKey] || targetLayout.fishSpots[`s${(idx >= 0 ? idx + 1 : 1)}`] || { l: '57%', t: '49%' };
+      const resolvedPos = targetShip.status === 'fishing' ? fishPos : dockPos;
+      targetLeft = resolvedPos.l;
+      targetTop = resolvedPos.t;
     }
 
     setRocketTargetPos({ l: targetLeft, t: targetTop });
@@ -1857,16 +1853,14 @@ export default function App() {
     let targetLeft = '45%';
     let targetTop = '49%';
     if (targetShip) {
-      if (targetShip.left && targetShip.top) {
-        targetLeft = targetShip.left;
-        targetTop = targetShip.top;
-      } else {
-        const idx = baseShips.findIndex((s: any) => s.id === targetShip.id);
-        const dockKey = `s${targetShip.id || (idx >= 0 ? idx + 1 : 1)}`;
-        const fallbackPos = docks[dockKey] || docks[`s${(idx >= 0 ? idx + 1 : 1)}`] || { l: '45%', t: '49%' };
-        targetLeft = fallbackPos.l;
-        targetTop = fallbackPos.t;
-      }
+      const targetLayout = getHarborThemeLayout(targetSnapshot.bgTheme, Boolean(targetSnapshot.portDestroyed));
+      const idx = baseShips.findIndex((s: any) => s.id === targetShip.id);
+      const dockKey = `s${targetShip.id || (idx >= 0 ? idx + 1 : 1)}`;
+      const dockPos = targetLayout.docks[targetShip.id] || targetLayout.docks[dockKey] || targetLayout.docks[`s${(idx >= 0 ? idx + 1 : 1)}`] || { l: '45%', t: '49%' };
+      const fishPos = targetLayout.fishSpots[targetShip.id] || targetLayout.fishSpots[dockKey] || targetLayout.fishSpots[`s${(idx >= 0 ? idx + 1 : 1)}`] || { l: '57%', t: '49%' };
+      const resolvedPos = targetShip.status === 'fishing' ? fishPos : dockPos;
+      targetLeft = resolvedPos.l;
+      targetTop = resolvedPos.t;
     }
 
     setRocketTargetPos({ l: targetLeft, t: targetTop });
@@ -2760,6 +2754,7 @@ export default function App() {
   const shieldInventoryRef = useRef<Record<string, number>>(shieldInventory);
   const crewServicesRef = useRef<Record<string, any>>(crewServices);
   const crewRef = useRef<CrewMember[]>(crew);
+  const bgThemeRef = useRef<string>(bgTheme);
 
   useEffect(() => { goldRef.current = gold; }, [gold]);
   useEffect(() => { gemsRef.current = gems; }, [gems]);
@@ -2773,6 +2768,7 @@ export default function App() {
   useEffect(() => { crewInventoryRef.current = crewInventory; }, [crewInventory]);
   useEffect(() => { shieldInventoryRef.current = shieldInventory; }, [shieldInventory]);
   useEffect(() => { crewServicesRef.current = crewServices; }, [crewServices]);
+  useEffect(() => { bgThemeRef.current = bgTheme; }, [bgTheme]);
   useEffect(() => { crewRef.current = crew; }, [crew]);
 
   // --- Audio Settings ---
@@ -3270,22 +3266,10 @@ export default function App() {
     }
   }, [portDestroyed, activeTab]);
 
-  // --- Dock & Fishing spot positions ---
-  const docks: Record<string, { l: string; t: string }> = {
-    s1: { l: '27%', t: '41%' },
-    s2: { l: '26%', t: '55%' },
-    s3: { l: '29%', t: '69%' },
-    s4: { l: '32%', t: '76%' },
-    s5: { l: '30%', t: '82%' },
-  };
-
-  const fishSpots: Record<string, { l: string; t: string }> = {
-    s1: { l: '55%', t: '41%' },
-    s2: { l: '55%', t: '55%' },
-    s3: { l: '56%', t: '69%' },
-    s4: { l: '55%', t: '76%' },
-    s5: { l: '54%', t: '82%' },
-  };
+  // --- Dock & Fishing spot positions (theme-aware; classic unchanged) ---
+  const ownHarborLayout = getHarborThemeLayout(bgTheme, portDestroyed);
+  const docks = ownHarborLayout.docks;
+  const fishSpots = ownHarborLayout.fishSpots;
 
   const sunSparklesList = [
     { id: 1, left: '55%', top: '35%', size: '6px', delay: '0s', dur: '3s' },
@@ -3317,9 +3301,10 @@ export default function App() {
 
   // --- Automatic ship coordinate & state migration ---
   useEffect(() => {
+    const activeLayout = getHarborThemeLayout(bgTheme, portDestroyed);
     setShips(prev => prev.map(s => {
-      const correctDock = docks[s.id] || { l: '26%', t: '55%' };
-      const correctFish = fishSpots[s.id] || { l: '55%', t: '55%' };
+      const correctDock = activeLayout.docks[s.id] || { l: '26%', t: '55%' };
+      const correctFish = activeLayout.fishSpots[s.id] || { l: '55%', t: '55%' };
       const nextPos = s.status === 'fishing' ? correctFish : correctDock;
       return {
         ...s,
@@ -3328,7 +3313,7 @@ export default function App() {
         top: nextPos.t
       };
     }));
-  }, [isLoggedIn]);
+  }, [isLoggedIn, bgTheme, portDestroyed]);
 
   // --- Handle global clicks to close custom menus ---
   useEffect(() => {
@@ -3516,9 +3501,18 @@ export default function App() {
     }
 
     if (Array.isArray(data.ships) && data.ships.length > 0) {
+      const incomingBgTheme =
+        data.bgTheme && VALID_BG_THEMES.includes(data.bgTheme)
+          ? data.bgTheme
+          : (isInitial ? 'classic' : bgThemeRef.current);
+      const incomingDestroyed =
+        typeof data.portDestroyed === 'boolean'
+          ? data.portDestroyed
+          : portDestroyedRef.current;
+      const incomingLayout = getHarborThemeLayout(incomingBgTheme, incomingDestroyed);
       const synced = data.ships.map((s: any) => {
-        const correctDock = docks[s.id] || { l: '26%', t: '55%' };
-        const correctFish = fishSpots[s.id] || { l: '55%', t: '55%' };
+        const correctDock = incomingLayout.docks[s.id] || { l: '26%', t: '55%' };
+        const correctFish = incomingLayout.fishSpots[s.id] || { l: '55%', t: '55%' };
         const nextPos = s.status === 'fishing' ? correctFish : correctDock;
         return syncShipMetadata({ ...s, moving: false, left: nextPos.l, top: nextPos.t });
       });
@@ -6662,6 +6656,7 @@ export default function App() {
     lastActiveTimeRef.current = now;
     setTimerNow(now);
 
+    const activeFishingLayout = getHarborThemeLayout(bgThemeRef.current, portDestroyedRef.current);
     setShips(prev =>
       prev.map(s => {
         if (s.id === targetShipId) {
@@ -6672,8 +6667,8 @@ export default function App() {
             moving: true,
             lastMoveTime: now,
             status: 'fishing',
-            left: fishSpots[s.id]?.l || '55%',
-            top: fishSpots[s.id]?.t || '41%',
+            left: activeFishingLayout.fishSpots[s.id]?.l || '55%',
+            top: activeFishingLayout.fishSpots[s.id]?.t || '41%',
             transitionDuration: `${sailOutDuration}ms`,
             fishingStartTime: now,
             fishingEndTime: now + fishingDurationMs,
@@ -6755,6 +6750,7 @@ export default function App() {
 
     // After flip animation finished, start physical sailing glide to the dock coordinates
     setTimeout(() => {
+      const returnDockLayout = getHarborThemeLayout(bgThemeRef.current, portDestroyedRef.current);
       setShips(prev =>
         prev.map(s => {
           if (s.id === targetShipId) {
@@ -6762,8 +6758,8 @@ export default function App() {
               ...s,
               moving: true,
               lastMoveTime: Date.now(),
-              left: docks[s.id]?.l || '27%',
-              top: docks[s.id]?.t || '35%',
+              left: returnDockLayout.docks[s.id]?.l || '27%',
+              top: returnDockLayout.docks[s.id]?.t || '35%',
               transitionDuration: `${returnTripDuration}ms`
             };
           }
@@ -6774,7 +6770,8 @@ export default function App() {
       // After the sailing trip finishes, settle the ship at dock, face right, and stop moving
       setTimeout(() => {
         // Trigger water splash and gold particles at dock coordinates
-        const dockPos = docks[targetShipId] || { l: '26%', t: '50%' };
+        const settledDockLayout = getHarborThemeLayout(bgThemeRef.current, portDestroyedRef.current);
+        const dockPos = settledDockLayout.docks[targetShipId] || { l: '26%', t: '50%' };
         const sx = parseFloat(dockPos.l) || 26;
         const sy = parseFloat(dockPos.t) || 50;
         
@@ -10671,8 +10668,8 @@ export default function App() {
                 className="building-hotspot group cursor-pointer" 
                 style={{ 
                   position: 'absolute',
-                  left: '8%', 
-                  top: '36%', 
+                  left: ownHarborLayout.fishHouse.left, 
+                  top: ownHarborLayout.fishHouse.top, 
                   width: '180px',
                   display: 'flex',
                   flexDirection: 'column',
@@ -10764,6 +10761,8 @@ export default function App() {
                 return activeOwnSign ? (
                   <HarborWoodenSign
                     sign={activeOwnSign}
+                    left={ownHarborLayout.woodenSign.left}
+                    top={ownHarborLayout.woodenSign.top}
                     onClick={() => setInspectedSignModal(activeOwnSign)}
                   />
                 ) : null;
@@ -10773,8 +10772,8 @@ export default function App() {
                 className="building-hotspot" 
                 style={{ 
                   position: 'absolute',
-                  left: '75%', 
-                  top: '27%', 
+                  left: ownHarborLayout.shipTowerOwn.left, 
+                  top: ownHarborLayout.shipTowerOwn.top, 
                   width: '216px',
                   display: 'flex',
                   flexDirection: 'column',
@@ -10892,6 +10891,10 @@ export default function App() {
                 }
 
                 const isShipDestroyed = Boolean(portDestroyed) || (typeof ship.heart === 'number' ? ship.heart <= 0 : false);
+                const layoutDock = ownHarborLayout.docks[ship.id] || { l: ship.left, t: ship.top };
+                const layoutFish = ownHarborLayout.fishSpots[ship.id] || { l: ship.left, t: ship.top };
+                const renderShipLeft = ship.moving ? ship.left : (ship.status === 'fishing' ? layoutFish.l : layoutDock.l);
+                const renderShipTop = ship.moving ? ship.top : (ship.status === 'fishing' ? layoutFish.t : layoutDock.t);
 
                 return (
                   <React.Fragment key={ship.id}>
@@ -10899,8 +10902,8 @@ export default function App() {
                       id={ship.id}
                       className={`ship ${ship.moving ? 'moving' : ''}`}
                       style={{
-                        left: ship.left,
-                        top: ship.top,
+                        left: renderShipLeft,
+                        top: renderShipTop,
                         filter: isShipDestroyed 
                           ? 'grayscale(0.9) brightness(0.18) contrast(1.5) sepia(0.6) hue-rotate(-20deg) drop-shadow(0 0 12px rgba(239,68,68,0.9))' 
                           : mapAuraFilter,
@@ -14218,8 +14221,8 @@ export default function App() {
             <div
               style={{
                 position: 'absolute',
-                left: '8%',
-                top: '36%',
+                left: getHarborThemeLayout(inspectedPlayer.bgTheme, Boolean(inspectedPlayer.portDestroyed)).fishHouse.left,
+                top: getHarborThemeLayout(inspectedPlayer.bgTheme, Boolean(inspectedPlayer.portDestroyed)).fishHouse.top,
                 width: '160px',
                 display: 'flex',
                 flexDirection: 'column',
@@ -14311,9 +14314,12 @@ export default function App() {
             {(() => {
               const activeVisitedSign =
                 getValidHarborSign(visitedHarborSign) || getValidHarborSign(inspectedPlayer.harborSign);
+              const visitedSignLayout = getHarborThemeLayout(inspectedPlayer.bgTheme, Boolean(inspectedPlayer.portDestroyed));
               return activeVisitedSign ? (
                 <HarborWoodenSign
                   sign={activeVisitedSign}
+                  left={visitedSignLayout.woodenSign.left}
+                  top={visitedSignLayout.woodenSign.top}
                   onClick={() => setInspectedSignModal(activeVisitedSign)}
                 />
               ) : null;
@@ -14323,8 +14329,8 @@ export default function App() {
             <div
               style={{
                 position: 'absolute',
-                left: '75%',
-                top: '22%',
+                left: getHarborThemeLayout(inspectedPlayer.bgTheme, Boolean(inspectedPlayer.portDestroyed)).shipTowerVisited.left,
+                top: getHarborThemeLayout(inspectedPlayer.bgTheme, Boolean(inspectedPlayer.portDestroyed)).shipTowerVisited.top,
                 width: '170px',
                 display: 'flex',
                 flexDirection: 'column',
@@ -14430,10 +14436,11 @@ export default function App() {
               </div>
             ) : (
               getInspectedPlayerShips(inspectedPlayer).filter((s: any) => s.exists !== false).map((ship: any, index: number) => {
-                // Get real-time position coordinates matching docks object near بيت السمك when docked
+                // Get real-time position coordinates matching visited player's harbor background theme
+                const visitedLayout = getHarborThemeLayout(inspectedPlayer.bgTheme, Boolean(inspectedPlayer.portDestroyed));
                 const dockKey = `s${ship.id || index + 1}`;
-                const fallbackPos = docks[ship.id] || docks[dockKey] || docks[`s${index + 1}`] || { l: '27%', t: '35%' };
-                const fishPos = fishSpots[ship.id] || fishSpots[dockKey] || fishSpots[`s${index + 1}`] || { l: '57%', t: '35%' };
+                const fallbackPos = visitedLayout.docks[ship.id] || visitedLayout.docks[dockKey] || visitedLayout.docks[`s${index + 1}`] || { l: '27%', t: '35%' };
+                const fishPos = visitedLayout.fishSpots[ship.id] || visitedLayout.fishSpots[dockKey] || visitedLayout.fishSpots[`s${index + 1}`] || { l: '57%', t: '35%' };
                 const shipLeft = ship.status === 'fishing' ? fishPos.l : fallbackPos.l;
                 const shipTop = ship.status === 'fishing' ? fishPos.t : fallbackPos.t;
                 const shipScaleX = typeof ship.scaleX === 'number' ? ship.scaleX : 1;

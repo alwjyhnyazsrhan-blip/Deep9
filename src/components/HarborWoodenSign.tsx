@@ -13,9 +13,16 @@ export interface HarborSignData {
 interface HarborWoodenSignProps {
   sign: HarborSignData;
   onClick?: () => void;
+  left?: string;
+  top?: string;
 }
 
-export const HarborWoodenSign: React.FC<HarborWoodenSignProps> = ({ sign, onClick }) => {
+export const HarborWoodenSign: React.FC<HarborWoodenSignProps> = ({
+  sign,
+  onClick,
+  left = '27.8%',
+  top = '39.5%',
+}) => {
   const displayText = (sign.message || '').trim() || 'تم تدمير سفينك';
   const charLen = displayText.length;
 
@@ -49,8 +56,8 @@ export const HarborWoodenSign: React.FC<HarborWoodenSignProps> = ({ sign, onClic
       title={`رسالة التفجير من @${sign.attackerName || 'مهاجم'}: ${displayText}`}
       style={{
         position: 'absolute',
-        left: '27.8%',
-        top: '39.5%',
+        left,
+        top,
         width: '204px',
         zIndex: 22,
         cursor: 'pointer',
