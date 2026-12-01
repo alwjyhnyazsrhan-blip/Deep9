@@ -129,8 +129,8 @@ export const SUBMARINE_UPGRADE_4_IMAGE = "https://raw.githubusercontent.com/alwj
 export const SUBMARINE_UPGRADE_MAX_IMAGE = "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/submarine_5_red_dragon.png";
 
 const getLocalShipUrl = (lvl: number): string => {
-  const num = Number(lvl) || 0;
-  if (num === 1) {
+  const num = Number(lvl) > 0 ? Number(lvl) : 1;
+  if (num <= 1) {
     return FISHERMAN_BOAT_IMAGE;
   }
   if (num === 2) {
@@ -238,25 +238,25 @@ const getLocalShipUrl = (lvl: number): string => {
   if (num >= 37) {
     return SUBMARINE_UPGRADE_MAX_IMAGE;
   }
-  const safeLvl = Math.max(0, Math.min(num, 30));
+  const safeLvl = Math.max(1, Math.min(num, 30));
   return `/ships/ship_${String(safeLvl).padStart(2, '0')}.webp`;
 };
 
 export const getShipImageUrl = (level: number): string => {
-  const safeLvl = Math.max(0, Math.min(Number(level) || 0, 37));
+  const numeric = Number(level);
+  const safeLvl = Math.max(1, Math.min(numeric > 0 ? numeric : 1, 37));
   return getLocalShipUrl(safeLvl);
 };
 
 export const getAllShipImageUrls = (): string[] => {
   const levels = [
-    ...Array.from({ length: 31 }, (_, i) => i),
+    ...Array.from({ length: 30 }, (_, i) => i + 1),
     32, 33, 34, 35, 36, 37,
   ];
   return levels.map((lvl) => getLocalShipUrl(lvl));
 };
 
 const SHIP_IMAGES_1_TO_31: Record<number, string> = {
-  0: '/ships/ship_00.webp',
   1: FISHERMAN_BOAT_IMAGE,
   2: SMALL_SAILBOAT_IMAGE,
   3: SAILBOAT_IMAGE,

@@ -133,9 +133,9 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
             shipTowerLevel: 1,
             shipTowerUpgrade: null,
             ships: [
-              { id: 's1', name: 'قارب خشبي متهالك', status: 'docked', left: '45%', top: '38%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], imgEmoji: '🛶' },
-              { id: 's2', name: 'قارب خشبي متهالك', status: 'docked', left: '45%', top: '49%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], imgEmoji: '🛶' },
-              { id: 's3', name: 'قارب خشبي متهالك', status: 'docked', left: '45%', top: '60%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], imgEmoji: '🛶' }
+              { id: 's1', name: 'قارب', status: 'docked', left: '45%', top: '38%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 1, hook: 50, cargo: 500, heart: 500, maxHeart: 500, energySyncedToCargo: true, durationStr: '4د', power: 10, armor: 10, fishTypes: ['هامور'], imgEmoji: '🛶' },
+              { id: 's2', name: 'قارب', status: 'docked', left: '45%', top: '49%', scaleX: 1, moving: false, exists: false, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 1, hook: 50, cargo: 500, heart: 500, maxHeart: 500, energySyncedToCargo: true, durationStr: '4د', power: 10, armor: 10, fishTypes: ['هامور'], imgEmoji: '🛶' },
+              { id: 's3', name: 'قارب', status: 'docked', left: '45%', top: '60%', scaleX: 1, moving: false, exists: false, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 1, hook: 50, cargo: 500, heart: 500, maxHeart: 500, energySyncedToCargo: true, durationStr: '4د', power: 10, armor: 10, fishTypes: ['هامور'], imgEmoji: '🛶' }
             ],
             crew: [
               { id: 'c1', name: 'القبطان صخر', role: 'قبطان البحار', power: 30, cost: 150, avatar: '👨‍✈️', hired: false },

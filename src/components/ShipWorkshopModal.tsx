@@ -174,7 +174,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               <div className="flex items-center gap-3">
                 <div className="text-right">
                   <h4 className="text-amber-400 font-black text-base sm:text-xl tracking-wide drop-shadow-md">
-                    {activeShip.name || 'قارب خشبيّ متهالك'}
+                    {activeShip.name || 'قارب'}
                   </h4>
                   <div className="text-slate-100 text-xs sm:text-sm font-bold mt-0.5">
                     سعة التخزين (طاقة السفينة):

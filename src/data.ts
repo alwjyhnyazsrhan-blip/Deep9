@@ -118,10 +118,7 @@ export const SUBMARINE_CAPACITY_BY_LEVEL: Record<number, number> = {
 
 export const getShipCapacity = (level: number): number => {
   const numericLvl = Number(level);
-  if (numericLvl === 0) {
-    return 2_000;
-  }
-  const currentLvl = Math.max(1, Math.min(numericLvl || 1, 37));
+  const currentLvl = Math.max(1, Math.min(numericLvl > 0 ? numericLvl : 1, 37));
   if (currentLvl >= 32) {
     return SUBMARINE_CAPACITY_BY_LEVEL[currentLvl] || 100_000;
   }
@@ -347,7 +344,6 @@ export interface ShipData {
 }
 
 export const SHIP_FISHING_MINUTES_BY_LEVEL: Record<number, { normal: number; sailor: number }> = {
-  0: { normal: 2, sailor: 1 },
   1: { normal: 4, sailor: 2 },
   2: { normal: 6, sailor: 3 },
   3: { normal: 8, sailor: 4 },
@@ -398,7 +394,6 @@ const formatMinutesLabel = (mins: number): string => {
 };
 
 export const shipsData: ShipData[] = [
-  { level: 0, name: "قارب خشبي متهالك", storageCapacity: 2000, storageWithLucky: 4000, withoutCrewFishing: 2, sailorFishing: 1, withoutCrewFill: "2د", withoutCrewPlusLucky: "2د", sailor: "1د", sailorPlusLucky: "1د", fishTypes: ["السردين"] },
   { level: 1, name: "قارب", storageCapacity: 500, storageWithLucky: 1000, withoutCrewFishing: 4, sailorFishing: 2, withoutCrewFill: "4د", withoutCrewPlusLucky: "4د", sailor: "2د", sailorPlusLucky: "2د", fishTypes: ["هامور"] },
   { level: 2, name: "الشوعي", storageCapacity: 1000, storageWithLucky: 2000, withoutCrewFishing: 6, sailorFishing: 3, withoutCrewFill: "6د", withoutCrewPlusLucky: "6د", sailor: "3د", sailorPlusLucky: "3د", fishTypes: ["شعري"] },
   { level: 3, name: "الربان", storageCapacity: 4000, storageWithLucky: 8000, withoutCrewFishing: 8, sailorFishing: 4, withoutCrewFill: "8د", withoutCrewPlusLucky: "8د", sailor: "4د", sailorPlusLucky: "4د", fishTypes: ["ناجل", "صافي"] },
@@ -457,7 +452,6 @@ export const getShipDataByLevel = (level: number): ShipData | undefined => {
 };
 
 export const SHOP_SHIPS: ShopShipSpec[] = [
-  { level: 0, name: 'قارب خشبي متهالك', subName: 'قارب خشبي متهالك للمبتدئين وبداية المغامرة', hook: 25, cargo: 2000, heart: 200, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], price: 0, emoji: '🛶', image: "/ships/ship_00.webp" },
   { level: 1, name: 'قارب', subName: 'قارب صيد خشبي تقليدي', hook: 50, cargo: 500, heart: 500, durationStr: '4د', power: 10, armor: 10, fishTypes: ['هامور'], price: 1000, emoji: '🛶', image: "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/ship_01.png" },
   { level: 2, name: 'الشوعي', subName: 'قارب شراعي خفيف سريع', hook: 100, cargo: 1000, heart: 1000, durationStr: '6د', power: 20, armor: 20, fishTypes: ['شعري'], price: 1500, emoji: '⛵', image: "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/ship_02.png" },
   { level: 3, name: 'الربان', subName: 'مركب شراعي متين للبحار القريبة', hook: 200, cargo: 4000, heart: 2000, durationStr: '8د', power: 40, armor: 40, fishTypes: ['ناجل', 'صافي'], price: 3000, emoji: '⛵', image: "https://raw.githubusercontent.com/alwjyhnyazsrhan-blip/my-game-assets/refs/heads/main/ship_03.png" },
@@ -691,8 +685,8 @@ export const WEAPON_ATOMIC_BOMB_BG = "https://raw.githubusercontent.com/alwjyhny
 export const getShipBaseCapacity = (
   ship: { level?: number; cargo?: number; capacityLevel?: number } | null | undefined
 ): number => {
-  if (!ship) return 2000;
-  const lvl = typeof ship.level === 'number' && !isNaN(ship.level) ? ship.level : 0;
+  if (!ship) return 500;
+  const lvl = typeof ship.level === 'number' && !isNaN(ship.level) && ship.level > 0 ? ship.level : 1;
   const spec = SHOP_SHIPS.find((sp) => sp.level === lvl);
   const shipData = getShipDataByLevel(lvl);
   const baseCargo =
@@ -703,20 +697,9 @@ export const getShipBaseCapacity = (
   return Math.max(1, Math.round(baseCargo * (1 + (capLevel - 1) * 0.15)));
 };
 
-export const SHIP_ENERGY_BY_LEVEL: Record<number, number> = {
-  1: 2_000,
-  2: 3_000,
-};
-
 export const getShipMaxHeart = (
   ship: { maxHeart?: number; level?: number; heart?: number; cargo?: number; capacityLevel?: number } | null | undefined
 ): number => {
-  if (!ship) return 2000;
-  const lvl = typeof ship.level === 'number' && !isNaN(ship.level) ? ship.level : 0;
-  if (SHIP_ENERGY_BY_LEVEL[lvl]) {
-    const capLevel = typeof ship.capacityLevel === 'number' && ship.capacityLevel > 1 ? ship.capacityLevel : 1;
-    return Math.max(1, Math.round(SHIP_ENERGY_BY_LEVEL[lvl] * (1 + (capLevel - 1) * 0.15)));
-  }
   return getShipBaseCapacity(ship);
 };
 
@@ -725,7 +708,7 @@ export const normalizeShipEnergyToCargo = <T extends Record<string, any>>(
   fallbackDestroyed?: boolean
 ): T => {
   if (!ship) return ship;
-  const lvl = typeof ship.level === 'number' && !isNaN(ship.level) ? ship.level : 0;
+  const lvl = typeof ship.level === 'number' && !isNaN(ship.level) && ship.level > 0 ? ship.level : 1;
   const spec = SHOP_SHIPS.find((sp) => sp.level === lvl);
   const baseCargo = spec?.cargo || (typeof ship.cargo === 'number' && ship.cargo > 0 ? ship.cargo : getShipCapacity(lvl));
   const newMax = getShipMaxHeart({ ...ship, level: lvl, cargo: baseCargo });
@@ -1270,13 +1253,13 @@ export const getFishRewardForShip = (fishName: string, shipLevel?: number): Fish
   if (typeof shipLevel === 'number' && shipLevel >= 32) {
     return rollSubmarineFishCatch(shipLevel);
   }
-  if (typeof shipLevel === 'number' && shipLevel >= 0 && shipLevel <= 10 && LOW_LEVEL_SHARED_FISH[noAl]) {
+  if (typeof shipLevel === 'number' && shipLevel >= 1 && shipLevel <= 10 && LOW_LEVEL_SHARED_FISH[noAl]) {
     return LOW_LEVEL_SHARED_FISH[noAl];
   }
   const base = FISH_REWARD_DATA[trimmed] || FISH_REWARD_DATA[noAl] || FISH_REWARD_DATA[`ال${noAl}`];
   if (base) return base;
   return {
-    fullName: `${trimmed || 'السردين'} 🐟`,
+    fullName: `${trimmed || 'هامور'} 🐟`,
     valPerFish: 1,
     emoji: '🐟',
   };
@@ -1289,7 +1272,7 @@ export const getFishUnitPrice = (fishName: string, shipLevel?: number): number =
   }
   const trimmed = (fishName || '').trim();
   const noAl = trimmed.replace(/^ال/, '').trim();
-  if (typeof shipLevel === 'number' && shipLevel >= 0 && shipLevel <= 10 && LOW_LEVEL_SHARED_FISH[noAl]) {
+  if (typeof shipLevel === 'number' && shipLevel >= 1 && shipLevel <= 10 && LOW_LEVEL_SHARED_FISH[noAl]) {
     return LOW_LEVEL_SHARED_FISH[noAl].valPerFish;
   }
   const base = FISH_REWARD_DATA[trimmed] || FISH_REWARD_DATA[noAl] || FISH_REWARD_DATA[`ال${noAl}`];

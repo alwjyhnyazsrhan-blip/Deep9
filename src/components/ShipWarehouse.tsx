@@ -178,8 +178,8 @@ export default function ShipWarehouse({
     const ship = shipsRef.current.find((s) => s.id === shipId);
     if (!ship) return;
 
-    if (ship.level === 0) {
-      emitToast(`⚠️ لا يمكن تفكيك هذا القارب لأنه في المستوى الأدنى بالفعل (مستوى 0)!`, 'warning');
+    if ((ship.level ?? 1) <= 1) {
+      emitToast(`⚠️ لا يمكن تفكيك هذا القارب لأنه في المستوى الأدنى بالفعل (المستوى 1)!`, 'warning');
       return;
     }
 
@@ -202,17 +202,17 @@ export default function ShipWarehouse({
       if (s.id === shipId) {
         return {
           ...s,
-          name: 'قارب خشبي متهالك',
-          level: 0,
-          hook: 25,
-          cargo: 2000,
-          heart: 2000,
-          maxHeart: 2000,
+          name: 'قارب',
+          level: 1,
+          hook: 50,
+          cargo: 500,
+          heart: 500,
+          maxHeart: 500,
           energySyncedToCargo: true,
-          durationStr: '2د',
-          power: 5,
-          armor: 5,
-          fishTypes: ['السردين'],
+          durationStr: '4د',
+          power: 10,
+          armor: 10,
+          fishTypes: ['هامور'],
           imgEmoji: '🛶',
           speedLevel: 1,
           capacityLevel: 1,
@@ -261,7 +261,7 @@ export default function ShipWarehouse({
         if (updatedCrewServices && setCrewServices) {
           setCrewServices(updatedCrewServices);
         }
-        emitToast(`💵 تم تفكيك السفينة إلى المستوى 0 وإضافة 🪙 ${refund.toLocaleString('en-US')} ذهب!`, 'success');
+        emitToast(`💵 تم تفكيك السفينة إلى المستوى 1 وإضافة 🪙 ${refund.toLocaleString('en-US')} ذهب!`, 'success');
       },
     });
   };
@@ -586,7 +586,7 @@ export default function ShipWarehouse({
               const capL = ship.capacityLevel || 1;
               const defL = ship.defenseLevel || 1;
               const spec = SHOP_SHIPS.find((s) => s.level === ship.level) || SHOP_SHIPS[0];
-              const shipData = getShipDataByLevel(ship.level || 0);
+              const shipData = getShipDataByLevel(ship.level || 1);
 
               const baseCargo = shipData?.storageCapacity || spec.cargo;
               const totalCargo = Math.round(baseCargo * (1 + (capL - 1) * 0.15));
@@ -638,9 +638,9 @@ export default function ShipWarehouse({
                     backgroundPosition: 'center',
                   }}>
                     <div style={{ position: 'relative', zIndex: 2, width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <ShipImage level={typeof ship.level === 'number' ? ship.level : 0} width={280} plain={true} fill={true} />
+                      <ShipImage level={typeof ship.level === 'number' && ship.level > 0 ? ship.level : 1} width={280} plain={true} fill={true} />
                       {ship.assignedCrew && ship.assignedCrew.length > 0 && (
-                        <ShipCrewMember assignedCrew={ship.assignedCrew} shipLevel={typeof ship.level === 'number' ? ship.level : 0} />
+                        <ShipCrewMember assignedCrew={ship.assignedCrew} shipLevel={typeof ship.level === 'number' && ship.level > 0 ? ship.level : 1} />
                       )}
                     </div>
                   </div>
@@ -941,7 +941,7 @@ export default function ShipWarehouse({
 
 
                    {/* Action / Sell Row */}
-                  {(ship.level ?? 0) > 0 && (
+                  {(ship.level ?? 1) > 1 && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', borderTop: '1px solid #3a200e', paddingTop: '10px' }}>
                       {(ship.level ?? 0) >= 32 && (ship.level ?? 0) < 37 ? (
                         <button
@@ -1063,7 +1063,7 @@ export default function ShipWarehouse({
             // When ship house reaches max level (30), the submarine becomes available for purchase!
             const isLocked = isSubmarineCard
               ? shipTowerLevel < 30
-              : (spec.level > 0 && spec.level > shipTowerLevel);
+              : (spec.level > 1 && spec.level > shipTowerLevel);
             const ownedCount = isSubmarineCard
               ? ships.filter((s) => s.exists && s.level !== undefined && s.level >= 32 && s.level <= 37).length
               : ships.filter((s) => s.exists && s.level === spec.level).length;
@@ -1582,7 +1582,7 @@ export default function ShipWarehouse({
               ⚠️ تأكيد تفكيك السفينة
             </div>
             <p style={{ fontSize: '16px', lineHeight: '1.6', color: '#e2e8f0', marginBottom: '20px' }}>
-              هل أنت متأكد من تفكيك وتنزيل <strong style={{ color: '#fde047' }}>{pendingSellConfirm.name}</strong> وإعادتها إلى قارب مبتدئ (مستوى 0) مقابل استرداد{' '}
+              هل أنت متأكد من تفكيك وتنزيل <strong style={{ color: '#fde047' }}>{pendingSellConfirm.name}</strong> وإعادتها إلى قارب (المستوى 1) مقابل استرداد{' '}
               <strong style={{ color: '#4ade80' }}>🪙 {pendingSellConfirm.refund.toLocaleString('en-US')} ذهب</strong>؟
             </p>
             <div style={{ display: 'flex', gap: '10px' }}>

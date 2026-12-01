@@ -154,8 +154,8 @@ const syncShipMetadata = (s: any) => {
   if (!s) return s;
   const rawLvl = typeof s.level === 'number' && !isNaN(s.level)
     ? s.level
-    : (LEGACY_SHIP_LEVEL_BY_NAME[s.name] ?? SHOP_SHIPS.find(spec => spec.name === s.name)?.level ?? 0);
-  const lvl = rawLvl === 31 ? 30 : rawLvl;
+    : (LEGACY_SHIP_LEVEL_BY_NAME[s.name] ?? SHOP_SHIPS.find(spec => spec.name === s.name)?.level ?? 1);
+  const lvl = rawLvl <= 0 ? 1 : (rawLvl === 31 ? 30 : rawLvl);
   if (lvl >= 1 && lvl <= 30) {
     const spec = SHOP_SHIPS.find(sp => sp.level === lvl);
     if (spec) {
@@ -181,21 +181,6 @@ const syncShipMetadata = (s: any) => {
         ...s,
         level: lvl,
         name: spec.name,
-        durationStr: spec.durationStr,
-        fishTypes: spec.fishTypes,
-        ...(s.expectedFish ? { expectedFish: updatedExpected } : {}),
-      });
-    }
-  }
-  if (lvl === 0) {
-    const spec = SHOP_SHIPS.find(sp => sp.level === 0);
-    if (spec) {
-      const updatedExpected = s.expectedFish && spec.fishTypes.includes(s.expectedFish)
-        ? s.expectedFish
-        : spec.fishTypes[spec.fishTypes.length - 1];
-      return normalizeShipEnergyToCargo({
-        ...s,
-        level: 0,
         durationStr: spec.durationStr,
         fishTypes: spec.fishTypes,
         ...(s.expectedFish ? { expectedFish: updatedExpected } : {}),
@@ -484,9 +469,9 @@ export default function App() {
   const DEFAULT_FISH_STORAGE_LEVEL = 1;
   const DEFAULT_SHIP_TOWER_LEVEL = 1;
   const DEFAULT_SHIPS: ShipState[] = [
-    { id: 's1', name: 'قارب خشبي متهالك', status: 'docked', left: '27%', top: '41%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], imgEmoji: '🛶' },
-    { id: 's2', name: 'قارب خشبي متهالك', status: 'docked', left: '26%', top: '55%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], imgEmoji: '🛶' },
-    { id: 's3', name: 'قارب خشبي متهالك', status: 'docked', left: '29%', top: '69%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], imgEmoji: '🛶' }
+    { id: 's1', name: 'قارب', status: 'docked', left: '27%', top: '41%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 1, hook: 50, cargo: 500, heart: 500, maxHeart: 500, energySyncedToCargo: true, durationStr: '4د', power: 10, armor: 10, fishTypes: ['هامور'], imgEmoji: '🛶' },
+    { id: 's2', name: 'قارب', status: 'docked', left: '26%', top: '55%', scaleX: 1, moving: false, exists: false, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 1, hook: 50, cargo: 500, heart: 500, maxHeart: 500, energySyncedToCargo: true, durationStr: '4د', power: 10, armor: 10, fishTypes: ['هامور'], imgEmoji: '🛶' },
+    { id: 's3', name: 'قارب', status: 'docked', left: '29%', top: '69%', scaleX: 1, moving: false, exists: false, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 1, hook: 50, cargo: 500, heart: 500, maxHeart: 500, energySyncedToCargo: true, durationStr: '4د', power: 10, armor: 10, fishTypes: ['هامور'], imgEmoji: '🛶' }
   ];
   const DEFAULT_CREW: CrewMember[] = [
     { id: 'c1', name: 'القبطان صخر', role: 'قبطان البحار', power: 30, cost: 150, avatar: '👨‍✈️', hired: false },
@@ -2659,7 +2644,7 @@ export default function App() {
     // Return their real ships exactly as stored in Firestore if they have any
     if (player.ships && Array.isArray(player.ships) && player.ships.length > 0) {
       return player.ships.map((s: any) => {
-        let shipLevel = 0;
+        let shipLevel = 1;
         if (typeof s.level === 'number' && !isNaN(s.level)) {
           shipLevel = s.level;
         } else if (s.name) {
@@ -2668,6 +2653,7 @@ export default function App() {
           if (legacyLvl !== undefined) shipLevel = legacyLvl;
           else if (specByName) shipLevel = specByName.level;
         }
+        if (shipLevel <= 0) shipLevel = 1;
         if (shipLevel === 31) shipLevel = 30;
         const spec = SHOP_SHIPS.find(spec => spec.level === shipLevel) || SHOP_SHIPS[0];
 
@@ -2676,23 +2662,23 @@ export default function App() {
           name: (shipLevel >= 1 && shipLevel <= 30) ? spec.name : (s.name || spec.name),
           level: shipLevel,
           hook: s.hook || spec.hook,
-          cargo: ((shipLevel >= 0 && shipLevel <= 30) || (shipLevel >= 32 && shipLevel <= 37)) ? spec.cargo : (s.cargo || getShipCapacity(shipLevel)),
+          cargo: ((shipLevel >= 1 && shipLevel <= 30) || (shipLevel >= 32 && shipLevel <= 37)) ? spec.cargo : (s.cargo || getShipCapacity(shipLevel)),
           heart: s.heart !== undefined ? s.heart : spec.heart,
-          durationStr: ((shipLevel >= 0 && shipLevel <= 30) || (shipLevel >= 32 && shipLevel <= 37)) ? spec.durationStr : (s.durationStr || spec.durationStr),
+          durationStr: ((shipLevel >= 1 && shipLevel <= 30) || (shipLevel >= 32 && shipLevel <= 37)) ? spec.durationStr : (s.durationStr || spec.durationStr),
           power: s.power || spec.power,
           armor: s.armor || spec.armor,
-          fishTypes: ((shipLevel >= 0 && shipLevel <= 30) || (shipLevel >= 32 && shipLevel <= 37)) ? spec.fishTypes : (s.fishTypes || spec.fishTypes),
+          fishTypes: ((shipLevel >= 1 && shipLevel <= 30) || (shipLevel >= 32 && shipLevel <= 37)) ? spec.fishTypes : (s.fishTypes || spec.fishTypes),
           imgEmoji: s.imgEmoji || spec.emoji,
           exists: s.exists !== false
         }, Boolean(player.portDestroyed));
       });
     }
 
-    // Default starter ships fallback so their ocean is never empty/mock
+    // Default starter ship fallback (1 Level 1 boat)
     return [
-      { id: 's1', name: 'قارب خشبي متهالك', status: 'docked', left: '27%', top: '41%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], imgEmoji: '🛶' },
-      { id: 's2', name: 'قارب خشبي متهالك', status: 'docked', left: '26%', top: '55%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], imgEmoji: '🛶' },
-      { id: 's3', name: 'قارب خشبي متهالك', status: 'docked', left: '29%', top: '69%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], imgEmoji: '🛶' }
+      { id: 's1', name: 'قارب', status: 'docked', left: '27%', top: '41%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 1, hook: 50, cargo: 500, heart: 500, maxHeart: 500, energySyncedToCargo: true, durationStr: '4د', power: 10, armor: 10, fishTypes: ['هامور'], imgEmoji: '🛶' },
+      { id: 's2', name: 'قارب', status: 'docked', left: '26%', top: '55%', scaleX: 1, moving: false, exists: false, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 1, hook: 50, cargo: 500, heart: 500, maxHeart: 500, energySyncedToCargo: true, durationStr: '4د', power: 10, armor: 10, fishTypes: ['هامور'], imgEmoji: '🛶' },
+      { id: 's3', name: 'قارب', status: 'docked', left: '29%', top: '69%', scaleX: 1, moving: false, exists: false, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 1, hook: 50, cargo: 500, heart: 500, maxHeart: 500, energySyncedToCargo: true, durationStr: '4د', power: 10, armor: 10, fishTypes: ['هامور'], imgEmoji: '🛶' }
     ];
   };
 
@@ -2831,7 +2817,7 @@ export default function App() {
       getHarborImageUrl(Math.min(35, (shipTowerLevel || 1) + 1)),
       getFishHouseImageUrl(fishStorageLevel || 1),
       getFishHouseImageUrl(Math.min(35, (fishStorageLevel || 1) + 1)),
-      ...ships.filter((s) => s.exists).map((s) => getShipImageUrl(typeof s.level === 'number' ? s.level : 0)),
+      ...ships.filter((s) => s.exists).map((s) => getShipImageUrl(typeof s.level === 'number' && s.level > 0 ? s.level : 1)),
     ];
 
     preloadImageBatch(immediateAssets, 6, 'high');
@@ -2872,7 +2858,7 @@ export default function App() {
       getHarborImageUrl(Math.min(35, towerLvl + 1)),
       getFishHouseImageUrl(fishLvl),
       getFishHouseImageUrl(Math.min(35, fishLvl + 1)),
-      ...ships.filter((s) => s.exists).map((s) => getShipImageUrl(typeof s.level === 'number' ? s.level : 0)),
+      ...ships.filter((s) => s.exists).map((s) => getShipImageUrl(typeof s.level === 'number' && s.level > 0 ? s.level : 1)),
     ];
     activeUrls.forEach((url) => {
       void preloadImage(url, 'high');
@@ -2888,7 +2874,7 @@ export default function App() {
       getFishHouseImageUrl(inspectedPlayer.fishStorageLevel || 1),
       ...visitedShips
         .filter((s: any) => s && s.exists !== false)
-        .map((s: any) => getShipImageUrl(typeof s.level === 'number' ? s.level : 0)),
+        .map((s: any) => getShipImageUrl(typeof s.level === 'number' && s.level > 0 ? s.level : 1)),
     ];
     preloadImageBatch(visitedUrls, 6, 'high');
   }, [inspectedPlayer]);
@@ -7563,7 +7549,7 @@ export default function App() {
     const liveTowerLevel = shipTowerLevelRef.current;
     const liveGold = goldRef.current;
     const isSubmarine = spec.level >= 32;
-    const isLockedByTower = isSubmarine ? (liveTowerLevel < 30) : (spec.level > 0 && spec.level > liveTowerLevel);
+    const isLockedByTower = isSubmarine ? (liveTowerLevel < 30) : (spec.level > 1 && spec.level > liveTowerLevel);
     if (isLockedByTower) {
       if (isSubmarine) {
         showToast(`⚠️ لا يمكنك شراء الغواصة الأسطورية! يجب أولاً ترقية بيت السفن إلى أقصى مستوى (المستوى 30).`, 'warning');
@@ -7656,17 +7642,13 @@ export default function App() {
         setCrewServices(updatedCrewServices);
         setUpgradeTargetSpec(null);
 
-        if (spec.level === 0) {
-          showToast(`🎉 تم تفكيك وإعادة تعيين السفينة بنجاح إلى ${spec.name} (مستوى 0) وإخلاء طواقمها!`, 'success');
+        const sameLevelCount = updatedShips.filter(s => s.exists && s.level === spec.level).length;
+        if (sameLevelCount === 3) {
+          showToast(`🎉 تهانينا الجبارة! تم تنزيل [${spec.name}] (مستوى ${spec.level}) وأصبح لديك 3/3 سفن متطابقة! ⚓👑`, 'success');
+        } else if (sameLevelCount > 1) {
+          showToast(`🎉 تهانينا! تم شراء وتنزيل [${spec.name}] (مستوى ${spec.level}) — (${sameLevelCount}/3) في أسطولك! ⚓`, 'success');
         } else {
-          const sameLevelCount = updatedShips.filter(s => s.exists && s.level === spec.level).length;
-          if (sameLevelCount === 3) {
-            showToast(`🎉 تهانينا الجبارة! تم تنزيل [${spec.name}] (مستوى ${spec.level}) وأصبح لديك 3/3 سفن متطابقة! ⚓👑`, 'success');
-          } else if (sameLevelCount > 1) {
-            showToast(`🎉 تهانينا! تم شراء وتنزيل [${spec.name}] (مستوى ${spec.level}) — (${sameLevelCount}/3) في أسطولك! ⚓`, 'success');
-          } else {
-            showToast(`🎉 تهانينا! تم شراء وتنزيل سفينتك الجديدة [${spec.name}] (مستوى ${spec.level}) بنجاح!`, 'success');
-          }
+          showToast(`🎉 تهانينا! تم شراء وتنزيل سفينتك الجديدة [${spec.name}] (مستوى ${spec.level}) بنجاح!`, 'success');
         }
       }
     });
@@ -12555,7 +12537,7 @@ export default function App() {
                           ? ships.filter((s) => s.exists && s.level !== undefined && s.level >= 32 && s.level <= 37).length
                           : ships.filter(s => s.exists && s.level === spec.level).length;
                         const isEpicOrLegendary = spec.level >= 18;
-                        const isLocked = isSubmarineCard ? (shipTowerLevel < 30) : (spec.level > 0 && spec.level > shipTowerLevel);
+                        const isLocked = isSubmarineCard ? (shipTowerLevel < 30) : (spec.level > 1 && spec.level > shipTowerLevel);
 
                         const nextLevelForUpgrade = currentLevel + 1;
                         const nextSpecForUpgrade = SHOP_SHIPS.find(s => s.level === nextLevelForUpgrade);
@@ -14083,7 +14065,7 @@ export default function App() {
                 const baseShips = (inspectedPlayer.ships && Array.isArray(inspectedPlayer.ships) && inspectedPlayer.ships.length > 0)
                   ? inspectedPlayer.ships
                   : getInspectedPlayerShips(inspectedPlayer);
-                const firstShip = baseShips[0] || { name: 'سفينة الأسطول', level: 1, power: 10, cargo: 500, heart: inspectedPlayer.portDestroyed ? 0 : 2000, maxHeart: 2000, energySyncedToCargo: true };
+                const firstShip = baseShips[0] || { name: 'سفينة الأسطول', level: 1, power: 10, cargo: 500, heart: inspectedPlayer.portDestroyed ? 0 : 500, maxHeart: 500, energySyncedToCargo: true };
                 const shipSpec = SHOP_SHIPS.find(s => s.level === firstShip.level) || SHOP_SHIPS[0];
                 const firstLevel = firstShip.level ?? shipSpec.level ?? 1;
                 const normalizedFirst = normalizeShipEnergyToCargo({
@@ -15814,7 +15796,7 @@ export default function App() {
               }}>
                 {/* Header containing inspected player's active ship details */}
                 {(() => {
-                  const rawVisitedShip = selectedVisitedShip || inspectedPlayer?.ships?.[0] || { name: 'سفينة المنتقم', level: 0 };
+                  const rawVisitedShip = selectedVisitedShip || inspectedPlayer?.ships?.[0] || { name: 'قارب', level: 1 };
                   const activeVisitedShip = normalizeShipEnergyToCargo(rawVisitedShip, Boolean(inspectedPlayer?.portDestroyed));
                   const maxHeart = getShipMaxHeart(activeVisitedShip);
                   const currentHeart = typeof activeVisitedShip.heart === 'number' ? Math.min(Math.max(0, activeVisitedShip.heart), maxHeart) : (inspectedPlayer?.portDestroyed ? 0 : maxHeart);
@@ -18497,7 +18479,7 @@ export default function App() {
                       <span style={{ fontSize: '32px' }}>{ship.exists ? (ship.imgEmoji || '⛵') : '➕'}</span>
                       <div>
                         <div style={{ color: isAlreadyThisLevel ? '#94a3b8' : ship.exists ? '#fff' : '#38bdf8', fontWeight: '900', fontSize: '16px' }}>
-                          {ship.exists ? ship.name : 'مكان فارغ (سفينة مباعة)'}
+                          {ship.exists ? ship.name : 'مكان فارغ (رصيف متاح)'}
                           {isAlreadyThisLevel && <span style={{ color: '#f59e0b', fontSize: '12px', marginRight: '6px' }}>(بهذا المستوى بالفعل ✔)</span>}
                         </div>
                         <div style={{ color: isAlreadyThisLevel ? '#eab308' : '#94a3b8', fontSize: '13px', fontWeight: 'bold', marginTop: '2px' }}>

@@ -1,12 +1,12 @@
 import { SHOP_SHIPS, getShipDataByLevel, SHIP_FISHING_MINUTES_BY_LEVEL } from '../data';
 import { ShipState } from '../types';
 
-export function parseDurationStrToMs(durationStr?: string, level = 0): number {
+export function parseDurationStrToMs(durationStr?: string, level = 1): number {
   const raw = (
     durationStr ||
     getShipDataByLevel(level)?.withoutCrewFill ||
     SHOP_SHIPS.find((sp) => sp.level === level)?.durationStr ||
-    '2د'
+    '4د'
   ).trim();
 
   // MM:SS format (e.g. "00:30", "01:00")
@@ -41,13 +41,13 @@ export function parseDurationStrToMs(durationStr?: string, level = 0): number {
     return Math.max(5000, Math.round((d * 86400 + h * 3600 + m * 60 + s) * 1000));
   }
 
-  return 120000;
+  return 240000;
 }
 
 export function getShipFishingDurationMs(
   ship: Pick<ShipState, 'durationStr' | 'level' | 'assignedCrew' | 'hasEngineUpgrade' | 'speedLevel'>
 ): number {
-  const level = typeof ship.level === 'number' ? ship.level : 0;
+  const level = typeof ship.level === 'number' && ship.level > 0 ? ship.level : 1;
   const crew = ship.assignedCrew || [];
   const hasSailor = crew.includes('sailor') || crew.includes('sailors');
 
@@ -64,8 +64,8 @@ export function getShipFishingDurationMs(
     return parseDurationStrToMs(durationText, level);
   }
 
-  // Fallback for Level 0 (starter boat) and Levels 32-37 (submarines) using SHOP_SHIPS spec
-  const specDuration = SHOP_SHIPS.find((sp) => sp.level === level)?.durationStr || ship.durationStr || '00:30';
+  // Fallback for Levels 32-37 (submarines) using SHOP_SHIPS spec
+  const specDuration = SHOP_SHIPS.find((sp) => sp.level === level)?.durationStr || ship.durationStr || '4د';
   let durationMs = parseDurationStrToMs(specDuration, level);
   if (hasSailor) {
     durationMs *= 0.5;
