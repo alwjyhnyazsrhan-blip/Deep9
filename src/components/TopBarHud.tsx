@@ -437,8 +437,8 @@ export const TopBarHud: React.FC<TopBarHudProps> = ({
         <button
           type="button"
           onClick={onOpenFishStorage}
-          title="مخزن الأسماك"
-          aria-label="مخزن الأسماك"
+          title="سجل المكتشفات"
+          aria-label="سجل المكتشفات"
           style={{
             position: 'absolute',
             left: '72.5%',

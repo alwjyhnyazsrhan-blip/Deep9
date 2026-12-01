@@ -760,6 +760,8 @@ export default function App() {
 
   // --- Active Tab ---
   const [activeTab, setActiveTab] = useState<'harbor' | 'battle' | 'shop' | 'tribes' | 'chat' | 'leaderboard' | 'reports' | 'settings' | 'inventory' | 'warehouse' | 'friends'>('harbor');
+  const [inventoryInitialTab, setInventoryInitialTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>('crew');
+  const [inventoryTabTrigger, setInventoryTabTrigger] = useState<number>(0);
   const [shopSubTab, setShopSubTab] = useState<'recharge' | 'backgrounds' | 'share' | 'crew_services' | 'hamour' | 'defense' | 'thihn'>('recharge');
   const [shopBoard, setShopBoard] = useState<'board1' | 'board2'>('board1');
   const [shopSubFilter, setShopSubFilter] = useState<'all' | 'offers' | 'gems' | 'gold' | 'crew' | 'weapons' | 'shields' | 'bundles'>('all');
@@ -11187,6 +11189,8 @@ export default function App() {
           shieldInventory={shieldInventory}
           setShieldInventory={setShieldInventory}
           handlePurchase={handlePurchase}
+          initialTab={inventoryInitialTab}
+          initialTabTrigger={inventoryTabTrigger}
           onClose={() => setActiveTab('harbor')}
         />
       )}
@@ -17961,11 +17965,9 @@ export default function App() {
         onOpenProfile={() => setShowProfileAvatarModal(true)}
         onOpenShop={() => setActiveTab('shop')}
         onOpenFishStorage={() => {
-          if (portDestroyed) {
-            showToast("⚠️ بيت السمك تعرض للقصف والاحتراق الشديد! أعد إعمار الميناء والأسطول لترميم المنشآت.", 'warning');
-            return;
-          }
-          setFishStorageModal(true);
+          setInventoryInitialTab('items');
+          setInventoryTabTrigger((prev) => prev + 1);
+          setActiveTab('inventory');
         }}
         onOpenWarLog={() => setShowWarLogModal(true)}
         onClickShipSlot={(shipId) => {
@@ -18348,7 +18350,11 @@ export default function App() {
         {/* 4. شنطة الأغراض (Backpack / Storage Inventory) */}
         <div 
           className={`nav-item nav-item-storage ${activeTab === 'inventory' ? 'active' : ''}`} 
-          onClick={() => setActiveTab('inventory')} 
+          onClick={() => {
+            setInventoryInitialTab('crew');
+            setInventoryTabTrigger((prev) => prev + 1);
+            setActiveTab('inventory');
+          }}
           title="شنطة الأغراض"
         >
           <img 

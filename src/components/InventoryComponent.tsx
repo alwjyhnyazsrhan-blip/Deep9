@@ -23,6 +23,8 @@ interface InventoryComponentProps {
     quantity?: number;
     targetShipId?: string;
   }) => Promise<boolean>;
+  initialTab?: 'crew' | 'weapons' | 'shields' | 'items';
+  initialTabTrigger?: number;
   onClose?: () => void;
 }
 
@@ -495,10 +497,16 @@ export default function InventoryComponent({
   shieldInventory: propShieldInventory,
   setShieldInventory: propSetShieldInventory,
   handlePurchase,
+  initialTab = 'crew',
+  initialTabTrigger = 0,
   onClose,
 }: InventoryComponentProps) {
-  const [activeTab, setActiveTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>('crew');
+  const [activeTab, setActiveTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>(initialTab);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab, initialTabTrigger]);
 
   // Crew buffs & shields state when uncontrolled
   const [localCrewInventory, setLocalCrewInventory] = useState<Record<string, number>>({
