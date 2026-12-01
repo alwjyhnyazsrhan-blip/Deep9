@@ -155,6 +155,7 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
               'أنشوجة المياه الدافئة 🐟': 15,
               'سردين ملوك الأعماق 🐟': 8,
             },
+            discoveredFish: {},
             weapons: {
               smallRocket: 320,
               mediumRocket: 902,

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { GOLD_COIN_ICON, WAREHOUSE_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_LARGE_MISSILE_ICON, WEAPON_MEDIA_BOMB_ICON, WEAPON_ATOMIC_BOMB_ICON, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, WEAPONS_DATA, CREW_SHOP_ITEMS } from '../data';
+import { GOLD_COIN_ICON, WAREHOUSE_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_LARGE_MISSILE_ICON, WEAPON_MEDIA_BOMB_ICON, WEAPON_ATOMIC_BOMB_ICON, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, WEAPONS_DATA, CREW_SHOP_ITEMS, FLEET_POKEDEX_CATALOG, FleetPokedexFish } from '../data';
 
 interface InventoryComponentProps {
   gold: number;
@@ -14,6 +14,7 @@ interface InventoryComponentProps {
   setCrewInventory?: React.Dispatch<React.SetStateAction<Record<string, number>>>;
   shieldInventory?: Record<string, number>;
   setShieldInventory?: React.Dispatch<React.SetStateAction<Record<string, number>>>;
+  discoveredFish?: Record<string, number>;
   handlePurchase?: (params: {
     category: 'weapon' | 'crew' | 'shield' | 'ship' | 'service' | 'item';
     itemId: string;
@@ -29,486 +30,10 @@ interface InventoryComponentProps {
   onClose?: () => void;
 }
 
-export interface PokedexFish {
-  id: string;
-  name: string;
-  scientificName: string;
-  rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'royal';
-  rarityLabel: string;
-  rarityColor: string;
-  bgGradient: string;
-  priceGold: number;
-  priceGems?: number;
-  minLevel: number;
-  habitat: string;
-  emoji: string;
-  image?: string;
-  description: string;
-  expBonus: number;
-  defaultCaughtCount: number;
+export interface PokedexFish extends FleetPokedexFish {
+  caughtCount: number;
   isDiscovered: boolean;
 }
-
-const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
-  {
-    id: 'sardine',
-    name: 'سردين الفضة',
-    scientificName: 'Sardina pilchardus',
-    rarity: 'common',
-    rarityLabel: 'شائع',
-    rarityColor: '#94a3b8',
-    bgGradient: 'linear-gradient(135deg, #1e293b, #0f172a)',
-    priceGold: 50,
-    minLevel: 1,
-    habitat: 'الشواطئ الضحلة والقريبة',
-    emoji: '🐟',
-    image: '/fish/sardine_16.png',
-    description: 'أسماك صغيرة فضية تعيش في أسراب ضخمة قرب السواحل، تشكل القوت الأساسي للصيادين المبتدئين.',
-    expBonus: 10,
-    defaultCaughtCount: 34,
-    isDiscovered: true,
-  },
-  {
-    id: 'anchovy',
-    name: 'أنشوجة الشاطئ',
-    scientificName: 'Engraulidae',
-    rarity: 'common',
-    rarityLabel: 'شائع',
-    rarityColor: '#94a3b8',
-    bgGradient: 'linear-gradient(135deg, #1e293b, #0f172a)',
-    priceGold: 80,
-    minLevel: 1,
-    habitat: 'خليج القراصنة المفتوح',
-    emoji: '🐟',
-    image: '/fish/safi_3.png',
-    description: 'أسماك دقيقة ناعمة تكثر في المياه الدافئة، تتميز برائحة جذابة للأسماك الأكبر حجماً.',
-    expBonus: 15,
-    defaultCaughtCount: 22,
-    isDiscovered: true,
-  },
-  {
-    id: 'herring',
-    name: 'رنجة البحار',
-    scientificName: 'Clupea harengus',
-    rarity: 'common',
-    rarityLabel: 'شائع',
-    rarityColor: '#94a3b8',
-    bgGradient: 'linear-gradient(135deg, #1e293b, #0f172a)',
-    priceGold: 150,
-    minLevel: 2,
-    habitat: 'المياه القريبة والإنارة البحرية',
-    emoji: '🐟',
-    image: '/fish/badah.png',
-    description: 'سمكة برونزية متوهجة تحت أشعة الشمس، يفضلها الطهاة في الموانئ الساحلية.',
-    expBonus: 25,
-    defaultCaughtCount: 18,
-    isDiscovered: true,
-  },
-  {
-    id: 'mullet',
-    name: 'بوري الرمال الذهبية',
-    scientificName: 'Mugil cephalus',
-    rarity: 'common',
-    rarityLabel: 'شائع',
-    rarityColor: '#94a3b8',
-    bgGradient: 'linear-gradient(135deg, #1e293b, #0f172a)',
-    priceGold: 300,
-    minLevel: 3,
-    habitat: 'السواحل المشمسة والمرافئ',
-    emoji: '🐟',
-    image: '/fish/golden_sand_fish.png',
-    description: 'سمكة قوية وقشرية تقفز فوق الماء عند اكتمال القمر، ذات قيمة تجارية جيدة للأسواق.',
-    expBonus: 40,
-    defaultCaughtCount: 15,
-    isDiscovered: true,
-  },
-  {
-    id: 'shrimp',
-    name: 'روبيان المرجان الأحمر',
-    scientificName: 'Penaeus monodon',
-    rarity: 'common',
-    rarityLabel: 'شائع',
-    rarityColor: '#94a3b8',
-    bgGradient: 'linear-gradient(135deg, #1e293b, #0f172a)',
-    priceGold: 500,
-    minLevel: 4,
-    habitat: 'الشعاب المرجانية الساحلية',
-    emoji: '🦐',
-    image: '/fish/shrimp.png',
-    description: 'مخلوق قشري ذو مجسات طوال ولون أحمر قانٍ، يتغذى عليه أغلب كائنات المحيط.',
-    expBonus: 60,
-    defaultCaughtCount: 19,
-    isDiscovered: true,
-  },
-  {
-    id: 'crab',
-    name: 'سلطعون المخلب الفولاذي',
-    scientificName: 'Brachyura Titanus',
-    rarity: 'uncommon',
-    rarityLabel: 'غير شائع',
-    rarityColor: '#38bdf8',
-    bgGradient: 'linear-gradient(135deg, #0c4a6e, #0369a1)',
-    priceGold: 1000,
-    minLevel: 5,
-    habitat: 'قاع الصخور والمغارات البحرية',
-    emoji: '🦀',
-    image: '/fish/crab.png',
-    description: 'سلطعون قوي مع درع قشري يضاهي الصلابة الفولاذية، يتطلب شباك صيد قوية لرفعه.',
-    expBonus: 100,
-    defaultCaughtCount: 11,
-    isDiscovered: true,
-  },
-  {
-    id: 'mackerel',
-    name: 'ماكريل المحيط الأزرق',
-    scientificName: 'Scomber scombrus',
-    rarity: 'uncommon',
-    rarityLabel: 'غير شائع',
-    rarityColor: '#38bdf8',
-    bgGradient: 'linear-gradient(135deg, #0c4a6e, #0369a1)',
-    priceGold: 2200,
-    minLevel: 6,
-    habitat: 'تيارات المحيط المفتوح',
-    emoji: '🐟',
-    image: '/fish/mackerel.png',
-    description: 'سمكة سريعة للغاية بخطوط مموجة داكنة على ظهرها، تسبح في التيارات القوية.',
-    expBonus: 180,
-    defaultCaughtCount: 9,
-    isDiscovered: true,
-  },
-  {
-    id: 'bass',
-    name: 'قاروص الممرات المائية',
-    scientificName: 'Dicentrarchus labrax',
-    rarity: 'uncommon',
-    rarityLabel: 'غير شائع',
-    rarityColor: '#38bdf8',
-    bgGradient: 'linear-gradient(135deg, #0c4a6e, #0369a1)',
-    priceGold: 4500,
-    minLevel: 7,
-    habitat: 'الممرات المائية العميقة',
-    emoji: '🐟',
-    image: '/fish/subaity.png',
-    description: 'سمك مفترس حذر وصعب الصيد، يتطلب خطاف صيد متين وصبراً من البحار.',
-    expBonus: 300,
-    defaultCaughtCount: 7,
-    isDiscovered: true,
-  },
-  {
-    id: 'salmon',
-    name: 'سلمون الشلالات الوردي',
-    scientificName: 'Oncorhynchus nerka',
-    rarity: 'rare',
-    rarityLabel: 'نادر',
-    rarityColor: '#a855f7',
-    bgGradient: 'linear-gradient(135deg, #581c87, #3b0764)',
-    priceGold: 9500,
-    minLevel: 8,
-    habitat: 'الأنهار ومناصب المصبات العميقة',
-    emoji: '🐟',
-    image: '/fish/sea_salmon.png',
-    description: 'سباح ماهر يسبح ضد التيار المقاوم، لحمه وردي مشبع وقيمته الوفيرة تغري التجار.',
-    expBonus: 500,
-    defaultCaughtCount: 6,
-    isDiscovered: true,
-  },
-  {
-    id: 'snapper',
-    name: 'نهاش الشعاب المرجانية',
-    scientificName: 'Lutjanus campechanus',
-    rarity: 'rare',
-    rarityLabel: 'نادر',
-    rarityColor: '#a855f7',
-    bgGradient: 'linear-gradient(135deg, #581c87, #3b0764)',
-    priceGold: 18000,
-    minLevel: 9,
-    habitat: 'الشعاب المرجانية العميقة',
-    emoji: '🐠',
-    image: '/fish/najal.png',
-    description: 'سمكة حمراء زاهية تعيش بين شقوق الكهوف البحرية، تمتاز بأنياب حادة.',
-    expBonus: 850,
-    defaultCaughtCount: 4,
-    isDiscovered: true,
-  },
-  {
-    id: 'squid',
-    name: 'حبار الظلام المضيء',
-    scientificName: 'Vampyroteuthis infernalis',
-    rarity: 'rare',
-    rarityLabel: 'نادر',
-    rarityColor: '#a855f7',
-    bgGradient: 'linear-gradient(135deg, #581c87, #3b0764)',
-    priceGold: 35000,
-    minLevel: 10,
-    habitat: 'الهاوية المظلمة',
-    emoji: '🦑',
-    image: '/fish/deep_squid.png',
-    description: 'حبار يبعث إشارات ضوئية فسفورية في أعمق طبقات المحيط للتخفي والجذب.',
-    expBonus: 1400,
-    defaultCaughtCount: 3,
-    isDiscovered: true,
-  },
-  {
-    id: 'cod',
-    name: 'سمك القَـدّ الملكي',
-    scientificName: 'Gadus morhua',
-    rarity: 'rare',
-    rarityLabel: 'نادر',
-    rarityColor: '#a855f7',
-    bgGradient: 'linear-gradient(135deg, #581c87, #3b0764)',
-    priceGold: 70000,
-    minLevel: 12,
-    habitat: 'البحار الشمالية الجليدية',
-    emoji: '🐟',
-    image: '/fish/qad.png',
-    description: 'سمكة ضخمة تتأقلم مع أشد مياه المحيط برودة، تحتوي على زيت بحري نفيض.',
-    expBonus: 2200,
-    defaultCaughtCount: 2,
-    isDiscovered: true,
-  },
-  {
-    id: 'hamour',
-    name: 'الهامور الأسطوري الفاخر',
-    scientificName: 'Epinephelus marginatus',
-    rarity: 'epic',
-    rarityLabel: 'نادر جداً',
-    rarityColor: '#f97316',
-    bgGradient: 'linear-gradient(135deg, #7c2d12, #431407)',
-    priceGold: 150000,
-    minLevel: 14,
-    habitat: 'خليج الملوك والشعاب الكبرى',
-    emoji: '🐠',
-    image: '/fish/hamour.png',
-    description: 'سيد الشعاب المرجانية، سمكة عملاقة تتطلب محركات وسفن قوية لسحبها من الأعماق.',
-    expBonus: 4000,
-    defaultCaughtCount: 2,
-    isDiscovered: true,
-  },
-  {
-    id: 'tuna',
-    name: 'التونة الملكية الذهبية',
-    scientificName: 'Thunnus thynnus',
-    rarity: 'epic',
-    rarityLabel: 'نادر جداً',
-    rarityColor: '#f97316',
-    bgGradient: 'linear-gradient(135deg, #7c2d12, #431407)',
-    priceGold: 320000,
-    minLevel: 16,
-    habitat: 'المحيط المفتوح العاصف',
-    emoji: '🐟',
-    image: '/fish/tuna.png',
-    description: 'عملاق القوة والسرعة في المحيط المفتوح، وزنها يتجاوز المئات ويشتريها الأمراء بأغلى الأسعار.',
-    expBonus: 7500,
-    defaultCaughtCount: 1,
-    isDiscovered: true,
-  },
-  {
-    id: 'sailfish',
-    name: 'أبو شراع البرق السريع',
-    scientificName: 'Istiophorus platypterus',
-    rarity: 'epic',
-    rarityLabel: 'ملحمي',
-    rarityColor: '#f97316',
-    bgGradient: 'linear-gradient(135deg, #7c2d12, #431407)',
-    priceGold: 750000,
-    minLevel: 18,
-    habitat: 'العواصف المدارية المفتوحة',
-    emoji: '🗡️',
-    image: '/fish/ice_sail_fish.png',
-    description: 'أسرع كائن بحري على وجه الأرض، رمح زعانفه يمزق الشباك العادية بسهولة.',
-    expBonus: 12000,
-    defaultCaughtCount: 1,
-    isDiscovered: true,
-  },
-  {
-    id: 'dragonfish',
-    name: 'سمك التنين البركاني',
-    scientificName: 'Stomiidae Vulcano',
-    rarity: 'epic',
-    rarityLabel: 'ملحمي',
-    rarityColor: '#f97316',
-    bgGradient: 'linear-gradient(135deg, #7c2d12, #431407)',
-    priceGold: 1800000,
-    minLevel: 20,
-    habitat: 'الفوهات البراكينية البحرية',
-    emoji: '🐉',
-    image: '/fish/dragon_fish.png',
-    description: 'سمكة نادرة تعيش قرب الحمم الحرارية الباردة لقاع المحيط، حرارتاها تشع نواراً.',
-    expBonus: 25000,
-    defaultCaughtCount: 1,
-    isDiscovered: true,
-  },
-  {
-    id: 'white_shark',
-    name: 'القرش الأبيض المفترس',
-    scientificName: 'Carcharodon carcharias',
-    rarity: 'epic',
-    rarityLabel: 'ملحمي',
-    rarityColor: '#f97316',
-    bgGradient: 'linear-gradient(135deg, #7c2d12, #431407)',
-    priceGold: 4000000,
-    minLevel: 22,
-    habitat: 'خندق الموت والمحيطات السحيقة',
-    emoji: '🦈',
-    image: '/fish/shark.png',
-    description: 'ملك الافتراس في المياه المفتوحة، حضوره يثير رعب السفن ومجرد اصطياده إنجاز أسطوري.',
-    expBonus: 50000,
-    defaultCaughtCount: 1,
-    isDiscovered: true,
-  },
-  {
-    id: 'lantern_fish',
-    name: 'سمكة الفانوس الكونية',
-    scientificName: 'Anomalopidae Cosmicus',
-    rarity: 'legendary',
-    rarityLabel: 'أسطوري',
-    rarityColor: '#facc15',
-    bgGradient: 'linear-gradient(135deg, #713f12, #361a04)',
-    priceGold: 10000000,
-    priceGems: 25,
-    minLevel: 25,
-    habitat: 'الهاوية الكونية المظلمة',
-    emoji: '🏮',
-    image: '/fish/angler_abushas.png',
-    description: 'سمكة غريبة تملك فانوساً ضوئياً يحتوي على طاقة المجرّة، تُجذب بواسطة السفن الأسطورية الفخمة.',
-    expBonus: 100000,
-    defaultCaughtCount: 0,
-    isDiscovered: false,
-  },
-  {
-    id: 'kraken',
-    name: 'أخطبوط الكراكن الأسطوري',
-    scientificName: 'Architeuthis Titanus',
-    rarity: 'legendary',
-    rarityLabel: 'أسطوري',
-    rarityColor: '#facc15',
-    bgGradient: 'linear-gradient(135deg, #713f12, #361a04)',
-    priceGold: 25000000,
-    priceGems: 50,
-    minLevel: 28,
-    habitat: 'مثلث برمودا وبحر الظلمات',
-    emoji: '🐙',
-    image: '/fish/octopus.png',
-    description: 'وحش الميثولوجيا القديمة، يبتلع السفن بأكملها بمجرد تحريك مجساته الضخمة في الأعماق.',
-    expBonus: 250000,
-    defaultCaughtCount: 0,
-    isDiscovered: false,
-  },
-  {
-    id: 'megalodon',
-    name: 'قرش الميجالودون الخارق',
-    scientificName: 'Otodus megalodon',
-    rarity: 'legendary',
-    rarityLabel: 'أسطوري',
-    rarityColor: '#facc15',
-    bgGradient: 'linear-gradient(135deg, #713f12, #361a04)',
-    priceGold: 60000000,
-    priceGems: 100,
-    minLevel: 30,
-    habitat: 'قاع التاريخ والغواصات الحربية',
-    emoji: '🦈',
-    image: '/fish/sea_devil_ray.png',
-    description: 'أكبر مفترس عرفه التاريخ، أنيابه بحجم الإنسان الكامل وحراشفه تكسر الفولاذ.',
-    expBonus: 500000,
-    defaultCaughtCount: 0,
-    isDiscovered: false,
-  },
-  {
-    id: 'killer_orca',
-    name: 'الأوركا المدمرة',
-    scientificName: 'Orcinus orca Rex',
-    rarity: 'legendary',
-    rarityLabel: 'أسطوري',
-    rarityColor: '#facc15',
-    bgGradient: 'linear-gradient(135deg, #713f12, #361a04)',
-    priceGold: 120000000,
-    priceGems: 150,
-    minLevel: 31,
-    habitat: 'المحيط المتجمد الأقصى',
-    emoji: '🐋',
-    image: '/fish/dolphin.png',
-    description: 'حوت الموت المحارب، يتنقل في مجموعات ذكية جداً ويدمر السفن التجارية الضخمة.',
-    expBonus: 1000000,
-    defaultCaughtCount: 0,
-    isDiscovered: false,
-  },
-  {
-    id: 'blue_whale',
-    name: 'الحوت الأزرق العملاق',
-    scientificName: 'Balaenoptera musculus',
-    rarity: 'mythic',
-    rarityLabel: 'أسطورة',
-    rarityColor: '#ec4899',
-    bgGradient: 'linear-gradient(135deg, #831843, #500724)',
-    priceGold: 300000000,
-    priceGems: 300,
-    minLevel: 32,
-    habitat: 'مركز قلب المحيط الكوني',
-    emoji: '🐋',
-    image: '/fish/chinese_whale.png',
-    description: 'أضخم المخلوقات الحية في الكون، ضربة واحدة من ذيله تحرك الأمواج العاتية كالإعصار.',
-    expBonus: 2500000,
-    defaultCaughtCount: 0,
-    isDiscovered: false,
-  },
-  {
-    id: 'moby_dick',
-    name: 'الحوت الأبيض الأسطوري',
-    scientificName: 'Physeter macrocephalus Blanc',
-    rarity: 'mythic',
-    rarityLabel: 'أسطورة',
-    rarityColor: '#ec4899',
-    bgGradient: 'linear-gradient(135deg, #831843, #500724)',
-    priceGold: 650000000,
-    priceGems: 600,
-    minLevel: 33,
-    habitat: 'بحر الأساطير المفقودة',
-    emoji: '🐋',
-    image: '/fish/dugong.png',
-    description: 'الحوت الأبيض الذي تسبب في تحطم مئات أساطيل القراصنة، حلمه الوحيد الصمود في الأعماق.',
-    expBonus: 5000000,
-    defaultCaughtCount: 0,
-    isDiscovered: false,
-  },
-  {
-    id: 'mermaid',
-    name: 'حورية البحر الفردوسية',
-    scientificName: 'Sirena Celeste',
-    rarity: 'royal',
-    rarityLabel: 'أسطورة خيالية',
-    rarityColor: '#f43f5e',
-    bgGradient: 'linear-gradient(135deg, #881337, #4c0519)',
-    priceGold: 1200000000,
-    priceGems: 1200,
-    minLevel: 34,
-    habitat: 'جزيرة الأحلام والزمرد',
-    emoji: '🧜‍♀️',
-    image: '/fish/royal_butterfly.png',
-    description: 'كائن أسطوري خارق ذو صوت ساحر يمنح البحار الذي يكتشفه ثروة ملكية لا تنتهي وصوتاً للبحار.',
-    expBonus: 10000000,
-    defaultCaughtCount: 0,
-    isDiscovered: false,
-  },
-  {
-    id: 'abyssal_dragon',
-    name: 'تنين المحيط السحيق',
-    scientificName: 'Draco Abyssalis',
-    rarity: 'royal',
-    rarityLabel: 'ملكي خيالي',
-    rarityColor: '#f43f5e',
-    bgGradient: 'linear-gradient(135deg, #881337, #4c0519)',
-    priceGold: 3000000000,
-    priceGems: 3000,
-    minLevel: 35,
-    habitat: 'نقطة الهاوية القصوى - المستوى 35',
-    emoji: '🐲',
-    image: '/fish/land_dragon.png',
-    description: 'أعظم واندر كائنات الأعماق السحيقة، تنين الأسطورة الذي يحرس الهاوية النهائية للمحيط.',
-    expBonus: 25000000,
-    defaultCaughtCount: 0,
-    isDiscovered: false,
-  },
-];
 
 export default function InventoryComponent({
   gold,
@@ -523,6 +48,7 @@ export default function InventoryComponent({
   setCrewInventory: propSetCrewInventory,
   shieldInventory: propShieldInventory,
   setShieldInventory: propSetShieldInventory,
+  discoveredFish = {},
   handlePurchase,
   initialTab = 'crew',
   initialTabTrigger = 0,
@@ -573,11 +99,18 @@ export default function InventoryComponent({
   const [invCrewBuyMultipliers, setInvCrewBuyMultipliers] = useState<Record<string, number>>({});
   const [globalInvCrewMultiplier, setGlobalInvCrewMultiplier] = useState<number>(1);
 
-  // Pokedex / Discovery Log state (in-memory)
-  const [pokedexData, setPokedexData] = useState<PokedexFish[]>(INITIAL_POKEDEX_CATALOG);
+  // Pokedex / Discovery Log synced with Fleet Warehouse species and player catches
+  const pokedexData: PokedexFish[] = FLEET_POKEDEX_CATALOG.map((fish) => {
+    const caughtCount = Math.max(0, Number(discoveredFish?.[fish.id]) || 0);
+    return {
+      ...fish,
+      caughtCount,
+      isDiscovered: caughtCount > 0,
+    };
+  });
 
-  // Pokedex filter & search
-  const [pokedexFilter, setPokedexFilter] = useState<'all' | 'discovered' | 'undiscovered' | 'common' | 'rare' | 'legendary'>('all');
+  // Pokedex filter & search (only المكتشفة tab toggle + all by default)
+  const [pokedexFilter, setPokedexFilter] = useState<'all' | 'discovered'>('all');
   const [pokedexSearch, setPokedexSearch] = useState('');
   const [selectedFishModal, setSelectedFishModal] = useState<PokedexFish | null>(null);
 
@@ -779,57 +312,28 @@ export default function InventoryComponent({
     showToast(`🛡️ تم تفعيل درع الحماية [${name}] وتأمينه على مينائك!`);
   };
 
-  // Toggle/Catch Fish in Pokedex
-  const handleCatchFish = (fishId: string) => {
-    setPokedexData(prev =>
-      prev.map(fish => {
-        if (fish.id === fishId) {
-          const newCount = (fish.defaultCaughtCount || 0) + 1;
-          return {
-            ...fish,
-            isDiscovered: true,
-            defaultCaughtCount: newCount,
-          };
-        }
-        return fish;
-      })
-    );
-
-    const target = pokedexData.find(f => f.id === fishId);
-    if (target) {
-      showToast(`🎉 مبروك! تم تسجيل صيد جديد لـ [${target.name}] في سجل أنواع سمك ملوك الأعماق (+${target.expBonus} خبرة)!`);
-      if (selectedFishModal && selectedFishModal.id === fishId) {
-        setSelectedFishModal(prev =>
-          prev ? { ...prev, isDiscovered: true, defaultCaughtCount: (prev.defaultCaughtCount || 0) + 1 } : null
-        );
-      }
-    }
-  };
-
   // Stats for Pokedex
   const totalSpecies = pokedexData.length;
   const discoveredCount = pokedexData.filter(f => f.isDiscovered).length;
-  const progressPercent = Math.round((discoveredCount / totalSpecies) * 100);
+  const progressPercent = totalSpecies > 0 ? Math.round((discoveredCount / totalSpecies) * 100) : 0;
   const totalValueDiscoveredGold = pokedexData
     .filter(f => f.isDiscovered)
-    .reduce((sum, f) => sum + f.priceGold * (f.defaultCaughtCount || 1), 0);
+    .reduce((sum, f) => sum + f.priceGold * f.caughtCount, 0);
 
   // Filtered list
   const filteredPokedex = pokedexData.filter(fish => {
-    // Category filter
     if (pokedexFilter === 'discovered' && !fish.isDiscovered) return false;
-    if (pokedexFilter === 'undiscovered' && fish.isDiscovered) return false;
-    if (pokedexFilter === 'common' && fish.rarity !== 'common' && fish.rarity !== 'uncommon') return false;
-    if (pokedexFilter === 'rare' && fish.rarity !== 'rare' && fish.rarity !== 'epic') return false;
-    if (pokedexFilter === 'legendary' && fish.rarity !== 'legendary' && fish.rarity !== 'mythic' && fish.rarity !== 'royal') return false;
 
-    // Search query
     if (pokedexSearch.trim() !== '') {
       const q = pokedexSearch.toLowerCase().trim();
+      const matchShip = fish.shipName.toLowerCase().includes(q) || `مستوى ${fish.minLevel}`.includes(q);
+      if (!fish.isDiscovered) {
+        return matchShip;
+      }
       const matchName = fish.name.toLowerCase().includes(q);
       const matchHabitat = fish.habitat.toLowerCase().includes(q);
       const matchRarity = fish.rarityLabel.toLowerCase().includes(q);
-      return matchName || matchHabitat || matchRarity;
+      return matchName || matchHabitat || matchRarity || matchShip;
     }
 
     return true;
@@ -2299,11 +1803,11 @@ export default function InventoryComponent({
               </div>
             </div>
 
-            {/* Filter Pills & Search Input */}
+            {/* Filter Pill (المكتشفة فقط) & Search Input */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '18px', alignItems: 'center' }}>
               <input
                 type="text"
-                placeholder="🔍 ابحث عن اسم سمكة أو موطن..."
+                placeholder="🔍 ابحث عن اسم سمكة أو سفينة..."
                 value={pokedexSearch}
                 onChange={e => setPokedexSearch(e.target.value)}
                 style={{
@@ -2319,36 +1823,74 @@ export default function InventoryComponent({
                 }}
               />
 
-              {[
-                { key: 'all', label: `الكل (${totalSpecies})` },
-                { key: 'discovered', label: `المكتشفة ✓ (${discoveredCount})` },
-                { key: 'undiscovered', label: `لم تُكتشف 🔒 (${totalSpecies - discoveredCount})` },
-                { key: 'common', label: 'شائع 🐟' },
-                { key: 'rare', label: 'نادر 🐠' },
-                { key: 'legendary', label: 'أسطوري 🐉' },
-              ].map(f => (
-                <button
-                  key={f.key}
-                  onClick={() => setPokedexFilter(f.key as any)}
-                  style={{
-                    padding: '10px 16px',
-                    borderRadius: '10px',
-                    border: pokedexFilter === f.key ? '1.5px solid #38bdf8' : '1px solid rgba(255,255,255,0.15)',
-                    background: pokedexFilter === f.key ? 'linear-gradient(to bottom, #0284c7, #0369a1)' : '#0d1d3a',
-                    color: pokedexFilter === f.key ? '#fff' : '#cbd5e1',
-                    fontSize: '15px',
-                    fontWeight: '900',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    boxShadow: pokedexFilter === f.key ? '0 2px 8px rgba(2, 132, 199, 0.4)' : 'none',
-                  }}
-                >
-                  {f.label}
-                </button>
-              ))}
+              <button
+                onClick={() => setPokedexFilter(prev => (prev === 'discovered' ? 'all' : 'discovered'))}
+                style={{
+                  padding: '10px 18px',
+                  borderRadius: '10px',
+                  border: pokedexFilter === 'discovered' ? '2px solid #38bdf8' : '1.5px solid rgba(56, 189, 248, 0.45)',
+                  background: pokedexFilter === 'discovered'
+                    ? 'linear-gradient(to bottom, #0284c7, #0369a1)'
+                    : '#0d1d3a',
+                  color: pokedexFilter === 'discovered' ? '#fff' : '#cbd5e1',
+                  fontSize: '15px',
+                  fontWeight: '900',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  boxShadow: pokedexFilter === 'discovered' ? '0 2px 10px rgba(2, 132, 199, 0.5)' : 'none',
+                }}
+              >
+                المكتشفة ✓ ({discoveredCount})
+              </button>
             </div>
 
             {/* Grid of Creatures / Fish */}
+            {filteredPokedex.length === 0 ? (
+              <div
+                style={{
+                  background: 'rgba(9, 21, 46, 0.85)',
+                  border: '1.5px dashed #334155',
+                  borderRadius: '18px',
+                  padding: '36px 20px',
+                  textAlign: 'center',
+                  color: '#cbd5e1',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '12px',
+                }}
+              >
+                <span style={{ fontSize: '42px' }}>🔒</span>
+                <div style={{ fontSize: '18px', fontWeight: '900', color: '#f8fafc' }}>
+                  {pokedexFilter === 'discovered'
+                    ? 'لم يتم اصطياد واكتشاف أي نوع سمك بعد!'
+                    : 'لا توجد نتائج مطابقة لبحثك'}
+                </div>
+                <div style={{ fontSize: '14px', color: '#94a3b8' }}>
+                  {pokedexFilter === 'discovered'
+                    ? 'أرسل قواربك وسفن الأسطول للصيد ليُفتح كل نوع تصطاده تلقائياً هنا.'
+                    : 'جرّب البحث باسم سمكة أخرى أو مستوى سفينة.'}
+                </div>
+                {pokedexFilter === 'discovered' && (
+                  <button
+                    onClick={() => setPokedexFilter('all')}
+                    style={{
+                      marginTop: '6px',
+                      padding: '8px 18px',
+                      borderRadius: '10px',
+                      border: '1.5px solid #38bdf8',
+                      background: 'rgba(2, 132, 199, 0.35)',
+                      color: '#e0f2fe',
+                      fontWeight: '900',
+                      fontSize: '14px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    عرض جميع أنواع السجل ({totalSpecies})
+                  </button>
+                )}
+              </div>
+            ) : (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
               {filteredPokedex.map(fish => {
                 const isDisc = fish.isDiscovered;
@@ -2370,7 +1912,7 @@ export default function InventoryComponent({
                       cursor: 'pointer',
                       boxShadow: isDisc ? `0 6px 20px ${fish.rarityColor}33` : 'none',
                       transition: 'transform 0.2s ease, boxShadow 0.2s ease',
-                      opacity: isDisc ? 1 : 0.8,
+                      opacity: isDisc ? 1 : 0.85,
                     }}
                   >
                     {/* Discovered / Lock Badge */}
@@ -2388,7 +1930,7 @@ export default function InventoryComponent({
                         boxShadow: '0 2px 6px rgba(0,0,0,0.5)',
                       }}
                     >
-                      {fish.rarityLabel}
+                      {isDisc ? fish.rarityLabel : 'مقفل 🔒'}
                     </div>
 
                     {/* Times Caught Badge */}
@@ -2408,7 +1950,7 @@ export default function InventoryComponent({
                           boxShadow: '0 2px 6px rgba(0,0,0,0.5)',
                         }}
                       >
-                        {fish.defaultCaughtCount}x
+                        {fish.caughtCount.toLocaleString()}x
                       </div>
                     )}
 
@@ -2445,7 +1987,7 @@ export default function InventoryComponent({
                           }}
                         />
                       ) : (
-                        <span style={{ fontSize: '42px', filter: isDisc ? 'none' : 'grayscale(1) blur(1px)' }}>
+                        <span style={{ fontSize: '42px', filter: isDisc ? 'none' : 'grayscale(1)' }}>
                           {isDisc ? fish.emoji : '🔒'}
                         </span>
                       )}
@@ -2462,10 +2004,10 @@ export default function InventoryComponent({
                         textShadow: '0 2px 4px rgba(0,0,0,0.9)',
                       }}
                     >
-                      {isDisc ? fish.name : 'كائن غير مكتشف'}
+                      {isDisc ? fish.name : 'سمكة غير مكتشفة'}
                     </div>
 
-                    {/* Scientific / Level */}
+                    {/* Ship / Level */}
                     <div
                       style={{
                         fontSize: '14px',
@@ -2474,7 +2016,7 @@ export default function InventoryComponent({
                         fontWeight: 'bold',
                       }}
                     >
-                      {isDisc ? fish.habitat : `يتطلب سفينة مستوى ${fish.minLevel}`}
+                      {isDisc ? fish.habitat : `يتطلب ${fish.shipName} (مستوى ${fish.minLevel})`}
                     </div>
 
                     {/* Price / Value */}
@@ -2493,7 +2035,7 @@ export default function InventoryComponent({
                       }}
                     >
                       {isDisc
-                        ? `🪙 ${fish.priceGold.toLocaleString()}${fish.priceGems ? ` | 💎 ${fish.priceGems}` : ''}`
+                        ? `🪙 ${fish.priceGold.toLocaleString()} ذهب`
                         : '🔒 القيمة مجهولة'}
                     </div>
 
@@ -2517,12 +2059,13 @@ export default function InventoryComponent({
                         boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
                       }}
                     >
-                      {isDisc ? 'عرض التفاصيل 🔍' : 'كشف اللغز 🔒'}
+                      {isDisc ? 'عرض التفاصيل 🔍' : 'تفاصيل القفل 🔒'}
                     </button>
                   </div>
                 );
               })}
             </div>
+            )}
           </div>
         )}
       </div>
@@ -2621,26 +2164,26 @@ export default function InventoryComponent({
               )}
             </div>
 
-            <h3 style={{ margin: '0 0 4px 0', fontSize: '24px', fontWeight: '900', color: selectedFishModal.rarityColor, textShadow: '0 2px 4px rgba(0,0,0,0.8)' }}>
-              {selectedFishModal.isDiscovered ? selectedFishModal.name : 'كائن بحري غير مكتشف'}
+            <h3 style={{ margin: '0 0 4px 0', fontSize: '24px', fontWeight: '900', color: selectedFishModal.isDiscovered ? selectedFishModal.rarityColor : '#94a3b8', textShadow: '0 2px 4px rgba(0,0,0,0.8)' }}>
+              {selectedFishModal.isDiscovered ? selectedFishModal.name : 'سمكة غير مكتشفة'}
             </h3>
 
-            <div style={{ fontSize: '15px', color: '#94a3b8', fontStyle: 'italic', marginBottom: '14px' }}>
-              {selectedFishModal.scientificName}
+            <div style={{ fontSize: '15px', color: '#94a3b8', marginBottom: '14px', fontWeight: 'bold' }}>
+              🚢 {selectedFishModal.shipName} · مستوى {selectedFishModal.minLevel}
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
               <span
                 style={{
-                  background: selectedFishModal.rarityColor,
-                  color: '#000',
+                  background: selectedFishModal.isDiscovered ? selectedFishModal.rarityColor : '#334155',
+                  color: selectedFishModal.isDiscovered ? '#000' : '#cbd5e1',
                   padding: '4px 14px',
                   borderRadius: '14px',
                   fontSize: '14px',
                   fontWeight: '900',
                 }}
               >
-                الدرجة: {selectedFishModal.rarityLabel}
+                {selectedFishModal.isDiscovered ? `الدرجة: ${selectedFishModal.rarityLabel}` : 'الحالة: مقفلة 🔒'}
               </span>
               <span
                 style={{
@@ -2653,69 +2196,36 @@ export default function InventoryComponent({
                   fontWeight: '900',
                 }}
               >
-                📍 الموطن: {selectedFishModal.habitat}
+                📍 السفينة: {selectedFishModal.habitat}
               </span>
             </div>
 
             <p style={{ fontSize: '16px', color: '#cbd5e1', lineHeight: '1.6', marginBottom: '18px', background: 'rgba(0,0,0,0.4)', padding: '14px', borderRadius: '14px', textAlign: 'right', border: '1px solid rgba(255,255,255,0.08)' }}>
               {selectedFishModal.isDiscovered
                 ? selectedFishModal.description
-                : `لم يقم الكابتن باكتشاف هذا الكائن بعد. أبحر إلى أعماق أبعد باستخدام سفينة مستوى ${selectedFishModal.minLevel} أو أعلى ومحركات صيد متطورة لإضافته للأرشيف!`}
+                : `لم يقم القبطان بصيد هذا النوع بعد. أرسل سفينة [${selectedFishModal.shipName}] (مستوى ${selectedFishModal.minLevel}) للصيد لفتحه تلقائياً في سجل أنواع سمك ملوك الأعماق!`}
             </p>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '15px', marginBottom: '20px' }}>
               <div style={{ background: '#0f172a', padding: '12px', borderRadius: '12px', border: '1.5px solid #334155' }}>
-                <span style={{ color: '#94a3b8', display: 'block', fontSize: '14px', marginBottom: '4px' }}>قيمة الصيد</span>
-                <strong style={{ color: '#fde047', fontSize: '18px' }}>🪙 {selectedFishModal.priceGold.toLocaleString()} ذهب</strong>
+                <span style={{ color: '#94a3b8', display: 'block', fontSize: '14px', marginBottom: '4px' }}>سعر القطعة</span>
+                <strong style={{ color: selectedFishModal.isDiscovered ? '#fde047' : '#94a3b8', fontSize: '18px' }}>
+                  {selectedFishModal.isDiscovered ? `🪙 ${selectedFishModal.priceGold.toLocaleString()} ذهب` : '🔒 مجهول'}
+                </strong>
               </div>
               <div style={{ background: '#0f172a', padding: '12px', borderRadius: '12px', border: '1.5px solid #334155' }}>
-                <span style={{ color: '#94a3b8', display: 'block', fontSize: '14px', marginBottom: '4px' }}>عدد مرات الاصطياد</span>
-                <strong style={{ color: '#4ade80', fontSize: '18px' }}>{selectedFishModal.defaultCaughtCount} مرة</strong>
+                <span style={{ color: '#94a3b8', display: 'block', fontSize: '14px', marginBottom: '4px' }}>الكمية المصطادة</span>
+                <strong style={{ color: selectedFishModal.isDiscovered ? '#4ade80' : '#94a3b8', fontSize: '18px' }}>
+                  {selectedFishModal.caughtCount.toLocaleString()} سمكة
+                </strong>
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '12px' }}>
-              {!selectedFishModal.isDiscovered ? (
-                <button
-                  onClick={() => handleCatchFish(selectedFishModal.id)}
-                  style={{
-                    flex: 1,
-                    background: 'linear-gradient(to bottom, #16a34a, #15803d)',
-                    color: '#fff',
-                    border: 'none',
-                    borderRadius: '12px',
-                    padding: '12px 0',
-                    fontSize: '16px',
-                    fontWeight: '900',
-                    cursor: 'pointer',
-                    boxShadow: '0 3px 10px rgba(22, 163, 74, 0.4)',
-                  }}
-                >
-                  🎣 تسـجيل اكتشاف سمكة جديدة
-                </button>
-              ) : (
-                <button
-                  onClick={() => handleCatchFish(selectedFishModal.id)}
-                  style={{
-                    flex: 1,
-                    background: 'linear-gradient(to bottom, #0284c7, #0369a1)',
-                    color: '#fff',
-                    border: 'none',
-                    borderRadius: '12px',
-                    padding: '12px 0',
-                    fontSize: '16px',
-                    fontWeight: '900',
-                    cursor: 'pointer',
-                    boxShadow: '0 3px 10px rgba(2, 132, 199, 0.4)',
-                  }}
-                >
-                  🎣 زيادة عدد الاصطياد (+1)
-                </button>
-              )}
-
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
               <button
                 onClick={() => setSelectedFishModal(null)}
                 style={{
+                  width: '100%',
                   background: '#334155',
                   color: '#fff',
                   border: 'none',

@@ -35,6 +35,44 @@ export const getHarborImageUrl = (level: number) => {
   return `${HARBOR_BASE_URL}${paddedLevel}.png`;
 };
 
+export interface HarborBackgroundOption {
+  id: string;
+  title: string;
+  subtitle: string;
+  image: string;
+  priceGold: number;
+  isFree: boolean;
+  rarity: string;
+}
+
+export const HARBOR_BACKGROUNDS: HarborBackgroundOption[] = [
+  {
+    id: 'classic',
+    title: 'الميناء الكلاسيكي (الافتراضية) ⚓',
+    subtitle: 'خلفية الميناء الأصلية مع حركة الأمواج البحرية',
+    image: '/backgrounds/harbor_main.webp',
+    priceGold: 0,
+    isFree: true,
+    rarity: 'أساسية',
+  },
+  {
+    id: 'pirate_fortress',
+    title: 'قلعة القراصنة والمنارة 🏴‍☠️',
+    subtitle: 'قلعة القراصنة المطلة على الشاطئ الذهبي والمنارة المضيئة',
+    image: '/assets/aistudio/IMG-20261201-WA0002_056d4b9a.jpg',
+    priceGold: 0,
+    isFree: true,
+    rarity: 'مميزة',
+  },
+];
+
+export const VALID_BG_THEMES = ['classic', 'pirate_fortress', 'destroyed'];
+
+export const getHarborBackgroundUrl = (bgTheme?: string): string => {
+  const found = HARBOR_BACKGROUNDS.find((bg) => bg.id === bgTheme);
+  return found ? found.image : '/backgrounds/harbor_main.webp';
+};
+
 export const FISH_HOUSE_CAPACITY_BY_LEVEL: Record<number, number> = {
   1: 100_000,
   2: 200_000,
@@ -1317,4 +1355,145 @@ export const getFishImageUrl = (fishName?: string, shipLevel?: number): string |
   return undefined;
 };
 
+export interface FleetPokedexFish {
+  id: string;
+  name: string;
+  shipName: string;
+  rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
+  rarityLabel: string;
+  rarityColor: string;
+  bgGradient: string;
+  priceGold: number;
+  minLevel: number;
+  habitat: string;
+  emoji: string;
+  image?: string;
+  description: string;
+}
+
+const getPokedexRarityMeta = (shipLevel: number): Pick<FleetPokedexFish, 'rarity' | 'rarityLabel' | 'rarityColor' | 'bgGradient'> => {
+  if (shipLevel <= 5) {
+    return {
+      rarity: 'common',
+      rarityLabel: 'شائع',
+      rarityColor: '#94a3b8',
+      bgGradient: 'linear-gradient(135deg, #1e293b, #0f172a)',
+    };
+  }
+  if (shipLevel <= 12) {
+    return {
+      rarity: 'uncommon',
+      rarityLabel: 'غير شائع',
+      rarityColor: '#38bdf8',
+      bgGradient: 'linear-gradient(135deg, #0c4a6e, #0369a1)',
+    };
+  }
+  if (shipLevel <= 19) {
+    return {
+      rarity: 'rare',
+      rarityLabel: 'نادر',
+      rarityColor: '#a855f7',
+      bgGradient: 'linear-gradient(135deg, #581c87, #3b0764)',
+    };
+  }
+  if (shipLevel <= 25) {
+    return {
+      rarity: 'epic',
+      rarityLabel: 'ملحمي',
+      rarityColor: '#f97316',
+      bgGradient: 'linear-gradient(135deg, #7c2d12, #431407)',
+    };
+  }
+  if (shipLevel <= 30) {
+    return {
+      rarity: 'legendary',
+      rarityLabel: 'أسطوري',
+      rarityColor: '#facc15',
+      bgGradient: 'linear-gradient(135deg, #713f12, #361a04)',
+    };
+  }
+  return {
+    rarity: 'mythic',
+    rarityLabel: 'أسطوري سحيق',
+    rarityColor: '#ec4899',
+    bgGradient: 'linear-gradient(135deg, #831843, #500724)',
+  };
+};
+
+export const FLEET_POKEDEX_CATALOG: FleetPokedexFish[] = (() => {
+  const entries: FleetPokedexFish[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const spec of SHOP_SHIPS) {
+    const subFishInfo = getSubmarineFishInfo(spec.level);
+    const fishNames = spec.fishTypes && spec.fishTypes.length > 0 ? spec.fishTypes : [];
+
+    for (const rawFishName of fishNames) {
+      const fishName = subFishInfo ? subFishInfo.fishName : rawFishName;
+      const image = subFishInfo?.image || getFishImageUrl(fishName, spec.level);
+      const dedupeKey = image || `${fishName}_${spec.level}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+
+      const cleanStem = image
+        ? image.replace(/^\/fish\//, '').replace(/\.[^.]+$/, '')
+        : `${fishName}_${spec.level}`;
+      const priceGold = subFishInfo
+        ? subFishInfo.minPrice
+        : getFishUnitPrice(fishName, spec.level);
+      const noAl = fishName.replace(/^ال/, '').trim();
+      const emoji =
+        subFishInfo?.emoji ||
+        FISH_REWARD_DATA[fishName]?.emoji ||
+        FISH_REWARD_DATA[noAl]?.emoji ||
+        '🐟';
+      const rarityMeta = getPokedexRarityMeta(spec.level);
+
+      entries.push({
+        id: cleanStem,
+        name: fishName,
+        shipName: spec.name,
+        ...rarityMeta,
+        priceGold,
+        minLevel: spec.level,
+        habitat: `${spec.name} (مستوى ${spec.level})`,
+        emoji,
+        image,
+        description: `كائن بحري يُصطاد عبر سفينة [${spec.name}] من المستوى ${spec.level} في أعماق المحيط.`,
+      });
+    }
+  }
+
+  return entries;
+})();
+
+export const resolvePokedexFishId = (fishName?: string, shipLevel?: number): string | null => {
+  if (!fishName) return null;
+  const img = getFishImageUrl(fishName, shipLevel);
+  if (img) {
+    const byImg = FLEET_POKEDEX_CATALOG.find((entry) => entry.image === img);
+    if (byImg) return byImg.id;
+  }
+
+  const stripped = fishName
+    .trim()
+    .replace(/\([^)]*\)/g, '')
+    .replace(/⭐+/g, '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const noAl = stripped.replace(/^ال/, '').trim();
+
+  if (typeof shipLevel === 'number') {
+    const exactLevelMatch = FLEET_POKEDEX_CATALOG.find(
+      (entry) => entry.minLevel === shipLevel && entry.name.replace(/^ال/, '').trim() === noAl
+    );
+    if (exactLevelMatch) return exactLevelMatch.id;
+  }
+
+  const byName = FLEET_POKEDEX_CATALOG.find(
+    (entry) => entry.name === stripped || entry.name.replace(/^ال/, '').trim() === noAl
+  );
+  return byName ? byName.id : null;
+};
 

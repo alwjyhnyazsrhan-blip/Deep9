@@ -26,7 +26,7 @@ import {
   isTransientRealtimeError,
 } from './services/supabaseDb';
 import { ShipState, ShipTowerUpgradeState, ChatMessage, Tribe, CrewMember, Quest, BattleReport, GlobalNotification, NotificationEventType, TribeJoinRequest, TribeInvitation } from './types';
-import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getShipBaseCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getFishRewardForShip, getFishUnitPrice, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, SHIP_BACKGROUND_IMAGE, PIRATE_SHOP_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA } from './data';
+import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getShipBaseCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getFishRewardForShip, getFishUnitPrice, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, SHIP_BACKGROUND_IMAGE, PIRATE_SHOP_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA, VALID_BG_THEMES, getHarborBackgroundUrl, resolvePokedexFishId } from './data';
 import FishHouseComponent from './components/FishHouseComponent';
 import GoogleAccountSelector from './components/GoogleAccountSelector';
 import LandingScreen from './components/LandingScreen';
@@ -488,6 +488,7 @@ export default function App() {
     'أنشوجة المياه الدافئة 🐟': 15,
     'سردين ملوك الأعماق 🐟': 8,
   };
+  const DEFAULT_DISCOVERED_FISH: Record<string, number> = {};
   const DEFAULT_WEAPONS = {
     smallRocket: 320,
     mediumRocket: 902,
@@ -554,6 +555,7 @@ export default function App() {
     setAttackLogs([]);
     setSupportGifts([]);
     setFishInventory(DEFAULT_FISH_INVENTORY);
+    setDiscoveredFish(DEFAULT_DISCOVERED_FISH);
     setWeapons(DEFAULT_WEAPONS);
     setCrewServices(DEFAULT_CREW_SERVICES);
     setCrewInventory(DEFAULT_CREW_INVENTORY);
@@ -566,6 +568,7 @@ export default function App() {
     shipsRef.current = DEFAULT_SHIPS;
     crewRef.current = DEFAULT_CREW;
     fishInventoryRef.current = DEFAULT_FISH_INVENTORY;
+    discoveredFishRef.current = DEFAULT_DISCOVERED_FISH;
     weaponsRef.current = DEFAULT_WEAPONS;
     crewServicesRef.current = DEFAULT_CREW_SERVICES;
     crewInventoryRef.current = DEFAULT_CREW_INVENTORY;
@@ -2734,6 +2737,7 @@ export default function App() {
   const [shipTowerUpgrade, setShipTowerUpgrade] = useState<ShipTowerUpgradeState | null>(null);
   const [fishStorageModal, setFishStorageModal] = useState<boolean>(false);
   const [fishInventory, setFishInventory] = useState<Record<string, number>>(DEFAULT_FISH_INVENTORY);
+  const [discoveredFish, setDiscoveredFish] = useState<Record<string, number>>(DEFAULT_DISCOVERED_FISH);
   const getTotalFish = useCallback((): number => {
     return Object.values(fishInventory || {}).reduce<number>((sum, count) => sum + (Number(count) || 0), 0);
   }, [fishInventory]);
@@ -2750,6 +2754,7 @@ export default function App() {
   const shipTowerUpgradeRef = useRef<ShipTowerUpgradeState | null>(shipTowerUpgrade);
   const fishStorageLevelRef = useRef<number>(fishStorageLevel);
   const fishInventoryRef = useRef<Record<string, number>>(fishInventory);
+  const discoveredFishRef = useRef<Record<string, number>>(discoveredFish);
   const weaponsRef = useRef<Record<string, number>>(weapons);
   const crewInventoryRef = useRef<Record<string, number>>(crewInventory);
   const shieldInventoryRef = useRef<Record<string, number>>(shieldInventory);
@@ -2763,6 +2768,7 @@ export default function App() {
   useEffect(() => { shipTowerUpgradeRef.current = shipTowerUpgrade; }, [shipTowerUpgrade]);
   useEffect(() => { fishStorageLevelRef.current = fishStorageLevel; }, [fishStorageLevel]);
   useEffect(() => { fishInventoryRef.current = fishInventory; }, [fishInventory]);
+  useEffect(() => { discoveredFishRef.current = discoveredFish; }, [discoveredFish]);
   useEffect(() => { weaponsRef.current = weapons; }, [weapons]);
   useEffect(() => { crewInventoryRef.current = crewInventory; }, [crewInventory]);
   useEffect(() => { shieldInventoryRef.current = shieldInventory; }, [shieldInventory]);
@@ -3185,7 +3191,7 @@ export default function App() {
   const shouldPlayHarborVideo =
     isLoggedIn &&
     !portDestroyed &&
-    bgTheme !== 'destroyed' &&
+    bgTheme === 'classic' &&
     !disableAnimatedBackground &&
     !powerSaver;
 
@@ -3357,7 +3363,7 @@ export default function App() {
     
     // JSON stringify comparison for structured objects/arrays, normalizing undefined/null to defaults
     const arrayKeys = ['ships', 'crew', 'quests', 'battleReports', 'attackLogs', 'supportGifts', 'friends', 'friendRequests'];
-    const objectKeys = ['fishInventory', 'weapons', 'crewServices', 'crewInventory', 'shieldInventory', 'settings', 'tribeSnapshot', 'harborSign', 'shipTowerUpgrade'];
+    const objectKeys = ['fishInventory', 'discoveredFish', 'weapons', 'crewServices', 'crewInventory', 'shieldInventory', 'settings', 'tribeSnapshot', 'harborSign', 'shipTowerUpgrade'];
     for (const key of arrayKeys) {
       const valA = Array.isArray(a[key]) ? a[key] : [];
       const valB = Array.isArray(b[key]) ? b[key] : [];
@@ -3401,6 +3407,7 @@ export default function App() {
       attackLogs: attackLogs.slice(0, 30),
       supportGifts: supportGifts.slice(0, 30),
       fishInventory,
+      discoveredFish,
       weapons,
       crewServices,
       crewInventory,
@@ -3578,6 +3585,14 @@ export default function App() {
       setFishInventory(DEFAULT_FISH_INVENTORY);
     }
 
+    if (data.discoveredFish && typeof data.discoveredFish === 'object') {
+      discoveredFishRef.current = data.discoveredFish;
+      setDiscoveredFish(data.discoveredFish);
+    } else if (isInitial) {
+      discoveredFishRef.current = DEFAULT_DISCOVERED_FISH;
+      setDiscoveredFish(DEFAULT_DISCOVERED_FISH);
+    }
+
     if (data.weapons && typeof data.weapons === 'object') {
       const nextWeapons = { ...DEFAULT_WEAPONS, ...data.weapons };
       weaponsRef.current = nextWeapons;
@@ -3661,7 +3676,7 @@ export default function App() {
       setHarborSign(null);
     }
 
-    if (data.bgTheme && ['classic', 'destroyed'].includes(data.bgTheme)) {
+    if (data.bgTheme && VALID_BG_THEMES.includes(data.bgTheme)) {
       setBgTheme(data.bgTheme);
     } else if (isInitial) {
       setBgTheme('classic');
@@ -3932,6 +3947,7 @@ export default function App() {
         if (!Array.isArray(data.quests) || data.quests.length === 0) backfill.quests = DEFAULT_QUESTS;
         if (!data.weapons) backfill.weapons = DEFAULT_WEAPONS;
         if (!data.fishInventory) backfill.fishInventory = DEFAULT_FISH_INVENTORY;
+        if (!data.discoveredFish) backfill.discoveredFish = DEFAULT_DISCOVERED_FISH;
         if (!data.crewServices) backfill.crewServices = DEFAULT_CREW_SERVICES;
         if (!data.crewInventory) backfill.crewInventory = DEFAULT_CREW_INVENTORY;
         if (!data.shieldInventory) backfill.shieldInventory = DEFAULT_SHIELD_INVENTORY;
@@ -4003,6 +4019,7 @@ export default function App() {
             attackLogs: [],
             supportGifts: [],
             fishInventory: DEFAULT_FISH_INVENTORY,
+            discoveredFish: DEFAULT_DISCOVERED_FISH,
             weapons: DEFAULT_WEAPONS,
             crewServices: DEFAULT_CREW_SERVICES,
             crewInventory: DEFAULT_CREW_INVENTORY,
@@ -4178,7 +4195,7 @@ export default function App() {
   }, [
     username, avatar, server, pirateClass, gold, gems, exp, redGems,
     fishStorageLevel, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
-    attackLogs, supportGifts, fishInventory, weapons, crewServices,
+    attackLogs, supportGifts, fishInventory, discoveredFish, weapons, crewServices,
     crewInventory, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
     tribeId, tribeName, tribes, bgTheme, profileTheme,
     language, showDeathBanners, showAttackNotifications, showChestNotifications,
@@ -4290,7 +4307,7 @@ export default function App() {
   }, [
     username, avatar, server, pirateClass, gold, gems, exp, redGems,
     fishStorageLevel, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
-    attackLogs, supportGifts, fishInventory, weapons, crewServices,
+    attackLogs, supportGifts, fishInventory, discoveredFish, weapons, crewServices,
     crewInventory, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
     tribeId, tribeName, tribes, bgTheme, profileTheme,
     language, showDeathBanners, showAttackNotifications, showChestNotifications,
@@ -6809,6 +6826,22 @@ export default function App() {
             fishInventoryRef.current = nextInv;
             return nextInv;
           });
+
+          const pokedexId = resolvePokedexFishId(fishInfo.fullName, selectedShip.level);
+          if (pokedexId) {
+            const wasLocked = (Number(discoveredFishRef.current?.[pokedexId]) || 0) <= 0;
+            setDiscoveredFish(prev => {
+              const nextDisc = {
+                ...prev,
+                [pokedexId]: (Number(prev[pokedexId]) || 0) + (totalAmount as number),
+              };
+              discoveredFishRef.current = nextDisc;
+              return nextDisc;
+            });
+            if (wasLocked && !isAuto) {
+              showToast(`📖 تم فتح نوع سمك جديد في سجل أنواع سمك ملوك الأعماق!`, 'success');
+            }
+          }
         }
 
         if (expReward > 0) {
@@ -6869,6 +6902,7 @@ export default function App() {
     let totalGainedExp = 0;
     let totalFittingFish = 0;
     const inventoryUpdates: Record<string, number> = {};
+    const discoveredUpdates: Record<string, number> = {};
 
     autoShips.forEach(ship => {
       // Respect each ship's real fishing duration + sail/dock turnaround (~4.5s)
@@ -6903,6 +6937,10 @@ export default function App() {
       if (totalShipFish > 0) {
         totalFittingFish += totalShipFish;
         inventoryUpdates[fishInfo.fullName] = (inventoryUpdates[fishInfo.fullName] || 0) + totalShipFish;
+        const pokedexId = resolvePokedexFishId(fishInfo.fullName, ship.level);
+        if (pokedexId) {
+          discoveredUpdates[pokedexId] = (discoveredUpdates[pokedexId] || 0) + totalShipFish;
+        }
       }
 
       const expPerCatch = isGuidedActive ? 14 : 7;
@@ -6917,6 +6955,17 @@ export default function App() {
         });
         fishInventoryRef.current = nextInv;
         return nextInv;
+      });
+    }
+
+    if (Object.keys(discoveredUpdates).length > 0) {
+      setDiscoveredFish(prev => {
+        const nextDisc = { ...prev };
+        Object.entries(discoveredUpdates).forEach(([id, count]) => {
+          nextDisc[id] = (Number(nextDisc[id]) || 0) + count;
+        });
+        discoveredFishRef.current = nextDisc;
+        return nextDisc;
       });
     }
 
@@ -10505,7 +10554,13 @@ export default function App() {
                 backgroundRepeat: 'no-repeat'
               };
             }
-            return { ...shakeStyle, backgroundImage: `url('/backgrounds/harbor_main.webp')`, backgroundSize: '100% 100%' };
+            return {
+              ...shakeStyle,
+              backgroundImage: `url('${getHarborBackgroundUrl(bgTheme)}')`,
+              backgroundSize: '100% 100%',
+              backgroundPosition: 'center',
+              backgroundRepeat: 'no-repeat'
+            };
           })()}
         >
           {/* Apocalyptic Dark Fire & Smoke Atmosphere for Destroyed Port */}
@@ -10536,7 +10591,7 @@ export default function App() {
             </>
           )}
 
-          {!portDestroyed && bgTheme !== 'destroyed' && !disableAnimatedBackground && !powerSaver && (
+          {!portDestroyed && bgTheme === 'classic' && !disableAnimatedBackground && !powerSaver && (
             <video
               ref={videoRefA}
               src="/background_video.mp4?v=2"
@@ -11189,6 +11244,7 @@ export default function App() {
           setCrewInventory={setCrewInventory}
           shieldInventory={shieldInventory}
           setShieldInventory={setShieldInventory}
+          discoveredFish={discoveredFish}
           handlePurchase={handlePurchase}
           initialTab={inventoryInitialTab}
           initialTabTrigger={inventoryTabTrigger}
@@ -14095,8 +14151,8 @@ export default function App() {
                 : 'none'
             }}
           >
-            {/* Real animated water background video - only if port is not destroyed */}
-            {!inspectedPlayer.portDestroyed && !disableAnimatedBackground && !powerSaver && (
+            {/* Real animated water background video - only if port is not destroyed and uses classic harbor */}
+            {!inspectedPlayer.portDestroyed && (!inspectedPlayer.bgTheme || inspectedPlayer.bgTheme === 'classic') && !disableAnimatedBackground && !powerSaver && (
               <video
                 src="/background_video.mp4?v=2"
                 playsInline
@@ -14130,7 +14186,7 @@ export default function App() {
                 height: '100%',
                 backgroundImage: inspectedPlayer.portDestroyed 
                   ? `url('${destroyedPortImg}')` 
-                  : "url('/backgrounds/harbor_main.webp')",
+                  : `url('${getHarborBackgroundUrl(inspectedPlayer.bgTheme)}')`,
                 backgroundSize: '100% 100%',
                 backgroundPosition: 'center bottom',
                 backgroundRepeat: 'no-repeat',

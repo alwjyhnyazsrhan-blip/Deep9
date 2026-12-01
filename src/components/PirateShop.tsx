@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { GOLD_COIN_ICON, PIRATE_SHOP_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_LARGE_MISSILE_ICON, WEAPON_MEDIA_BOMB_ICON, WEAPON_ATOMIC_BOMB_ICON, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA } from '../data';
+import { GOLD_COIN_ICON, PIRATE_SHOP_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_LARGE_MISSILE_ICON, WEAPON_MEDIA_BOMB_ICON, WEAPON_ATOMIC_BOMB_ICON, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA, HARBOR_BACKGROUNDS, HarborBackgroundOption } from '../data';
 import { RECHARGE_CATALOG, RechargePackageSpec } from '../data/rechargeCatalog';
 import { auth } from '../firebase';
 import {
@@ -194,19 +194,6 @@ const RECHARGE_PACKAGES: RechargePackage[] = RECHARGE_CATALOG.map((pkg) => ({
   ...pkg,
   ...RECHARGE_VISUALS[pkg.id],
 }));
-
-const BACKGROUND_ITEMS = [
-  { id: 'pharaohs_bay', title: 'خليج الفراعنة 🌴', priceGold: 0, isFree: true, tag: 'مركبه الآن', rarity: 'نادر' },
-  { id: 'eiffel_paris', title: 'برج النيل باريس 🗼', priceGold: 7000, rarity: 'أسطوري', tag: 'مجانية' },
-  { id: 'eiffel_tower', title: 'برج إيفل 🗼', priceGold: 3500, rarity: 'ملحمي', tag: 'مجانية' },
-  { id: 'golden_bull', title: 'مملكة الثور الذهبية 🐂', priceGold: 7000, rarity: 'أسطوري', tag: 'مجانية' },
-  { id: 'ittihad_club', title: 'نادي الاتحاد ⚽', priceGold: 5000, rarity: 'نادر', tag: 'مجانية' },
-  { id: 'shabab_club', title: 'نادي الشباب ⚽', priceGold: 5000, rarity: 'نادر', tag: 'مجانية' },
-  { id: 'nassr_club', title: 'نادي النصر ⚽', priceGold: 5000, rarity: 'أسطوري', tag: 'مجانية' },
-  { id: 'ahli_club', title: 'نادي الأهلي ⚽', priceGold: 5000, rarity: 'أسطوري', tag: 'مجانية' },
-  { id: 'madagascar', title: 'قرية مدغشقر 🏕️', priceGold: 4000, rarity: 'نادر', tag: 'مجانية' },
-  { id: 'swan_lake', title: 'بحيرة البجع 🦢', priceGold: 4000, rarity: 'نادر', tag: 'مجانية' },
-];
 
 export default function PirateShop({
   gold,
@@ -556,10 +543,15 @@ export default function PirateShop({
   };
 
 
-  const buyBackground = (bg: any) => {
+  const buyBackground = (bg: HarborBackgroundOption) => {
+    const activeBgId = HARBOR_BACKGROUNDS.some((item) => item.id === bgTheme) ? bgTheme : 'classic';
+    if (activeBgId === bg.id) {
+      emitToast(`ℹ️ خلفية [${bg.title}] مجهزة حالياً بالفعل.`, 'info');
+      return;
+    }
     if (bg.isFree || bg.priceGold === 0) {
       setBgTheme(bg.id);
-      emitToast(`✨ تم تجهيز خلفية [${bg.title}] بنجاح!`, 'success');
+      emitToast(`✨ تم تبديل خلفية الميناء إلى [${bg.title}] بنجاح!`, 'success');
       return;
     }
     if (!isNetworkOnline()) {
@@ -2032,66 +2024,114 @@ export default function PirateShop({
                 padding: '14px 20px',
                 marginBottom: '20px',
                 color: '#a7f3d0',
-                fontSize: '17px',
+                fontSize: '16px',
                 fontWeight: '900',
                 textAlign: 'center',
                 boxShadow: '0 4px 18px rgba(16, 185, 129, 0.35)',
               }}
             >
-              🖼️ Backgrounds – خلفيات الميناء والمشاهد البحرية
+              🖼️ خلفيات الميناء – بدّل بين الخلفية الحالية والخلفية الجديدة مجاناً في أي وقت
             </div>
 
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
                 gap: '16px',
               }}
             >
-              {BACKGROUND_ITEMS.map(bg => (
-                <div
-                  key={bg.id}
-                  style={{
-                    background: 'linear-gradient(to bottom, rgba(6, 35, 28, 0.88), rgba(3, 20, 16, 0.95))',
-                    backdropFilter: 'blur(8px)',
-                    WebkitBackdropFilter: 'blur(8px)',
-                    border: bgTheme === bg.id ? '2.5px solid #facc15' : '2px solid rgba(16, 185, 129, 0.65)',
-                    borderRadius: '16px',
-                    padding: '18px 14px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    textAlign: 'center',
-                    position: 'relative',
-                    boxShadow: bgTheme === bg.id ? '0 0 20px rgba(250, 204, 21, 0.4)' : '0 6px 18px rgba(0,0,0,0.6)',
-                  }}
-                >
-                  <div style={{ fontSize: '46px', margin: '8px 0 12px 0' }}>🖼️</div>
-                  <div style={{ fontSize: '17px', fontWeight: '900', color: '#a7f3d0', marginBottom: '10px' }}>
-                    {bg.title}
-                  </div>
-
-                  <button
-                    onClick={() => buyBackground(bg)}
+              {HARBOR_BACKGROUNDS.map((bg) => {
+                const isEquipped =
+                  bgTheme === bg.id || (!HARBOR_BACKGROUNDS.some((item) => item.id === bgTheme) && bg.id === 'classic');
+                return (
+                  <div
+                    key={bg.id}
                     style={{
-                      width: '100%',
-                      background: bgTheme === bg.id
-                        ? 'linear-gradient(to bottom, #eab308, #ca8a04)'
-                        : 'linear-gradient(to bottom, #10b981, #047857)',
-                      color: bgTheme === bg.id ? '#000' : '#fff',
-                      border: 'none',
-                      borderRadius: '10px',
-                      padding: '11px 0',
-                      fontSize: '15px',
-                      fontWeight: '900',
-                      cursor: 'pointer',
-                      boxShadow: '0 4px 12px rgba(0,0,0,0.4)'
+                      background: 'linear-gradient(to bottom, rgba(6, 35, 28, 0.92), rgba(3, 20, 16, 0.96))',
+                      backdropFilter: 'blur(8px)',
+                      WebkitBackdropFilter: 'blur(8px)',
+                      border: isEquipped ? '2.5px solid #facc15' : '2px solid rgba(16, 185, 129, 0.65)',
+                      borderRadius: '16px',
+                      padding: '14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      textAlign: 'center',
+                      position: 'relative',
+                      boxShadow: isEquipped ? '0 0 22px rgba(250, 204, 21, 0.4)' : '0 6px 18px rgba(0,0,0,0.6)',
                     }}
                   >
-                    {bgTheme === bg.id ? 'مجهزة الآن ✓' : bg.isFree ? 'تجهيز مجاني' : `🪙 ${bg.priceGold.toLocaleString()}`}
-                  </button>
-                </div>
-              ))}
+                    <div
+                      style={{
+                        width: '100%',
+                        aspectRatio: '16 / 10',
+                        borderRadius: '12px',
+                        overflow: 'hidden',
+                        position: 'relative',
+                        marginBottom: '12px',
+                        border: isEquipped ? '1.5px solid rgba(250, 204, 21, 0.7)' : '1px solid rgba(16, 185, 129, 0.45)',
+                        background: '#041410',
+                      }}
+                    >
+                      <img
+                        src={bg.image}
+                        alt={bg.title}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          display: 'block',
+                        }}
+                      />
+                      <span
+                        style={{
+                          position: 'absolute',
+                          top: '8px',
+                          right: '8px',
+                          background: isEquipped ? 'rgba(234, 179, 8, 0.95)' : 'rgba(6, 78, 59, 0.9)',
+                          color: isEquipped ? '#000' : '#a7f3d0',
+                          fontSize: '11px',
+                          fontWeight: '900',
+                          padding: '3px 9px',
+                          borderRadius: '8px',
+                          boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
+                        }}
+                      >
+                        {isEquipped ? 'مجهزة الآن ✓' : bg.rarity}
+                      </span>
+                    </div>
+
+                    <div style={{ fontSize: '16px', fontWeight: '900', color: '#ecfdf5', marginBottom: '4px' }}>
+                      {bg.title}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#94a3b8', marginBottom: '12px', lineHeight: 1.5, minHeight: '36px' }}>
+                      {bg.subtitle}
+                    </div>
+
+                    <button
+                      onClick={() => buyBackground(bg)}
+                      disabled={isEquipped}
+                      style={{
+                        width: '100%',
+                        background: isEquipped
+                          ? 'linear-gradient(to bottom, #eab308, #ca8a04)'
+                          : 'linear-gradient(to bottom, #10b981, #047857)',
+                        color: isEquipped ? '#000' : '#fff',
+                        border: 'none',
+                        borderRadius: '10px',
+                        padding: '11px 0',
+                        fontSize: '15px',
+                        fontWeight: '900',
+                        cursor: isEquipped ? 'default' : 'pointer',
+                        boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
+                        opacity: isEquipped ? 0.95 : 1,
+                      }}
+                    >
+                      {isEquipped ? 'مجهزة الآن ✓' : bg.isFree ? 'تبديل لهذه الخلفية 🔄' : `🪙 ${bg.priceGold.toLocaleString()}`}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
