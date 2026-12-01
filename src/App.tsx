@@ -762,6 +762,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'harbor' | 'battle' | 'shop' | 'tribes' | 'chat' | 'leaderboard' | 'reports' | 'settings' | 'inventory' | 'warehouse' | 'friends'>('harbor');
   const [inventoryInitialTab, setInventoryInitialTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>('crew');
   const [inventoryTabTrigger, setInventoryTabTrigger] = useState<number>(0);
+  const [inventoryOnlyPokedex, setInventoryOnlyPokedex] = useState<boolean>(false);
   const [shopSubTab, setShopSubTab] = useState<'recharge' | 'backgrounds' | 'share' | 'crew_services' | 'hamour' | 'defense' | 'thihn'>('recharge');
   const [shopBoard, setShopBoard] = useState<'board1' | 'board2'>('board1');
   const [shopSubFilter, setShopSubFilter] = useState<'all' | 'offers' | 'gems' | 'gold' | 'crew' | 'weapons' | 'shields' | 'bundles'>('all');
@@ -11191,6 +11192,7 @@ export default function App() {
           handlePurchase={handlePurchase}
           initialTab={inventoryInitialTab}
           initialTabTrigger={inventoryTabTrigger}
+          onlyPokedex={inventoryOnlyPokedex}
           onClose={() => setActiveTab('harbor')}
         />
       )}
@@ -17966,6 +17968,7 @@ export default function App() {
         onOpenShop={() => setActiveTab('shop')}
         onOpenFishStorage={() => {
           setInventoryInitialTab('items');
+          setInventoryOnlyPokedex(true);
           setInventoryTabTrigger((prev) => prev + 1);
           setActiveTab('inventory');
         }}
@@ -18352,6 +18355,7 @@ export default function App() {
           className={`nav-item nav-item-storage ${activeTab === 'inventory' ? 'active' : ''}`} 
           onClick={() => {
             setInventoryInitialTab('crew');
+            setInventoryOnlyPokedex(false);
             setInventoryTabTrigger((prev) => prev + 1);
             setActiveTab('inventory');
           }}

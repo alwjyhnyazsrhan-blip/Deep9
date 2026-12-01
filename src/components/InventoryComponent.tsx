@@ -25,6 +25,7 @@ interface InventoryComponentProps {
   }) => Promise<boolean>;
   initialTab?: 'crew' | 'weapons' | 'shields' | 'items';
   initialTabTrigger?: number;
+  onlyPokedex?: boolean;
   onClose?: () => void;
 }
 
@@ -41,6 +42,7 @@ export interface PokedexFish {
   minLevel: number;
   habitat: string;
   emoji: string;
+  image?: string;
   description: string;
   expBonus: number;
   defaultCaughtCount: number;
@@ -60,6 +62,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 1,
     habitat: 'الشواطئ الضحلة والقريبة',
     emoji: '🐟',
+    image: '/fish/sardine_16.png',
     description: 'أسماك صغيرة فضية تعيش في أسراب ضخمة قرب السواحل، تشكل القوت الأساسي للصيادين المبتدئين.',
     expBonus: 10,
     defaultCaughtCount: 34,
@@ -77,6 +80,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 1,
     habitat: 'خليج القراصنة المفتوح',
     emoji: '🐟',
+    image: '/fish/safi_3.png',
     description: 'أسماك دقيقة ناعمة تكثر في المياه الدافئة، تتميز برائحة جذابة للأسماك الأكبر حجماً.',
     expBonus: 15,
     defaultCaughtCount: 22,
@@ -94,6 +98,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 2,
     habitat: 'المياه القريبة والإنارة البحرية',
     emoji: '🐟',
+    image: '/fish/badah.png',
     description: 'سمكة برونزية متوهجة تحت أشعة الشمس، يفضلها الطهاة في الموانئ الساحلية.',
     expBonus: 25,
     defaultCaughtCount: 18,
@@ -111,6 +116,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 3,
     habitat: 'السواحل المشمسة والمرافئ',
     emoji: '🐟',
+    image: '/fish/golden_sand_fish.png',
     description: 'سمكة قوية وقشرية تقفز فوق الماء عند اكتمال القمر، ذات قيمة تجارية جيدة للأسواق.',
     expBonus: 40,
     defaultCaughtCount: 15,
@@ -128,6 +134,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 4,
     habitat: 'الشعاب المرجانية الساحلية',
     emoji: '🦐',
+    image: '/fish/shrimp.png',
     description: 'مخلوق قشري ذو مجسات طوال ولون أحمر قانٍ، يتغذى عليه أغلب كائنات المحيط.',
     expBonus: 60,
     defaultCaughtCount: 19,
@@ -145,6 +152,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 5,
     habitat: 'قاع الصخور والمغارات البحرية',
     emoji: '🦀',
+    image: '/fish/crab.png',
     description: 'سلطعون قوي مع درع قشري يضاهي الصلابة الفولاذية، يتطلب شباك صيد قوية لرفعه.',
     expBonus: 100,
     defaultCaughtCount: 11,
@@ -162,6 +170,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 6,
     habitat: 'تيارات المحيط المفتوح',
     emoji: '🐟',
+    image: '/fish/mackerel.png',
     description: 'سمكة سريعة للغاية بخطوط مموجة داكنة على ظهرها، تسبح في التيارات القوية.',
     expBonus: 180,
     defaultCaughtCount: 9,
@@ -179,6 +188,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 7,
     habitat: 'الممرات المائية العميقة',
     emoji: '🐟',
+    image: '/fish/subaity.png',
     description: 'سمك مفترس حذر وصعب الصيد، يتطلب خطاف صيد متين وصبراً من البحار.',
     expBonus: 300,
     defaultCaughtCount: 7,
@@ -196,6 +206,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 8,
     habitat: 'الأنهار ومناصب المصبات العميقة',
     emoji: '🐟',
+    image: '/fish/sea_salmon.png',
     description: 'سباح ماهر يسبح ضد التيار المقاوم، لحمه وردي مشبع وقيمته الوفيرة تغري التجار.',
     expBonus: 500,
     defaultCaughtCount: 6,
@@ -213,6 +224,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 9,
     habitat: 'الشعاب المرجانية العميقة',
     emoji: '🐠',
+    image: '/fish/najal.png',
     description: 'سمكة حمراء زاهية تعيش بين شقوق الكهوف البحرية، تمتاز بأنياب حادة.',
     expBonus: 850,
     defaultCaughtCount: 4,
@@ -230,6 +242,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 10,
     habitat: 'الهاوية المظلمة',
     emoji: '🦑',
+    image: '/fish/deep_squid.png',
     description: 'حبار يبعث إشارات ضوئية فسفورية في أعمق طبقات المحيط للتخفي والجذب.',
     expBonus: 1400,
     defaultCaughtCount: 3,
@@ -247,6 +260,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 12,
     habitat: 'البحار الشمالية الجليدية',
     emoji: '🐟',
+    image: '/fish/qad.png',
     description: 'سمكة ضخمة تتأقلم مع أشد مياه المحيط برودة، تحتوي على زيت بحري نفيض.',
     expBonus: 2200,
     defaultCaughtCount: 2,
@@ -264,6 +278,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 14,
     habitat: 'خليج الملوك والشعاب الكبرى',
     emoji: '🐠',
+    image: '/fish/hamour.png',
     description: 'سيد الشعاب المرجانية، سمكة عملاقة تتطلب محركات وسفن قوية لسحبها من الأعماق.',
     expBonus: 4000,
     defaultCaughtCount: 2,
@@ -281,6 +296,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 16,
     habitat: 'المحيط المفتوح العاصف',
     emoji: '🐟',
+    image: '/fish/tuna.png',
     description: 'عملاق القوة والسرعة في المحيط المفتوح، وزنها يتجاوز المئات ويشتريها الأمراء بأغلى الأسعار.',
     expBonus: 7500,
     defaultCaughtCount: 1,
@@ -298,6 +314,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 18,
     habitat: 'العواصف المدارية المفتوحة',
     emoji: '🗡️',
+    image: '/fish/ice_sail_fish.png',
     description: 'أسرع كائن بحري على وجه الأرض، رمح زعانفه يمزق الشباك العادية بسهولة.',
     expBonus: 12000,
     defaultCaughtCount: 1,
@@ -315,6 +332,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 20,
     habitat: 'الفوهات البراكينية البحرية',
     emoji: '🐉',
+    image: '/fish/dragon_fish.png',
     description: 'سمكة نادرة تعيش قرب الحمم الحرارية الباردة لقاع المحيط، حرارتاها تشع نواراً.',
     expBonus: 25000,
     defaultCaughtCount: 1,
@@ -332,6 +350,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 22,
     habitat: 'خندق الموت والمحيطات السحيقة',
     emoji: '🦈',
+    image: '/fish/shark.png',
     description: 'ملك الافتراس في المياه المفتوحة، حضوره يثير رعب السفن ومجرد اصطياده إنجاز أسطوري.',
     expBonus: 50000,
     defaultCaughtCount: 1,
@@ -350,6 +369,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 25,
     habitat: 'الهاوية الكونية المظلمة',
     emoji: '🏮',
+    image: '/fish/angler_abushas.png',
     description: 'سمكة غريبة تملك فانوساً ضوئياً يحتوي على طاقة المجرّة، تُجذب بواسطة السفن الأسطورية الفخمة.',
     expBonus: 100000,
     defaultCaughtCount: 0,
@@ -368,6 +388,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 28,
     habitat: 'مثلث برمودا وبحر الظلمات',
     emoji: '🐙',
+    image: '/fish/octopus.png',
     description: 'وحش الميثولوجيا القديمة، يبتلع السفن بأكملها بمجرد تحريك مجساته الضخمة في الأعماق.',
     expBonus: 250000,
     defaultCaughtCount: 0,
@@ -386,6 +407,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 30,
     habitat: 'قاع التاريخ والغواصات الحربية',
     emoji: '🦈',
+    image: '/fish/sea_devil_ray.png',
     description: 'أكبر مفترس عرفه التاريخ، أنيابه بحجم الإنسان الكامل وحراشفه تكسر الفولاذ.',
     expBonus: 500000,
     defaultCaughtCount: 0,
@@ -404,6 +426,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 31,
     habitat: 'المحيط المتجمد الأقصى',
     emoji: '🐋',
+    image: '/fish/dolphin.png',
     description: 'حوت الموت المحارب، يتنقل في مجموعات ذكية جداً ويدمر السفن التجارية الضخمة.',
     expBonus: 1000000,
     defaultCaughtCount: 0,
@@ -422,6 +445,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 32,
     habitat: 'مركز قلب المحيط الكوني',
     emoji: '🐋',
+    image: '/fish/chinese_whale.png',
     description: 'أضخم المخلوقات الحية في الكون، ضربة واحدة من ذيله تحرك الأمواج العاتية كالإعصار.',
     expBonus: 2500000,
     defaultCaughtCount: 0,
@@ -440,6 +464,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 33,
     habitat: 'بحر الأساطير المفقودة',
     emoji: '🐋',
+    image: '/fish/dugong.png',
     description: 'الحوت الأبيض الذي تسبب في تحطم مئات أساطيل القراصنة، حلمه الوحيد الصمود في الأعماق.',
     expBonus: 5000000,
     defaultCaughtCount: 0,
@@ -458,6 +483,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 34,
     habitat: 'جزيرة الأحلام والزمرد',
     emoji: '🧜‍♀️',
+    image: '/fish/royal_butterfly.png',
     description: 'كائن أسطوري خارق ذو صوت ساحر يمنح البحار الذي يكتشفه ثروة ملكية لا تنتهي وصوتاً للبحار.',
     expBonus: 10000000,
     defaultCaughtCount: 0,
@@ -476,6 +502,7 @@ const INITIAL_POKEDEX_CATALOG: PokedexFish[] = [
     minLevel: 35,
     habitat: 'نقطة الهاوية القصوى - المستوى 35',
     emoji: '🐲',
+    image: '/fish/land_dragon.png',
     description: 'أعظم واندر كائنات الأعماق السحيقة، تنين الأسطورة الذي يحرس الهاوية النهائية للمحيط.',
     expBonus: 25000000,
     defaultCaughtCount: 0,
@@ -499,14 +526,15 @@ export default function InventoryComponent({
   handlePurchase,
   initialTab = 'crew',
   initialTabTrigger = 0,
+  onlyPokedex = false,
   onClose,
 }: InventoryComponentProps) {
-  const [activeTab, setActiveTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>(onlyPokedex ? 'items' : initialTab);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab, initialTabTrigger]);
+    setActiveTab(onlyPokedex ? 'items' : initialTab);
+  }, [initialTab, initialTabTrigger, onlyPokedex]);
 
   // Crew buffs & shields state when uncontrolled
   const [localCrewInventory, setLocalCrewInventory] = useState<Record<string, number>>({
@@ -769,7 +797,7 @@ export default function InventoryComponent({
 
     const target = pokedexData.find(f => f.id === fishId);
     if (target) {
-      showToast(`🎉 مبروك! تم تسجيل صيد جديدة لـ [${target.name}] في سجل المكتشفات (+${target.expBonus} خبرة)!`);
+      showToast(`🎉 مبروك! تم تسجيل صيد جديد لـ [${target.name}] في سجل أنواع سمك ملوك الأعماق (+${target.expBonus} خبرة)!`);
       if (selectedFishModal && selectedFishModal.id === fishId) {
         setSelectedFishModal(prev =>
           prev ? { ...prev, isDiscovered: true, defaultCaughtCount: (prev.defaultCaughtCount || 0) + 1 } : null
@@ -885,23 +913,23 @@ export default function InventoryComponent({
               width: '48px',
               height: '48px',
               borderRadius: '12px',
-              background: 'linear-gradient(135deg, #ca8a04, #854d0e)',
+              background: onlyPokedex ? 'linear-gradient(135deg, #0284c7, #0369a1)' : 'linear-gradient(135deg, #ca8a04, #854d0e)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               fontSize: '26px',
-              boxShadow: '0 2px 12px rgba(234, 179, 8, 0.4)',
-              border: '1.5px solid #fef08a',
+              boxShadow: onlyPokedex ? '0 2px 12px rgba(56, 189, 248, 0.45)' : '0 2px 12px rgba(234, 179, 8, 0.4)',
+              border: onlyPokedex ? '1.5px solid #7dd3fc' : '1.5px solid #fef08a',
             }}
           >
-            📦
+            {onlyPokedex ? '🐟' : '📦'}
           </div>
           <div>
-            <h2 style={{ margin: 0, fontSize: '24px', fontWeight: '900', color: '#facc15', textShadow: '0 2px 4px rgba(0,0,0,0.9)' }}>
-              المخزن
+            <h2 style={{ margin: 0, fontSize: '24px', fontWeight: '900', color: onlyPokedex ? '#38bdf8' : '#facc15', textShadow: '0 2px 4px rgba(0,0,0,0.9)' }}>
+              {onlyPokedex ? 'سجل أنواع سمك ملوك الأعماق' : 'المخزن'}
             </h2>
             <div style={{ fontSize: '15px', color: '#93c5fd', marginTop: '2px', fontWeight: 'bold' }}>
-              - العوالم والمعدات والأسلحة وسجل المكتشفات -
+              {onlyPokedex ? '- الأرشيف الشامل لأنواع الأسماك والمخلوقات البحرية -' : '- العوالم والمعدات والأسلحة وسجل أنواع سمك ملوك الأعماق -'}
             </div>
           </div>
         </div>
@@ -926,7 +954,8 @@ export default function InventoryComponent({
         )}
       </div>
 
-      {/* Top Filter Tabs Bar (طواقم | أسلحة | دروع | سجل المكتشفات) */}
+      {/* Top Filter Tabs Bar (hidden in onlyPokedex mode so only the fish catalog appears) */}
+      {!onlyPokedex && (
       <div
         style={{
           position: 'relative',
@@ -1034,9 +1063,10 @@ export default function InventoryComponent({
             whiteSpace: 'nowrap',
           }}
         >
-          🐟 سجل المكتشفات
+          🐟 سجل أنواع سمك ملوك الأعماق
         </button>
       </div>
+      )}
 
       {/* Main Tab Content */}
       <div
@@ -2199,7 +2229,7 @@ export default function InventoryComponent({
                   <span style={{ fontSize: '36px' }}>📖</span>
                   <div>
                     <h3 style={{ margin: 0, fontSize: '22px', fontWeight: '900', color: '#38bdf8', textShadow: '0 2px 4px rgba(0,0,0,0.8)' }}>
-                      سجل المكتشفات الكوني (Pokedex البحرية)
+                      سجل أنواع سمك ملوك الأعماق
                     </h3>
                     <div style={{ fontSize: '15px', color: '#bae6fd', marginTop: '4px' }}>
                       الأرشيف الشامل لجميع أنواع الأسماك والمخلوقات المتاحة في أعماق المحيط
@@ -2382,24 +2412,43 @@ export default function InventoryComponent({
                       </div>
                     )}
 
-                    {/* Emoji / Silhouette */}
+                    {/* Fish Artwork (matching ShipWarehouse style) */}
                     <div
                       style={{
-                        width: '96px',
-                        height: '96px',
-                        borderRadius: '50%',
-                        background: isDisc ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.5)',
-                        border: isDisc ? `2.5px solid ${fish.rarityColor}` : '1.5px solid #475569',
+                        width: '100%',
+                        height: '92px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        fontSize: '56px',
-                        margin: '22px 0 12px 0',
-                        filter: isDisc ? 'none' : 'grayscale(1) blur(1px)',
-                        boxShadow: isDisc ? `0 0 18px ${fish.rarityColor}55, inset 0 0 12px ${fish.rarityColor}33` : 'none',
+                        background: isDisc
+                          ? 'radial-gradient(circle, rgba(56,189,248,0.22) 0%, rgba(2,6,23,0.45) 78%)'
+                          : 'rgba(0,0,0,0.45)',
+                        border: isDisc ? `1.5px solid ${fish.rarityColor}66` : '1.5px solid #475569',
+                        borderRadius: '12px',
+                        padding: '4px',
+                        margin: '26px 0 12px 0',
                       }}
                     >
-                      {isDisc ? fish.emoji : '🔒'}
+                      {isDisc && fish.image ? (
+                        <img
+                          src={fish.image}
+                          alt={fish.name}
+                          width={132}
+                          height={78}
+                          loading="eager"
+                          decoding="async"
+                          style={{
+                            width: '132px',
+                            height: '78px',
+                            objectFit: 'contain',
+                            filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.92)) drop-shadow(0 0 6px rgba(186,230,253,0.35)) contrast(1.08) saturate(1.1)',
+                          }}
+                        />
+                      ) : (
+                        <span style={{ fontSize: '42px', filter: isDisc ? 'none' : 'grayscale(1) blur(1px)' }}>
+                          {isDisc ? fish.emoji : '🔒'}
+                        </span>
+                      )}
                     </div>
 
                     {/* Fish Name */}
@@ -2532,24 +2581,44 @@ export default function InventoryComponent({
               ✕
             </button>
 
-            {/* Fish Large Avatar */}
+            {/* Fish Large Artwork */}
             <div
               style={{
-                width: '120px',
+                width: '210px',
                 height: '120px',
-                borderRadius: '50%',
-                background: 'rgba(255,255,255,0.1)',
-                border: `3px solid ${selectedFishModal.rarityColor}`,
+                borderRadius: '16px',
+                background: selectedFishModal.isDiscovered
+                  ? 'radial-gradient(circle, rgba(56,189,248,0.24) 0%, rgba(2,6,23,0.65) 80%)'
+                  : 'rgba(0,0,0,0.5)',
+                border: `2px solid ${selectedFishModal.isDiscovered ? selectedFishModal.rarityColor : '#475569'}`,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: '70px',
                 margin: '12px auto 16px auto',
-                boxShadow: `0 0 30px ${selectedFishModal.rarityColor}66`,
-                filter: selectedFishModal.isDiscovered ? 'none' : 'grayscale(1)',
+                boxShadow: `0 0 30px ${selectedFishModal.rarityColor}44`,
+                padding: '8px',
               }}
             >
-              {selectedFishModal.isDiscovered ? selectedFishModal.emoji : '🔒'}
+              {selectedFishModal.isDiscovered && selectedFishModal.image ? (
+                <img
+                  src={selectedFishModal.image}
+                  alt={selectedFishModal.name}
+                  width={180}
+                  height={102}
+                  loading="eager"
+                  decoding="async"
+                  style={{
+                    width: '180px',
+                    height: '102px',
+                    objectFit: 'contain',
+                    filter: 'drop-shadow(0 4px 12px rgba(0,0,0,0.95)) drop-shadow(0 0 8px rgba(186,230,253,0.4)) contrast(1.08) saturate(1.1)',
+                  }}
+                />
+              ) : (
+                <span style={{ fontSize: '56px', filter: selectedFishModal.isDiscovered ? 'none' : 'grayscale(1)' }}>
+                  {selectedFishModal.isDiscovered ? selectedFishModal.emoji : '🔒'}
+                </span>
+              )}
             </div>
 
             <h3 style={{ margin: '0 0 4px 0', fontSize: '24px', fontWeight: '900', color: selectedFishModal.rarityColor, textShadow: '0 2px 4px rgba(0,0,0,0.8)' }}>
