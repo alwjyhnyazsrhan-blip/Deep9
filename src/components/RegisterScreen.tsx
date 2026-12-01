@@ -131,6 +131,7 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
             redGems: 2450,
             fishStorageLevel: 1,
             shipTowerLevel: 1,
+            shipTowerUpgrade: null,
             ships: [
               { id: 's1', name: 'قارب خشبي متهالك', status: 'docked', left: '45%', top: '38%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], imgEmoji: '🛶' },
               { id: 's2', name: 'قارب خشبي متهالك', status: 'docked', left: '45%', top: '49%', scaleX: 1, moving: false, exists: true, crewPower: 0, hasNetUpgrade: false, hasEngineUpgrade: false, level: 0, hook: 25, cargo: 2000, heart: 2000, maxHeart: 2000, energySyncedToCargo: true, durationStr: '2د', power: 5, armor: 5, fishTypes: ['السردين'], imgEmoji: '🛶' },

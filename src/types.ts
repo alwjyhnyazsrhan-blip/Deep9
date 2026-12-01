@@ -36,6 +36,13 @@ export interface ShipState {
   energySyncedToCargo?: boolean;
 }
 
+export interface ShipTowerUpgradeState {
+  targetLevel: number;
+  startTime: number;
+  endTime: number;
+  durationMs: number;
+}
+
 export interface ChatMessage {
   id: string;
   sender: string;

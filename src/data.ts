@@ -530,6 +530,121 @@ export const getShipHouseUpgradeCost = (targetLevel: number): number => {
   return SHIP_HOUSE_UPGRADE_COSTS[targetLevel] || targetLevel * 1000;
 };
 
+export const SHIP_HOUSE_UPGRADE_DURATION_MINUTES: Record<number, number> = {
+  1: 5,
+  2: 5,
+  3: 10,
+  4: 15,
+  5: 20,
+  6: 30,
+  7: 45,
+  8: 60,
+  9: 90,
+  10: 120,
+  11: 180,
+  12: 240,
+  13: 300,
+  14: 360,
+  15: 480,
+  16: 600,
+  17: 720,
+  18: 960,
+  19: 1200,
+  20: 1380,
+  21: 1440,
+  22: 2160,
+  23: 2880,
+  24: 3600,
+  25: 4320,
+  26: 5040,
+  27: 5760,
+  28: 6480,
+  29: 7200,
+  30: 7920,
+  31: 10080,
+};
+
+export const getShipHouseUpgradeDurationMinutes = (targetLevel: number): number => {
+  return SHIP_HOUSE_UPGRADE_DURATION_MINUTES[targetLevel] ?? 5;
+};
+
+export const getShipHouseUpgradeDurationMs = (targetLevel: number): number => {
+  return getShipHouseUpgradeDurationMinutes(targetLevel) * 60 * 1000;
+};
+
+export const formatShipHouseUpgradeDuration = (targetLevel: number): string => {
+  const totalMinutes = getShipHouseUpgradeDurationMinutes(targetLevel);
+  const days = Math.floor(totalMinutes / 1440);
+  const remainingMinutesAfterDays = totalMinutes % 1440;
+  const hours = Math.floor(remainingMinutesAfterDays / 60);
+  const minutes = remainingMinutesAfterDays % 60;
+
+  const formatDays = (d: number): string => {
+    if (d === 1) return 'يوم';
+    if (d === 2) return 'يومين';
+    return `${d} أيام`;
+  };
+
+  const formatHours = (h: number): string => {
+    if (h === 1) return 'ساعة';
+    if (h === 2) return 'ساعتان';
+    if (h >= 3 && h <= 10) return `${h} ساعات`;
+    return `${h} ساعة`;
+  };
+
+  const formatMinutes = (m: number): string => {
+    if (m === 1) return 'دقيقة';
+    if (m === 2) return 'دقيقتان';
+    if (m >= 3 && m <= 10) return `${m} دقائق`;
+    return `${m} دقيقة`;
+  };
+
+  const parts: string[] = [];
+  if (days > 0) parts.push(formatDays(days));
+  if (hours > 0) parts.push(formatHours(hours));
+  if (minutes > 0) parts.push(formatMinutes(minutes));
+
+  return parts.join(' و') || '5 دقائق';
+};
+
+export const SHIP_HOUSE_SKIP_GEM_COSTS: Record<number, number> = {
+  1: 100,
+  2: 100,
+  3: 500,
+  4: 750,
+  5: 1_000,
+  6: 2_000,
+  7: 3_000,
+  8: 4_000,
+  9: 5_000,
+  10: 6_000,
+  11: 7_000,
+  12: 8_000,
+  13: 9_000,
+  14: 10_000,
+  15: 11_000,
+  16: 12_000,
+  17: 13_000,
+  18: 14_000,
+  19: 15_000,
+  20: 16_000,
+  21: 17_000,
+  22: 18_000,
+  23: 20_000,
+  24: 25_000,
+  25: 30_000,
+  26: 35_000,
+  27: 40_000,
+  28: 45_000,
+  29: 50_000,
+  30: 60_000,
+  31: 70_000,
+};
+
+export const getShipHouseSkipGemCost = (targetLevel: number): number => {
+  return SHIP_HOUSE_SKIP_GEM_COSTS[targetLevel] ?? 100;
+};
+
 export interface FishHouseLevel {
   level: number;
   capacity: number;

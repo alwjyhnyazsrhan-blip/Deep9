@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { ShipState } from '../types';
+import { ShipState, ShipTowerUpgradeState } from '../types';
 import ShipImage, { getAllShipImageUrls } from './ShipImage';
 import ShipCrewMember, { CREW_VISUAL_MAP, sanitizeShipCrew } from './ShipCrewMember';
-import { SHOP_SHIPS, GOLD_COIN_ICON, getShipDataByLevel, ShipData, SHIP_BACKGROUND_IMAGE, FISH_REWARD_DATA, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, getFishImageUrl, getFishUnitPrice, normalizeShipEnergyToCargo, getShipHouseUpgradeCost } from '../data';
+import { SHOP_SHIPS, GOLD_COIN_ICON, getShipDataByLevel, ShipData, SHIP_BACKGROUND_IMAGE, FISH_REWARD_DATA, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, getFishImageUrl, getFishUnitPrice, normalizeShipEnergyToCargo, getShipHouseUpgradeCost, getShipHouseUpgradeDurationMs, formatShipHouseUpgradeDuration, getShipHouseSkipGemCost } from '../data';
 import { dispatchOptimisticFinancialTransaction, emitToast, isNetworkOnline, notifyOfflineBlocked } from '../services/financialTransaction';
 import { SubmarineUpgradeModal } from './SubmarineUpgradeModal';
 import { preloadImageBatch } from '../utils/imagePreloader';
@@ -15,6 +15,8 @@ import {
 interface ShipWarehouseProps {
   shipTowerLevel: number;
   setShipTowerLevel: React.Dispatch<React.SetStateAction<number>>;
+  shipTowerUpgrade: ShipTowerUpgradeState | null;
+  setShipTowerUpgrade: React.Dispatch<React.SetStateAction<ShipTowerUpgradeState | null>>;
   gold: number;
   setGold: React.Dispatch<React.SetStateAction<number>>;
   gems: number;
@@ -41,6 +43,8 @@ const getFishEmoji = (fish: string): string => {
 export default function ShipWarehouse({
   shipTowerLevel,
   setShipTowerLevel,
+  shipTowerUpgrade,
+  setShipTowerUpgrade,
   gold,
   setGold,
   gems,
@@ -58,15 +62,21 @@ export default function ShipWarehouse({
   const [upgradeSubmarineShipId, setUpgradeSubmarineShipId] = useState<string | undefined>(undefined);
   const [pendingSellConfirm, setPendingSellConfirm] = useState<{ shipId: string; name: string; refund: number } | null>(null);
   const hasAnyFishingShip = activeShips.some((s) => s.status === 'fishing');
+  const hasActiveTowerUpgrade = Boolean(shipTowerUpgrade);
 
   const goldRef = useRef(gold);
+  const gemsRef = useRef(gems);
   const shipsRef = useRef(ships);
   const shipTowerLevelRef = useRef(shipTowerLevel);
+  const shipTowerUpgradeRef = useRef(shipTowerUpgrade);
   const crewServicesRef = useRef(crewServices);
 
   useEffect(() => {
     goldRef.current = gold;
   }, [gold]);
+  useEffect(() => {
+    gemsRef.current = gems;
+  }, [gems]);
   useEffect(() => {
     shipsRef.current = ships;
   }, [ships]);
@@ -74,17 +84,20 @@ export default function ShipWarehouse({
     shipTowerLevelRef.current = shipTowerLevel;
   }, [shipTowerLevel]);
   useEffect(() => {
+    shipTowerUpgradeRef.current = shipTowerUpgrade;
+  }, [shipTowerUpgrade]);
+  useEffect(() => {
     crewServicesRef.current = crewServices;
   }, [crewServices]);
 
   useEffect(() => {
-    if (!hasAnyFishingShip) return;
+    if (!hasAnyFishingShip && !hasActiveTowerUpgrade) return;
     setTimerNow(Date.now());
     const interval = setInterval(() => {
       setTimerNow(Date.now());
     }, 1000);
     return () => clearInterval(interval);
-  }, [hasAnyFishingShip]);
+  }, [hasAnyFishingShip, hasActiveTowerUpgrade]);
 
   useEffect(() => {
     const fishUrls = Object.values(FISH_REWARD_DATA)
@@ -353,14 +366,126 @@ export default function ShipWarehouse({
               </span>
             </div>
             <div style={{ color: '#f1f5f9', fontSize: '18.5px', marginTop: '6px', lineHeight: '1.6', fontWeight: '700' }}>
-              {shipTowerLevel >= 30
-                ? '⭐ بيت السفن في أقصى مستوى (30)، كافة سفن الأسطول والغواصة الأسطورية متاحة للشراء!'
-                : `يمكنك شراء واستخدام السفن حتى المستوى ${shipTowerLevel}. قم بترقية بيت السفن إلى أقصى مستوى (30) لفتح الغواصة الأسطورية للشراء.`}
+              {shipTowerLevel >= 31
+                ? '⭐ بيت السفن في أقصى مستوى (31)، كافة سفن الأسطول والغواصة الأسطورية متاحة للشراء!'
+                : shipTowerLevel === 30
+                ? '⭐ وصلت للمستوى 30 والغواصة الأسطورية متاحة للشراء! يمكنك الترقية إلى المستوى الأقصى (31).'
+                : `يمكنك شراء واستخدام السفن حتى المستوى ${shipTowerLevel}. قم بترقية بيت السفن إلى المستوى 30 لفتح الغواصة الأسطورية للشراء (أقصى مستوى 31).`}
             </div>
           </div>
         </div>
 
-        {shipTowerLevel < 30 && (
+        {shipTowerUpgrade ? (
+          (() => {
+            const remainingMs = Math.max(0, shipTowerUpgrade.endTime - timerNow);
+            const totalMs = shipTowerUpgrade.durationMs > 0 ? shipTowerUpgrade.durationMs : 1;
+            const progressPct = Math.min(100, Math.max(0, Math.round(((totalMs - remainingMs) / totalMs) * 100)));
+            const skipGemCost = getShipHouseSkipGemCost(shipTowerUpgrade.targetLevel);
+            return (
+              <div style={{
+                background: 'linear-gradient(to bottom, #1e293b, #0f172a)',
+                border: '2px solid #facc15',
+                borderRadius: '14px',
+                padding: '14px 22px',
+                minWidth: '310px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+                boxShadow: '0 4px 16px rgba(250, 204, 21, 0.25)'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                  <span style={{ color: '#fde047', fontSize: '17px', fontWeight: '900' }}>
+                    🔨 جاري الترقية لمستوى {shipTowerUpgrade.targetLevel}
+                  </span>
+                  <span style={{
+                    background: 'rgba(250, 204, 21, 0.16)',
+                    border: '1px solid rgba(250, 204, 21, 0.5)',
+                    color: '#fef08a',
+                    padding: '3px 10px',
+                    borderRadius: '8px',
+                    fontSize: '16px',
+                    fontWeight: '900',
+                    direction: 'ltr'
+                  }}>
+                    ⏳ {remainingMs <= 0 ? 'تكتمل الآن...' : formatFishingCountdown(remainingMs)}
+                  </span>
+                </div>
+                <div style={{ width: '100%', height: '10px', background: '#020617', borderRadius: '999px', overflow: 'hidden', border: '1px solid #334155' }}>
+                  <div style={{
+                    width: `${progressPct}%`,
+                    height: '100%',
+                    background: 'linear-gradient(to right, #eab308, #22c55e)',
+                    transition: 'width 0.5s ease'
+                  }} />
+                </div>
+                {remainingMs > 0 && (
+                  <button
+                    onClick={() => {
+                      if (!isNetworkOnline()) {
+                        notifyOfflineBlocked('تخطي وقت ترقية بيت السفن');
+                        return;
+                      }
+                      const activeUpgrade = shipTowerUpgradeRef.current;
+                      if (!activeUpgrade) return;
+
+                      const targetLvl = Math.max(shipTowerLevelRef.current, Math.min(31, activeUpgrade.targetLevel));
+                      const costGems = getShipHouseSkipGemCost(targetLvl);
+                      const liveGems = gemsRef.current;
+
+                      if (liveGems < costGems) {
+                        emitToast(`⚠️ الجواهر غير كافية! تحتاج إلى 💎 ${costGems.toLocaleString('en-US')} جوهرة لتخطي وقت الترقية.`, 'error');
+                        return;
+                      }
+
+                      const nextGems = Math.max(0, liveGems - costGems);
+                      dispatchOptimisticFinancialTransaction({
+                        gemsDelta: -costGems,
+                        shipTowerLevel: targetLvl,
+                        shipTowerUpgrade: null,
+                        reason: `تخطي وقت ترقية بيت السفن إلى المستوى ${targetLvl}`,
+                        onOptimisticApply: () => {
+                          gemsRef.current = nextGems;
+                          shipTowerLevelRef.current = targetLvl;
+                          shipTowerUpgradeRef.current = null;
+                          setGems(nextGems);
+                          setShipTowerLevel(targetLvl);
+                          setShipTowerUpgrade(null);
+                          if (targetLvl === 30) {
+                            emitToast(`⚡💎 تم تخطي الوقت وترقية بيت السفن إلى المستوى 30! الغواصة الأسطورية متاحة الآن للشراء!`, 'success');
+                          } else if (targetLvl >= 31) {
+                            emitToast(`⚡💎 تم تخطي الوقت وترقية بيت السفن إلى أقصى مستوى (31)!`, 'success');
+                          } else {
+                            emitToast(`⚡💎 تم تخطي الوقت وترقية بيت السفن بنجاح إلى المستوى ${targetLvl}!`, 'success');
+                          }
+                        },
+                      });
+                    }}
+                    style={{
+                      background: 'linear-gradient(to bottom, #3b82f6, #1d4ed8)',
+                      color: '#fff',
+                      border: '2px solid #60a5fa',
+                      borderRadius: '10px',
+                      padding: '8px 14px',
+                      fontSize: '16px',
+                      fontWeight: '900',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '10px',
+                      boxShadow: '0 4px 12px rgba(59, 130, 246, 0.4)'
+                    }}
+                  >
+                    <span>⚡ تخطي الوقت فوراً</span>
+                    <span style={{ background: 'rgba(0,0,0,0.35)', padding: '2px 10px', borderRadius: '8px', color: '#bae6fd' }}>
+                      💎 {skipGemCost.toLocaleString('en-US')}
+                    </span>
+                  </button>
+                )}
+              </div>
+            );
+          })()
+        ) : shipTowerLevel < 31 && (
           <button
             onClick={() => {
               if (!isNetworkOnline()) {
@@ -369,7 +494,8 @@ export default function ShipWarehouse({
               }
 
               const currentTowerLvl = shipTowerLevelRef.current;
-              if (currentTowerLvl >= 30) return;
+              if (currentTowerLvl >= 31) return;
+              if (shipTowerUpgradeRef.current) return;
 
               const liveGold = goldRef.current;
               const nextLvl = currentTowerLvl + 1;
@@ -381,21 +507,28 @@ export default function ShipWarehouse({
               }
 
               const nextGold = Math.max(0, liveGold - upgradeCost);
+              const durationMs = getShipHouseUpgradeDurationMs(nextLvl);
+              const now = Date.now();
+              const nextUpgrade: ShipTowerUpgradeState = {
+                targetLevel: nextLvl,
+                startTime: now,
+                endTime: now + durationMs,
+                durationMs,
+              };
 
               dispatchOptimisticFinancialTransaction({
                 goldDelta: -upgradeCost,
-                shipTowerLevel: nextLvl,
-                reason: `ترقية بيت السفن إلى المستوى ${nextLvl}`,
+                shipTowerUpgrade: nextUpgrade,
+                reason: `بدء ترقية بيت السفن إلى المستوى ${nextLvl}`,
                 onOptimisticApply: () => {
                   goldRef.current = nextGold;
-                  shipTowerLevelRef.current = nextLvl;
+                  shipTowerUpgradeRef.current = nextUpgrade;
                   setGold(nextGold);
-                  setShipTowerLevel(nextLvl);
-                  if (nextLvl >= 30) {
-                    emitToast(`🎉 تهانينا! تم ترقية بيت السفن إلى أقصى مستوى (${nextLvl})! الغواصة الأسطورية متاحة الآن!`, 'success');
-                  } else {
-                    emitToast(`🎉 تم ترقية بيت السفن إلى المستوى ${nextLvl}!`, 'success');
-                  }
+                  setShipTowerUpgrade(nextUpgrade);
+                  emitToast(
+                    `🔨 بدأت ترقية بيت السفن إلى المستوى ${nextLvl}! الوقت المستغرق: ${formatShipHouseUpgradeDuration(nextLvl)}`,
+                    'success'
+                  );
                 },
               });
             }}
@@ -410,6 +543,7 @@ export default function ShipWarehouse({
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
+              flexWrap: 'wrap',
               gap: '12px',
               boxShadow: '0 4px 16px rgba(16, 185, 129, 0.45)'
             }}
@@ -417,6 +551,9 @@ export default function ShipWarehouse({
             <span>⚡ ترقية بيت السفن لـ ليفل {shipTowerLevel + 1}</span>
             <span style={{ color: '#fef08a', background: 'rgba(0,0,0,0.4)', padding: '4px 12px', borderRadius: '8px', fontSize: '18.5px' }}>
               🪙 {getShipHouseUpgradeCost(shipTowerLevel + 1).toLocaleString('en-US')}
+            </span>
+            <span style={{ color: '#e0f2fe', background: 'rgba(0,0,0,0.4)', padding: '4px 12px', borderRadius: '8px', fontSize: '17px' }}>
+              ⏳ {formatShipHouseUpgradeDuration(shipTowerLevel + 1)}
             </span>
           </button>
         )}

@@ -24,7 +24,7 @@ import {
   insertChatMessage,
   subscribeToChats,
 } from './services/supabaseDb';
-import { ShipState, ChatMessage, Tribe, CrewMember, Quest, BattleReport, GlobalNotification, NotificationEventType, TribeJoinRequest, TribeInvitation } from './types';
+import { ShipState, ShipTowerUpgradeState, ChatMessage, Tribe, CrewMember, Quest, BattleReport, GlobalNotification, NotificationEventType, TribeJoinRequest, TribeInvitation } from './types';
 import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getShipBaseCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getFishRewardForShip, getFishUnitPrice, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, SHIP_BACKGROUND_IMAGE, PIRATE_SHOP_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA } from './data';
 import FishHouseComponent from './components/FishHouseComponent';
 import GoogleAccountSelector from './components/GoogleAccountSelector';
@@ -63,7 +63,6 @@ import {
   getShipFishingDurationMs,
   getShipFishingTimerState,
   formatFishingCountdown,
-  getSpeedUpGemCost,
 } from './utils/fishingTimer';
 
 import ShipImage, { getAllShipImageUrls, getShipImageUrl } from './components/ShipImage';
@@ -561,6 +560,7 @@ export default function App() {
     setRedGems(DEFAULT_RED_GEMS);
     setFishStorageLevel(DEFAULT_FISH_STORAGE_LEVEL);
     setShipTowerLevel(DEFAULT_SHIP_TOWER_LEVEL);
+    setShipTowerUpgrade(null);
     setShips(DEFAULT_SHIPS);
     setCrew(DEFAULT_CREW);
     setQuests(DEFAULT_QUESTS);
@@ -576,6 +576,7 @@ export default function App() {
     gemsRef.current = DEFAULT_GEMS;
     fishStorageLevelRef.current = DEFAULT_FISH_STORAGE_LEVEL;
     shipTowerLevelRef.current = DEFAULT_SHIP_TOWER_LEVEL;
+    shipTowerUpgradeRef.current = null;
     shipsRef.current = DEFAULT_SHIPS;
     crewRef.current = DEFAULT_CREW;
     fishInventoryRef.current = DEFAULT_FISH_INVENTORY;
@@ -597,6 +598,8 @@ export default function App() {
     attackTimersRef.current = [];
     pendingAttackEffectsRef.current = [];
     processedHarborEventIdsRef.current.clear();
+    notifiedReadyShipsRef.current.clear();
+    returningShipsRef.current.clear();
     stealCooldownsRef.current = {};
     lastActiveTimeRef.current = 0;
     setBgTheme('classic');
@@ -2718,9 +2721,10 @@ export default function App() {
   const shipMenuRef = useRef<HTMLDivElement>(null);
   const [timerNow, setTimerNow] = useState<number>(() => Date.now());
   const notifiedReadyShipsRef = useRef<Set<string>>(new Set());
+  const returningShipsRef = useRef<Set<string>>(new Set());
   const [rewardModal, setRewardModal] = useState(false);
   const [questsExpanded, setQuestsExpanded] = useState(true);
-  const [rewardFish, setRewardFish] = useState<{ name: string; amount: number; value: number; unitPrice?: number; baseCapacity?: number; luckDoubled?: boolean; guided?: boolean; shipLevel?: number }>({ name: 'أنشوجة', amount: 80, value: 120 });
+  const [rewardFish, setRewardFish] = useState<{ name: string; amount: number; value: number; unitPrice?: number; baseCapacity?: number; luckDoubled?: boolean; guided?: boolean; shipLevel?: number; catchPct?: number; isEarlyReturn?: boolean }>({ name: 'أنشوجة', amount: 80, value: 120 });
   const [crewModal, setCrewModal] = useState(false);
   const [expectedFishModalShipId, setExpectedFishModalShipId] = useState<string | null>(null);
   const [shipDetailsModalShipId, setShipDetailsModalShipId] = useState<string | null>(null);
@@ -2737,6 +2741,7 @@ export default function App() {
   // --- Warehouses & Tower ---
   const [fishStorageLevel, setFishStorageLevel] = useState<number>(DEFAULT_FISH_STORAGE_LEVEL);
   const [shipTowerLevel, setShipTowerLevel] = useState<number>(DEFAULT_SHIP_TOWER_LEVEL);
+  const [shipTowerUpgrade, setShipTowerUpgrade] = useState<ShipTowerUpgradeState | null>(null);
   const [fishStorageModal, setFishStorageModal] = useState<boolean>(false);
   const [fishInventory, setFishInventory] = useState<Record<string, number>>(DEFAULT_FISH_INVENTORY);
   const getTotalFish = useCallback((): number => {
@@ -2752,6 +2757,7 @@ export default function App() {
   const gemsRef = useRef<number>(gems);
   const shipsRef = useRef<ShipState[]>(ships);
   const shipTowerLevelRef = useRef<number>(shipTowerLevel);
+  const shipTowerUpgradeRef = useRef<ShipTowerUpgradeState | null>(shipTowerUpgrade);
   const fishStorageLevelRef = useRef<number>(fishStorageLevel);
   const fishInventoryRef = useRef<Record<string, number>>(fishInventory);
   const weaponsRef = useRef<Record<string, number>>(weapons);
@@ -2764,6 +2770,7 @@ export default function App() {
   useEffect(() => { gemsRef.current = gems; }, [gems]);
   useEffect(() => { shipsRef.current = ships; }, [ships]);
   useEffect(() => { shipTowerLevelRef.current = shipTowerLevel; }, [shipTowerLevel]);
+  useEffect(() => { shipTowerUpgradeRef.current = shipTowerUpgrade; }, [shipTowerUpgrade]);
   useEffect(() => { fishStorageLevelRef.current = fishStorageLevel; }, [fishStorageLevel]);
   useEffect(() => { fishInventoryRef.current = fishInventory; }, [fishInventory]);
   useEffect(() => { weaponsRef.current = weapons; }, [weapons]);
@@ -3360,7 +3367,7 @@ export default function App() {
     
     // JSON stringify comparison for structured objects/arrays, normalizing undefined/null to defaults
     const arrayKeys = ['ships', 'crew', 'quests', 'battleReports', 'attackLogs', 'supportGifts', 'friends', 'friendRequests'];
-    const objectKeys = ['fishInventory', 'weapons', 'crewServices', 'crewInventory', 'shieldInventory', 'settings', 'tribeSnapshot', 'harborSign'];
+    const objectKeys = ['fishInventory', 'weapons', 'crewServices', 'crewInventory', 'shieldInventory', 'settings', 'tribeSnapshot', 'harborSign', 'shipTowerUpgrade'];
     for (const key of arrayKeys) {
       const valA = Array.isArray(a[key]) ? a[key] : [];
       const valB = Array.isArray(b[key]) ? b[key] : [];
@@ -3396,6 +3403,7 @@ export default function App() {
       redGems,
       fishStorageLevel,
       shipTowerLevel,
+      shipTowerUpgrade,
       ships: ships.map(s => ({ ...s, moving: false })),
       crew,
       quests,
@@ -3501,6 +3509,14 @@ export default function App() {
 
     if (typeof data.shipTowerLevel === 'number') { shipTowerLevelRef.current = data.shipTowerLevel; setShipTowerLevel(data.shipTowerLevel); }
     else if (isInitial) { shipTowerLevelRef.current = DEFAULT_SHIP_TOWER_LEVEL; setShipTowerLevel(DEFAULT_SHIP_TOWER_LEVEL); }
+
+    if (data.shipTowerUpgrade && typeof data.shipTowerUpgrade === 'object' && typeof data.shipTowerUpgrade.targetLevel === 'number' && typeof data.shipTowerUpgrade.endTime === 'number') {
+      shipTowerUpgradeRef.current = data.shipTowerUpgrade;
+      setShipTowerUpgrade(data.shipTowerUpgrade);
+    } else if (isInitial || data.shipTowerUpgrade === null) {
+      shipTowerUpgradeRef.current = null;
+      setShipTowerUpgrade(null);
+    }
 
     if (Array.isArray(data.ships) && data.ships.length > 0) {
       const synced = data.ships.map((s: any) => {
@@ -3985,6 +4001,7 @@ export default function App() {
             redGems: DEFAULT_RED_GEMS,
             fishStorageLevel: DEFAULT_FISH_STORAGE_LEVEL,
             shipTowerLevel: DEFAULT_SHIP_TOWER_LEVEL,
+            shipTowerUpgrade: null,
             ships: DEFAULT_SHIPS,
             crew: DEFAULT_CREW,
             quests: DEFAULT_QUESTS,
@@ -4162,7 +4179,7 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [
     username, avatar, server, pirateClass, gold, gems, exp, redGems,
-    fishStorageLevel, shipTowerLevel, ships, crew, quests, battleReports,
+    fishStorageLevel, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
     attackLogs, supportGifts, fishInventory, weapons, crewServices,
     crewInventory, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
     tribeId, tribeName, tribes, bgTheme, profileTheme,
@@ -4274,7 +4291,7 @@ export default function App() {
     };
   }, [
     username, avatar, server, pirateClass, gold, gems, exp, redGems,
-    fishStorageLevel, shipTowerLevel, ships, crew, quests, battleReports,
+    fishStorageLevel, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
     attackLogs, supportGifts, fishInventory, weapons, crewServices,
     crewInventory, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
     tribeId, tribeName, tribes, bgTheme, profileTheme,
@@ -6442,13 +6459,10 @@ export default function App() {
     const maxH = getShipMaxHeart(activeShip);
     const curH = typeof activeShip?.heart === 'number' ? activeShip.heart : maxH;
     const isDamaged = activeShip && (portDestroyed || curH < maxH);
-    const activeTimerState = activeShip ? getShipFishingTimerState(activeShip, Date.now()) : null;
-    const hasSpeedUpBtn = Boolean(activeTimerState && activeTimerState.isFishing && !activeTimerState.isAutoFishing && activeTimerState.remainingMs > 0);
     let buttonCount = 3;
     if (hasGH) buttonCount++;
     if (hasGuide) buttonCount++;
     if (isDamaged) buttonCount++;
-    if (hasSpeedUpBtn) buttonCount++;
     const estimatedWidth = isMobile ? (buttonCount * 65 + 24) : (buttonCount * 80 + 36);
     const estimatedHeight = isMobile ? 82 : 94;
     const safeMargin = 12;
@@ -6480,13 +6494,14 @@ export default function App() {
     });
   };
 
-  // --- Helper to calculate catch rewards for a single ship ---
-  const calculateShipCatch = useCallback((selectedShip: ShipState) => {
+  // --- Helper to calculate catch rewards for a single ship (proportional to elapsed fishing time) ---
+  const calculateShipCatch = useCallback((selectedShip: ShipState, nowMs?: number) => {
     const shipCrew = selectedShip.assignedCrew || [];
     const isLuckActive = shipCrew.includes('luck');
     const isGuidedActive = shipCrew.includes('guide');
 
     const baseCapacity = getShipBaseCapacity(selectedShip);
+    const fullCapacity = isLuckActive ? baseCapacity * 2 : baseCapacity;
     const shipFishTypes = selectedShip.fishTypes && selectedShip.fishTypes.length > 0 
       ? selectedShip.fishTypes 
       : ['السردين'];
@@ -6502,15 +6517,33 @@ export default function App() {
     
     const fishInfo = getFishRewardForShip(randomFishName, selectedShip.level);
 
-    // صيد السفينة أو الغواصة يساوي سعتها الكاملة بدون حظ، ويتضاعف 2x مع الحظ السعيد
-    const totalAmount = isLuckActive ? baseCapacity * 2 : baseCapacity;
+    // حساب نسبة الوقت المنقضي من الرحلة لإعطاء كمية صيد متناسبة بدون أي تسريع أو خصم جواهر
+    const evalTime = typeof nowMs === 'number' ? nowMs : Date.now();
+    const timerState = getShipFishingTimerState(selectedShip, evalTime);
+    let catchRatio = 1;
+    if (timerState.hasTimer && timerState.totalMs > 0 && timerState.remainingMs > 0) {
+      const elapsedMs = Math.max(0, timerState.totalMs - timerState.remainingMs);
+      catchRatio = Math.min(1, Math.max(0, elapsedMs / timerState.totalMs));
+    }
+    const isEarlyReturn = catchRatio < 1;
+    const catchPct = isEarlyReturn
+      ? Math.min(99.9, Math.max(0, Math.round(catchRatio * 1000) / 10))
+      : 100;
+
+    // صيد السفينة أو الغواصة يساوي سعتها الكاملة عند اكتمال الوقت، أو نسبة متناسبة حسب الوقت المنقضي عند العودة المبكرة
+    const totalAmount = isEarlyReturn
+      ? Math.max(0, Math.min(fullCapacity, Math.floor(fullCapacity * catchRatio)))
+      : fullCapacity;
     const unitPrice = fishInfo.valPerFish;
     const totalValue = totalAmount * unitPrice;
 
-    let expReward = Math.floor(5 + Math.random() * 5);
+    let fullExpReward = Math.floor(5 + Math.random() * 5);
     if (isGuidedActive) {
-      expReward = expReward * 2;
+      fullExpReward = fullExpReward * 2;
     }
+    const expReward = isEarlyReturn
+      ? Math.floor(fullExpReward * catchRatio)
+      : fullExpReward;
 
     return {
       fishInfo,
@@ -6520,7 +6553,9 @@ export default function App() {
       baseCapacity,
       expReward,
       isLuckActive,
-      isGuidedActive
+      isGuidedActive,
+      catchPct,
+      isEarlyReturn
     };
   }, []);
 
@@ -6602,24 +6637,23 @@ export default function App() {
 
   const collectShipFish = (targetShipId: string, isAuto = false, bypassTimer = false) => {
     if (!targetShipId) return;
-    const selectedShip = shipsRef.current.find(s => s.id === targetShipId) || ships.find(s => s.id === targetShipId);
-    if (!selectedShip) return;
+    if (returningShipsRef.current.has(targetShipId)) return;
 
-    if (!bypassTimer) {
-      const timerState = getShipFishingTimerState(selectedShip, Date.now());
+    const selectedShip = shipsRef.current.find(s => s.id === targetShipId) || ships.find(s => s.id === targetShipId);
+    if (!selectedShip || selectedShip.status !== 'fishing' || selectedShip.scaleX < 0) return;
+
+    const returnRequestedAt = Date.now();
+    if (isAuto && !bypassTimer) {
+      const timerState = getShipFishingTimerState(selectedShip, returnRequestedAt);
       if (timerState.remainingMs > 0) {
-        if (!isAuto) {
-          showToast(
-            `⏳ السفينة [${selectedShip.name}] ما زالت تصطاد! الوقت المتبقي: ${formatFishingCountdown(timerState.remainingMs)} (${timerState.progressPct}%)`,
-            'info'
-          );
-        }
         return;
       }
     }
 
+    returningShipsRef.current.add(targetShipId);
+    const catchData = calculateShipCatch(selectedShip, returnRequestedAt);
+
     const isEngineUpgraded = selectedShip.hasEngineUpgrade;
-    const crewPowerBonus = selectedShip.crewPower || 0;
     const shipCrew = selectedShip.assignedCrew || [];
     const isAutoActive = isAuto || (!selectedShip.autoFishingPaused && (shipCrew.includes('golden_hunter') || shipCrew.includes('gold_fisher')));
 
@@ -6689,6 +6723,7 @@ export default function App() {
 
         notifiedReadyShipsRef.current.delete(targetShipId);
         collectingAutoShipsRef.current.delete(targetShipId);
+        returningShipsRef.current.delete(targetShipId);
         autoDockReadyAtRef.current[targetShipId] = Date.now() + 1500;
         lastActiveTimeRef.current = Date.now();
 
@@ -6709,7 +6744,6 @@ export default function App() {
           })
         );
 
-        const catchData = calculateShipCatch(selectedShip);
         const fishInfo = catchData.fishInfo;
         const totalAmount = catchData.totalAmount;
         const expReward = catchData.expReward;
@@ -6728,70 +6762,31 @@ export default function App() {
           });
         }
 
-        setExp(prev => prev + expReward);
+        if (expReward > 0) {
+          setExp(prev => prev + expReward);
+        }
 
         if (!isAuto) {
-          setRewardFish({
-            name: fishInfo.fullName,
-            amount: totalAmount,
-            value: catchData.totalValue,
-            unitPrice: catchData.unitPrice,
-            baseCapacity: catchData.baseCapacity,
-            luckDoubled: isLuckActive,
-            guided: isGuidedActive,
-            shipLevel: typeof selectedShip.level === 'number' ? selectedShip.level : undefined,
-          });
-          setRewardModal(true);
+          if (totalAmount > 0) {
+            setRewardFish({
+              name: fishInfo.fullName,
+              amount: totalAmount,
+              value: catchData.totalValue,
+              unitPrice: catchData.unitPrice,
+              baseCapacity: catchData.baseCapacity,
+              luckDoubled: isLuckActive,
+              guided: isGuidedActive,
+              shipLevel: typeof selectedShip.level === 'number' ? selectedShip.level : undefined,
+              catchPct: catchData.catchPct,
+              isEarlyReturn: catchData.isEarlyReturn,
+            });
+            setRewardModal(true);
+          } else {
+            showToast(`⚓ عادت السفينة [${selectedShip.name}] إلى الميناء دون صيد لعدم مرور وقت كافٍ.`, 'info');
+          }
         }
       }, returnTripDuration);
     }, flipDuration);
-  };
-
-  const speedUpShipFishing = (targetShipId: string) => {
-    if (!targetShipId) return;
-    const liveShips = shipsRef.current;
-    const selectedShip = liveShips.find(s => s.id === targetShipId);
-    if (!selectedShip || selectedShip.status !== 'fishing') return;
-
-    const timerState = getShipFishingTimerState(selectedShip, Date.now());
-    if (timerState.remainingMs <= 0) {
-      collectShipFish(targetShipId, false, true);
-      return;
-    }
-
-    if (!isNetworkOnline()) {
-      notifyOfflineBlocked('تسريع مؤقت الصيد');
-      return;
-    }
-
-    const gemCost = getSpeedUpGemCost(timerState.remainingMs);
-    const liveGems = gemsRef.current;
-    if (liveGems < gemCost) {
-      showToast(`❌ الجواهر غير كافية للتسريع! تحتاج إلى ${gemCost} 💎 جوهرة.`, 'error');
-      return;
-    }
-
-    const now = Date.now();
-    const nextGems = Math.max(0, liveGems - gemCost);
-    const updatedShips = liveShips.map(s =>
-      s.id === targetShipId ? { ...s, fishingEndTime: now } : s
-    );
-
-    const ok = dispatchOptimisticFinancialTransaction({
-      gemsDelta: -gemCost,
-      ships: updatedShips,
-      reason: `تسريع مؤقت صيد [${selectedShip.name}]`,
-      onOptimisticApply: () => {
-        gemsRef.current = nextGems;
-        shipsRef.current = updatedShips;
-        setGems(nextGems);
-        setShips(updatedShips);
-        setTimerNow(now);
-        showToast(`⚡ تم تسريع صيد [${selectedShip.name}] بنجاح! جاري جمع الصيد...`, 'success');
-        collectShipFish(targetShipId, false, true);
-      }
-    });
-    if (!ok) return;
   };
 
   // --- Offline Auto-Fishing & Gathering Progress Catch-Up Engine ---
@@ -6977,6 +6972,65 @@ export default function App() {
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
   }, [hasAnyFishingShip, hasEligibleAutoShips, showToast]);
+
+  // Live 1-second Ship Tower Upgrade countdown + automatic completion
+  const completingTowerUpgradeRef = useRef(false);
+  useEffect(() => {
+    if (!shipTowerUpgrade) return;
+
+    const completeIfReady = async () => {
+      const activeUpgrade = shipTowerUpgradeRef.current;
+      if (!activeUpgrade) return;
+      const now = Date.now();
+      setTimerNow(now);
+
+      if (now < activeUpgrade.endTime || completingTowerUpgradeRef.current) return;
+      completingTowerUpgradeRef.current = true;
+
+      const targetLvl = Math.max(shipTowerLevelRef.current, Math.min(31, activeUpgrade.targetLevel));
+
+      try {
+        shipTowerLevelRef.current = targetLvl;
+        shipTowerUpgradeRef.current = null;
+        setShipTowerLevel(targetLvl);
+        setShipTowerUpgrade(null);
+
+        const uid = auth.currentUser?.uid;
+        if (uid && !isDeletingAccount.current) {
+          await runSerializedUserDocOp(uid, async () => {
+            await upsertUserDoc(
+              uid,
+              {
+                shipTowerLevel: targetLvl,
+                shipTowerUpgrade: null,
+                updatedAt: new Date().toISOString(),
+              },
+              { mustExist: true }
+            );
+          }).catch((err) => {
+            console.error('[Supabase ShipTowerUpgrade Complete Error]:', err);
+          });
+        }
+
+        if (targetLvl === 30) {
+          showToast(`🎉 تهانينا! اكتملت ترقية بيت السفن إلى المستوى 30! الغواصة الأسطورية متاحة الآن للشراء!`, 'success');
+        } else if (targetLvl >= 31) {
+          showToast(`🎉 تهانينا! اكتملت ترقية بيت السفن إلى أقصى مستوى (31)!`, 'success');
+        } else {
+          showToast(`🎉 اكتملت ترقية بيت السفن بنجاح إلى المستوى ${targetLvl}!`, 'success');
+        }
+      } finally {
+        completingTowerUpgradeRef.current = false;
+      }
+    };
+
+    void completeIfReady();
+    const interval = setInterval(() => {
+      void completeIfReady();
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [shipTowerUpgrade, showToast]);
 
   // Autonomous Golden Hunter scheduler:
   // 1. Sends docked Golden Hunter ships out to fish and records their real fishingEndTime.
@@ -10651,6 +10705,18 @@ export default function App() {
                   <span style={{ fontSize: '18px', fontWeight: '900', color: portDestroyed ? '#fca5a5' : '#facc15', fontFamily: 'Cairo, sans-serif' }}>
                     {portDestroyed ? `🔥 بيت السفن (محترق ومدمر)` : `⚓ بيت السفن (مستوى ${shipTowerLevel})`}
                   </span>
+                  {!portDestroyed && shipTowerUpgrade && (
+                    <div style={{
+                      marginTop: '3px',
+                      fontSize: '13px',
+                      fontWeight: '900',
+                      color: '#86efac',
+                      textAlign: 'center',
+                      direction: 'ltr'
+                    }}>
+                      🔨 م.{shipTowerUpgrade.targetLevel} ({formatFishingCountdown(Math.max(0, shipTowerUpgrade.endTime - timerNow))})
+                    </div>
+                  )}
                 </div>
                 
                 <div style={{
@@ -11096,6 +11162,8 @@ export default function App() {
           <ShipWarehouse
             shipTowerLevel={shipTowerLevel}
             setShipTowerLevel={setShipTowerLevel}
+            shipTowerUpgrade={shipTowerUpgrade}
+            setShipTowerUpgrade={setShipTowerUpgrade}
             gold={gold}
             setGold={setGold}
             gems={gems}
@@ -17113,9 +17181,14 @@ export default function App() {
               </div>
               {typeof rewardFish.unitPrice === 'number' && rewardFish.unitPrice > 0 && (
                 <div style={{ fontSize: '11px', color: '#e2e8f0', marginTop: '2px' }}>
-                  ({rewardFish.unitPrice.toLocaleString('en-US')} 🪙 × {(rewardFish.amount || 0).toLocaleString('en-US')} سعة{rewardFish.luckDoubled ? ' بالحظ 2x' : ' بدون حظ'})
+                  ({rewardFish.unitPrice.toLocaleString('en-US')} 🪙 × {(rewardFish.amount || 0).toLocaleString('en-US')}{rewardFish.isEarlyReturn ? ` سمكة (${rewardFish.catchPct}% من السعة` : ' سعة'}{rewardFish.luckDoubled ? ' بالحظ 2x' : ' بدون حظ'}{rewardFish.isEarlyReturn ? ')' : ''})
                 </div>
               )}
+            </div>
+          )}
+          {rewardFish.isEarlyReturn && typeof rewardFish.catchPct === 'number' && (
+            <div style={{ margin: '6px 0', padding: '5px 10px', background: 'rgba(14, 165, 233, 0.2)', border: '1px solid rgba(56, 189, 248, 0.6)', borderRadius: '6px', color: '#bae6fd', fontSize: '11px', fontWeight: 'bold' }}>
+              ⏱️ عودة مبكرة ({rewardFish.catchPct}% من وقت الصيد): تم حساب كمية الصيد حسب الوقت بدون خصم جواهر!
             </div>
           )}
           {rewardFish.luckDoubled && (
@@ -17497,16 +17570,10 @@ export default function App() {
         const timerState = activeShip ? getShipFishingTimerState(activeShip, timerNow) : null;
         const isFishingActive = shipStatus !== 'docked' && timerState && !timerState.isAutoFishing && timerState.remainingMs > 0;
         const isReadyToCollect = shipStatus !== 'docked' && Boolean(timerState?.isReady);
-        const gemCost = isFishingActive && timerState ? getSpeedUpGemCost(timerState.remainingMs) : 0;
 
         const handleFishingAction = () => {
           if (shipStatus === 'docked') {
             act('fish');
-          } else if (isReadyToCollect) {
-            act('collect');
-          } else if (isFishingActive && activeShip) {
-            setMenu(prev => ({ ...prev, visible: false }));
-            speedUpShipFishing(activeShip.id);
           } else {
             act('collect');
           }
@@ -17587,7 +17654,7 @@ export default function App() {
                 )}
                 {isFishingActive && timerState && (
                   <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-sky-900/95 border border-sky-300 text-sky-100 text-[11px] font-black shadow-md whitespace-nowrap z-10">
-                    ⏳ {formatFishingCountdown(timerState.remainingMs)} • ⚡💎 {gemCost}
+                    ⏳ {formatFishingCountdown(timerState.remainingMs)} • 🐟 {timerState.progressPct}%
                   </span>
                 )}
               </button>
