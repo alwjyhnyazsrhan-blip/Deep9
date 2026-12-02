@@ -2076,7 +2076,7 @@ export default function App() {
     playAtomicBombDropSound();
     setShowSmokeExplosion(true);
 
-    let adTitle = '';
+    let adTitle = '📡 رسالة التفجير';
     if (selectedAdKey === 'luffy_king') adTitle = '☠️ لوفي ملك القراصنة';
     else if (selectedAdKey === 'jack_sabro' || selectedAdKey === 'deep_dragon') adTitle = '🦎 تنين الأعماق';
     else if (selectedAdKey === 'luffy_grandeur') adTitle = '🔥 فخامة لوفي';
@@ -2736,8 +2736,11 @@ export default function App() {
   const [fishInventory, setFishInventory] = useState<Record<string, number>>(DEFAULT_FISH_INVENTORY);
   const [discoveredFish, setDiscoveredFish] = useState<Record<string, number>>(DEFAULT_DISCOVERED_FISH);
   const getTotalFish = useCallback((): number => {
-    return Object.values(fishInventory || {}).reduce<number>((sum, count) => sum + (Number(count) || 0), 0);
+    return Object.values(fishInventory || {}).reduce<number>((sum, count) => sum + Math.max(0, Number(count) || 0), 0);
   }, [fishInventory]);
+  const fishStorageCapacity = getFishHouseCapacity(fishStorageLevel);
+  const totalStoredFish = getTotalFish();
+  const isFishStorageFull = totalStoredFish >= fishStorageCapacity;
 
   // --- Weapons and Red Gems States (Shabek 360 Shop) ---
   const [redGems, setRedGems] = useState<number>(DEFAULT_RED_GEMS);
@@ -6647,6 +6650,21 @@ export default function App() {
       return;
     }
 
+    const storageCap = getFishHouseCapacity(fishStorageLevelRef.current);
+    const currentStored = Object.values(fishInventoryRef.current || {}).reduce<number>(
+      (sum, count) => sum + Math.max(0, Number(count) || 0),
+      0
+    );
+    if (currentStored >= storageCap) {
+      if (!isAuto) {
+        showToast(
+          `⚠️ مخزن السمك ممتلئ (${currentStored.toLocaleString()} / ${storageCap.toLocaleString()})! يرجى بيع الأسماك أو ترقية بيت السمك لتتمكن السفن من الصيد.`,
+          'error'
+        );
+      }
+      return;
+    }
+
     updateQuestProgress('q1', 1);
 
     const shipCrew = selectedShip?.assignedCrew || [];
@@ -6828,12 +6846,27 @@ export default function App() {
         const isLuckActive = catchData.isLuckActive;
         const isGuidedActive = catchData.isGuidedActive;
 
-        // Add all caught fish directly to fish inventory without any automatic selling
-        if (totalAmount > 0) {
+        // Add caught fish up to remaining Fish House storage capacity (never exceed max storage)
+        const maxStorageCap = getFishHouseCapacity(fishStorageLevelRef.current);
+        const currentStoredTotal = Object.values(fishInventoryRef.current || {}).reduce<number>(
+          (sum, count) => sum + Math.max(0, Number(count) || 0),
+          0
+        );
+        const remainingStorageSpace = Math.max(0, maxStorageCap - currentStoredTotal);
+        const acceptedAmount = Math.min(totalAmount, remainingStorageSpace);
+
+        if (acceptedAmount > 0) {
           setFishInventory(prev => {
+            const liveStored = Object.values(prev || {}).reduce<number>(
+              (sum, count) => sum + Math.max(0, Number(count) || 0),
+              0
+            );
+            const liveSpace = Math.max(0, maxStorageCap - liveStored);
+            const safeAdd = Math.min(acceptedAmount, liveSpace);
+            if (safeAdd <= 0) return prev;
             const nextInv = {
               ...prev,
-              [fishInfo.fullName]: ((prev[fishInfo.fullName] as number) || 0) + (totalAmount as number)
+              [fishInfo.fullName]: ((prev[fishInfo.fullName] as number) || 0) + safeAdd
             };
             fishInventoryRef.current = nextInv;
             return nextInv;
@@ -6845,7 +6878,7 @@ export default function App() {
             setDiscoveredFish(prev => {
               const nextDisc = {
                 ...prev,
-                [pokedexId]: (Number(prev[pokedexId]) || 0) + (totalAmount as number),
+                [pokedexId]: (Number(prev[pokedexId]) || 0) + acceptedAmount,
               };
               discoveredFishRef.current = nextDisc;
               return nextDisc;
@@ -6861,11 +6894,11 @@ export default function App() {
         }
 
         if (!isAuto) {
-          if (totalAmount > 0) {
+          if (acceptedAmount > 0) {
             setRewardFish({
               name: fishInfo.fullName,
-              amount: totalAmount,
-              value: catchData.totalValue,
+              amount: acceptedAmount,
+              value: acceptedAmount * catchData.unitPrice,
               unitPrice: catchData.unitPrice,
               baseCapacity: catchData.baseCapacity,
               luckDoubled: isLuckActive,
@@ -6875,6 +6908,11 @@ export default function App() {
               isEarlyReturn: catchData.isEarlyReturn,
             });
             setRewardModal(true);
+            if (acceptedAmount < totalAmount) {
+              showToast(`⚠️ تم تخزين ${acceptedAmount.toLocaleString()} سمكة فقط لامتلاء مخزن السمك بالكامل!`, 'warning');
+            }
+          } else if (totalAmount > 0 && remainingStorageSpace <= 0) {
+            showToast(`⚠️ مخزن السمك ممتلئ بالكامل! عادت السفينة [${selectedShip.name}] دون إضافة أسماك.`, 'warning');
           } else {
             showToast(`⚓ عادت السفينة [${selectedShip.name}] إلى الميناء دون صيد لعدم مرور وقت كافٍ.`, 'info');
           }
@@ -6911,12 +6949,21 @@ export default function App() {
 
     if (autoShips.length === 0) return;
 
+    const maxStorageCap = getFishHouseCapacity(fishStorageLevelRef.current);
+    const currentStoredTotal = Object.values(fishInventoryRef.current || {}).reduce<number>(
+      (sum, count) => sum + Math.max(0, Number(count) || 0),
+      0
+    );
+    let remainingStorageSpace = Math.max(0, maxStorageCap - currentStoredTotal);
+    if (remainingStorageSpace <= 0) return;
+
     let totalGainedExp = 0;
     let totalFittingFish = 0;
     const inventoryUpdates: Record<string, number> = {};
     const discoveredUpdates: Record<string, number> = {};
 
     autoShips.forEach(ship => {
+      if (remainingStorageSpace <= 0) return;
       // Respect each ship's real fishing duration + sail/dock turnaround (~4.5s)
       const shipDurationMs = getShipFishingDurationMs(ship);
       const fullTripSeconds = Math.max(5, Math.round((shipDurationMs + 4500) / 1000));
@@ -6945,13 +6992,15 @@ export default function App() {
       const singleCatchAmount = isLuckActive ? baseCapacity * 2 : baseCapacity;
 
       const totalShipFish = singleCatchAmount * cyclesPerShip;
+      const clampedShipFish = Math.min(totalShipFish, remainingStorageSpace);
 
-      if (totalShipFish > 0) {
-        totalFittingFish += totalShipFish;
-        inventoryUpdates[fishInfo.fullName] = (inventoryUpdates[fishInfo.fullName] || 0) + totalShipFish;
+      if (clampedShipFish > 0) {
+        remainingStorageSpace -= clampedShipFish;
+        totalFittingFish += clampedShipFish;
+        inventoryUpdates[fishInfo.fullName] = (inventoryUpdates[fishInfo.fullName] || 0) + clampedShipFish;
         const pokedexId = resolvePokedexFishId(fishInfo.fullName, ship.level);
         if (pokedexId) {
-          discoveredUpdates[pokedexId] = (discoveredUpdates[pokedexId] || 0) + totalShipFish;
+          discoveredUpdates[pokedexId] = (discoveredUpdates[pokedexId] || 0) + clampedShipFish;
         }
       }
 
@@ -6987,7 +7036,8 @@ export default function App() {
 
     if (totalFittingFish > 0) {
       const awayMinutes = Math.max(1, Math.round(elapsedSeconds / 60));
-      const msg = `🔱 مرحباً بعودتك أيها القبطان! واصل أسطولك الصيد التلقائي أثناء غيابك (${awayMinutes} دقيقة) وتم جمع 🐟 +${totalFittingFish.toLocaleString()} سمكة وحفظها في بيت السمك لبيعها لاحقاً! ✨`;
+      const fullSuffix = remainingStorageSpace <= 0 ? ' (امتلأ مخزن السمك وتوقفت السفن عن الصيد!)' : '';
+      const msg = `🔱 مرحباً بعودتك أيها القبطان! واصل أسطولك الصيد التلقائي أثناء غيابك (${awayMinutes} دقيقة) وتم جمع 🐟 +${totalFittingFish.toLocaleString()} سمكة وحفظها في بيت السمك لبيعها لاحقاً! ✨${fullSuffix}`;
       showToast(msg, 'success');
     }
   }, [ships, showToast]);
@@ -7042,14 +7092,16 @@ export default function App() {
 
   const hasAnyFishingShip = ships.some(s => s.exists && s.status === 'fishing');
 
-  const hasEligibleAutoShips = ships.some(
-    s =>
-      s.exists &&
-      !s.autoFishingPaused &&
-      !portDestroyed &&
-      (typeof s.heart !== 'number' || s.heart > 0) &&
-      (s.assignedCrew?.includes('golden_hunter') || s.assignedCrew?.includes('gold_fisher'))
-  );
+  const hasEligibleAutoShips =
+    !isFishStorageFull &&
+    ships.some(
+      s =>
+        s.exists &&
+        !s.autoFishingPaused &&
+        !portDestroyed &&
+        (typeof s.heart !== 'number' || s.heart > 0) &&
+        (s.assignedCrew?.includes('golden_hunter') || s.assignedCrew?.includes('gold_fisher'))
+    );
 
   // Live 1-second fishing countdown ticker + manual completion toast alert
   useEffect(() => {
@@ -7202,6 +7254,57 @@ export default function App() {
     return () => clearInterval(interval);
   }, [fishStorageUpgrade, showToast]);
 
+  // Stop all fishing ships immediately whenever Fish House storage reaches capacity
+  const wasFishStorageFullRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (!isLoggedIn) {
+      wasFishStorageFullRef.current = false;
+      return;
+    }
+    if (!isFishStorageFull) {
+      wasFishStorageFullRef.current = false;
+      return;
+    }
+
+    const activeFishingShips = shipsRef.current.filter(
+      (s) => s.exists && s.status === 'fishing' && !returningShipsRef.current.has(s.id)
+    );
+
+    if (activeFishingShips.length > 0) {
+      const dockLayout = getHarborThemeLayout(bgThemeRef.current, portDestroyedRef.current);
+      activeFishingShips.forEach((s) => {
+        notifiedReadyShipsRef.current.delete(s.id);
+        collectingAutoShipsRef.current.delete(s.id);
+      });
+      setShips((prev) =>
+        prev.map((s) => {
+          if (s.exists && s.status === 'fishing' && !returningShipsRef.current.has(s.id)) {
+            const { fishingStartTime: _fs, fishingEndTime: _fe, fishingDurationMs: _fd, ...cleanShip } = s;
+            const dockPos = dockLayout.docks[s.id];
+            return {
+              ...cleanShip,
+              scaleX: 1,
+              status: 'docked',
+              moving: false,
+              lastMoveTime: 0,
+              ...(dockPos ? { left: dockPos.l, top: dockPos.t } : {}),
+              transitionDuration: '1.2s',
+            };
+          }
+          return s;
+        })
+      );
+    }
+
+    if (!wasFishStorageFullRef.current) {
+      wasFishStorageFullRef.current = true;
+      showToast(
+        `🛑 امتلأ مخزن السمك (${totalStoredFish.toLocaleString()} / ${fishStorageCapacity.toLocaleString()})! توقفت السفن عن الصيد، قم ببيع الأسماك أو ترقية بيت السمك للمتابعة.`,
+        'warning'
+      );
+    }
+  }, [isLoggedIn, isFishStorageFull, totalStoredFish, fishStorageCapacity, ships, showToast]);
+
   // Autonomous Golden Hunter scheduler:
   // 1. Sends docked Golden Hunter ships out to fish and records their real fishingEndTime.
   // 2. Waits until now >= ship.fishingEndTime (respecting each ship's exact fishing duration, e.g. 30m or 30s).
@@ -7210,6 +7313,13 @@ export default function App() {
     if (!hasEligibleAutoShips) return;
 
     const processAutoShips = () => {
+      const storageCap = getFishHouseCapacity(fishStorageLevelRef.current);
+      const currentStored = Object.values(fishInventoryRef.current || {}).reduce<number>(
+        (sum, count) => sum + Math.max(0, Number(count) || 0),
+        0
+      );
+      if (currentStored >= storageCap) return;
+
       const now = Date.now();
       const activeAutoShips = shipsRef.current.filter(
         s =>
@@ -10776,9 +10886,24 @@ export default function App() {
                   alignItems: 'center',
                   gap: '2px'
                 }}>
-                  <span style={{ fontSize: '21px', fontWeight: '900', color: portDestroyed ? '#fca5a5' : '#facc15', fontFamily: 'Cairo, sans-serif' }}>
+                  <span style={{ fontSize: '21px', fontWeight: '900', color: portDestroyed ? '#fca5a5' : (isFishStorageFull ? '#fca5a5' : '#facc15'), fontFamily: 'Cairo, sans-serif' }}>
                     {portDestroyed ? `🔥 بيت السمك (محترق ومدمر)` : `🐟 بيت السمك (مستوى ${fishStorageLevel})`}
                   </span>
+                  {!portDestroyed && isFishStorageFull && (
+                    <div style={{
+                      marginTop: '2px',
+                      fontSize: '13px',
+                      fontWeight: '900',
+                      color: '#fecaca',
+                      background: 'rgba(185, 28, 28, 0.85)',
+                      border: '1px solid #f87171',
+                      borderRadius: '8px',
+                      padding: '1px 8px',
+                      textAlign: 'center',
+                    }}>
+                      🛑 المخزن ممتلئ ({totalStoredFish.toLocaleString()}/{fishStorageCapacity.toLocaleString()})
+                    </div>
+                  )}
                   {!portDestroyed && fishStorageUpgrade && (
                     <div style={{
                       marginTop: '3px',
@@ -11029,10 +11154,18 @@ export default function App() {
                                 e.stopPropagation();
                                 toggleAutoFishing(ship.id);
                               }}
-                              title={ship.autoFishingPaused ? "الصيد التلقائي متوقف حالياً - اضغط للتشغيل" : "الصيد التلقائي يعمل - اضغط للإيقاف مؤقتاً"}
+                              title={
+                                ship.autoFishingPaused
+                                  ? "الصيد التلقائي متوقف حالياً - اضغط للتشغيل"
+                                  : isFishStorageFull
+                                  ? "توقف الصيد التلقائي لامتلاء مخزن السمك - قم ببيع الأسماك أو ترقية بيت السمك"
+                                  : "الصيد التلقائي يعمل - اضغط للإيقاف مؤقتاً"
+                              }
                               className={`cursor-pointer absolute left-1/2 flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black border shadow-lg whitespace-nowrap z-30 transition-all hover:scale-105 active:scale-95 ${
-                                ship.autoFishingPaused 
-                                  ? 'bg-slate-900/95 text-slate-300 border-slate-500 shadow-slate-950/60' 
+                                ship.autoFishingPaused
+                                  ? 'bg-slate-900/95 text-slate-300 border-slate-500 shadow-slate-950/60'
+                                  : isFishStorageFull
+                                  ? 'bg-rose-950/95 text-rose-200 border-rose-400/90 shadow-rose-900/60'
                                   : 'bg-amber-950/95 text-amber-200 border-amber-400/90 shadow-amber-500/40 animate-pulse'
                               }`}
                               style={{
@@ -11041,9 +11174,21 @@ export default function App() {
                               }}
                             >
                               <span style={{ fontSize: '13px' }}>🔱</span>
-                              <span>{ship.autoFishingPaused ? 'صيد تلقائي [متوقف]' : 'صيد تلقائي [شغال]'}</span>
-                              <span className={`text-[10px] px-1.5 py-0.5 rounded font-black ${ship.autoFishingPaused ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}`}>
-                                {ship.autoFishingPaused ? '▶️ تشغيل' : '⏸️ إيقاف'}
+                              <span>
+                                {ship.autoFishingPaused
+                                  ? 'صيد تلقائي [متوقف]'
+                                  : isFishStorageFull
+                                  ? 'متوقف [المخزن ممتلئ]'
+                                  : 'صيد تلقائي [شغال]'}
+                              </span>
+                              <span className={`text-[10px] px-1.5 py-0.5 rounded font-black ${
+                                ship.autoFishingPaused
+                                  ? 'bg-emerald-600 text-white'
+                                  : isFishStorageFull
+                                  ? 'bg-rose-700 text-white'
+                                  : 'bg-red-600 text-white'
+                              }`}>
+                                {ship.autoFishingPaused ? '▶️ تشغيل' : isFishStorageFull ? '🛑 ممتلئ' : '⏸️ إيقاف'}
                               </span>
                             </div>
                           )}
@@ -16663,7 +16808,7 @@ export default function App() {
                   📺 إطلاق رسالة التفجير على ميناء الخصم:
                 </h3>
                 <p style={{ fontSize: '28px', color: '#a1a1aa', marginBottom: '20px', lineHeight: '1.5' }}>
-                  اكتب الرسالة التي ستظهر على اللوحة الخشبية في ميناء الخصم لمدة ساعة كاملة، ثم اختر تأثير القنبلة!
+                  اكتب الرسالة التي ستظهر على اللوحة الخشبية في ميناء الخصم لمدة ساعة كاملة، ثم اضغط إطلاق رسالة التفجير!
                 </p>
 
                 {/* Optional Wooden Sign Message Input */}
@@ -16715,95 +16860,25 @@ export default function App() {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '24px' }}>
-                  {/* 1. تنين الأعماق */}
-                  <div 
-                    onClick={() => handleLaunchAdBomb('deep_dragon')}
-                    style={{
-                      background: '#1e293b',
-                      border: '2.5px solid #38bdf8',
-                      borderRadius: '16px',
-                      padding: '20px 24px',
-                      cursor: 'pointer',
-                      textAlign: 'right',
-                      fontWeight: '900',
-                      color: '#38bdf8',
-                      fontSize: '34px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '16px'
-                    }}
-                  >
-                    <span style={{ fontSize: '44px' }}>🦎</span>
-                    <span>تنين الأعماق</span>
-                  </div>
-
-                  {/* 2. لوفي ملك القراصنة */}
-                  <div 
-                    onClick={() => handleLaunchAdBomb('luffy_king')}
-                    style={{
-                      background: '#1c1917',
-                      border: '2.5px solid #facc15',
-                      borderRadius: '16px',
-                      padding: '20px 24px',
-                      cursor: 'pointer',
-                      textAlign: 'right',
-                      fontWeight: '900',
-                      color: '#facc15',
-                      fontSize: '34px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '16px'
-                    }}
-                  >
-                    <span style={{ fontSize: '44px' }}>☠️</span>
-                    <span>لوفي ملك القراصنة 🏴‍☠️</span>
-                  </div>
-
-                  {/* 3. فخامة لوفي */}
-                  <div 
-                    onClick={() => handleLaunchAdBomb('luffy_grandeur')}
-                    style={{
-                      background: '#2d0606',
-                      border: '2.5px solid #f97316',
-                      borderRadius: '16px',
-                      padding: '20px 24px',
-                      cursor: 'pointer',
-                      textAlign: 'right',
-                      fontWeight: '900',
-                      color: '#f97316',
-                      fontSize: '34px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '16px'
-                    }}
-                  >
-                    <span style={{ fontSize: '44px' }}>🔥</span>
-                    <span>فخامة لوفي</span>
-                  </div>
-
-                  {/* 4. وإذا سطا خاف الأنام */}
-                  <div 
-                    onClick={() => handleLaunchAdBomb('anf')}
-                    style={{
-                      background: '#2e1065',
-                      border: '2.5px solid #c084fc',
-                      borderRadius: '16px',
-                      padding: '20px 24px',
-                      cursor: 'pointer',
-                      textAlign: 'right',
-                      fontWeight: '900',
-                      color: '#c084fc',
-                      fontSize: '34px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '16px'
-                    }}
-                  >
-                    <span style={{ fontSize: '44px' }}>👑</span>
-                    <span>وإذا سطا خاف الأنام</span>
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => handleLaunchAdBomb('ad_bomb')}
+                  style={{
+                    background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
+                    border: '2.5px solid #4ade80',
+                    color: '#ffffff',
+                    borderRadius: '16px',
+                    padding: '20px 24px',
+                    fontSize: '34px',
+                    fontWeight: '900',
+                    cursor: 'pointer',
+                    width: '100%',
+                    marginBottom: '16px',
+                    boxShadow: '0 6px 20px rgba(34, 197, 94, 0.35)',
+                  }}
+                >
+                  🚀 إطلاق رسالة التفجير
+                </button>
 
                 <button 
                   onClick={() => {
@@ -17899,6 +17974,11 @@ export default function App() {
                     }}
                   >
                     إرجاع الصيد
+                  </span>
+                )}
+                {shipStatus === 'docked' && isFishStorageFull && (
+                  <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-rose-700 border border-rose-300 text-white text-[11px] font-black shadow-md whitespace-nowrap z-10">
+                    🛑 مخزن السمك ممتلئ
                   </span>
                 )}
                 {isReadyToCollect && (
