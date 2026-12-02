@@ -2159,37 +2159,37 @@ export default function PirateShop({
                 boxShadow: '0 4px 15px rgba(0,0,0,0.8), inset 0 0 10px rgba(56, 189, 248, 0.15)',
               }}
             >
-              <span style={{ fontSize: '18px', color: '#38bdf8' }}>⚓</span>
+              <span style={{ fontSize: '26px', color: '#38bdf8' }}>⚓</span>
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '13.5px',
+                  gap: '10px',
+                  fontSize: '21px',
                   fontWeight: '900',
-                  color: '#e0f2fe',
+                  color: '#f0f9ff',
                   textAlign: 'center',
                   flex: 1,
                   justifyContent: 'center',
                   lineHeight: '1.5',
                 }}
               >
-                <span style={{ color: '#facc15', fontSize: '16px' }}>⚠️</span>
+                <span style={{ color: '#facc15', fontSize: '24px' }}>⚠️</span>
                 <span>جميع المبالغ بالريال السعودي، يتم إضافة الجواهر إلى حسابك مباشرة بعد إتمام الدفع.</span>
               </div>
-              <span style={{ fontSize: '18px', color: '#38bdf8' }}>⚓</span>
+              <span style={{ fontSize: '26px', color: '#38bdf8' }}>⚓</span>
             </div>
 
             {/* Gateway Status Banner */}
             {!paymentConfig.loading && !paymentConfig.configured && (
               <div
                 style={{
-                  background: 'rgba(127, 29, 29, 0.35)',
-                  border: '1.5px solid rgba(248, 113, 113, 0.7)',
-                  borderRadius: '12px',
-                  padding: '10px 14px',
-                  color: '#fecaca',
-                  fontSize: '12.5px',
+                  background: 'rgba(127, 29, 29, 0.42)',
+                  border: '2px solid rgba(248, 113, 113, 0.75)',
+                  borderRadius: '14px',
+                  padding: '14px 18px',
+                  color: '#fee2e2',
+                  fontSize: '20px',
                   fontWeight: 'bold',
                   lineHeight: '1.6',
                   textAlign: 'center',
@@ -2205,8 +2205,9 @@ export default function PirateShop({
             <div
               style={{
                 display: 'flex',
-                gap: '10px',
+                gap: '12px',
                 alignItems: 'stretch',
+                flexWrap: 'wrap',
               }}
             >
               <button
@@ -2216,15 +2217,15 @@ export default function PirateShop({
                 style={{
                   flex: '0 0 auto',
                   background: 'linear-gradient(180deg, #1e293b 0%, #0f172a 100%)',
-                  border: '1.5px solid rgba(56, 189, 248, 0.5)',
-                  borderRadius: '10px',
-                  padding: '8px 16px',
-                  color: '#38bdf8',
-                  fontSize: '13px',
+                  border: '2px solid rgba(56, 189, 248, 0.6)',
+                  borderRadius: '12px',
+                  padding: '12px 22px',
+                  color: '#7dd3fc',
+                  fontSize: '20px',
                   fontWeight: '900',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  gap: '8px',
                   cursor: isRestoringOrder ? 'wait' : 'pointer',
                   whiteSpace: 'nowrap',
                   opacity: isRestoringOrder ? 0.7 : 1,
@@ -2236,18 +2237,19 @@ export default function PirateShop({
               <div
                 style={{
                   flex: 1,
-                  background: 'rgba(239, 68, 68, 0.12)',
-                  border: '1.5px solid rgba(239, 68, 68, 0.4)',
-                  borderRadius: '10px',
-                  padding: '8px 14px',
-                  color: '#fca5a5',
-                  fontSize: '12px',
+                  minWidth: '280px',
+                  background: 'rgba(239, 68, 68, 0.16)',
+                  border: '2px solid rgba(239, 68, 68, 0.45)',
+                  borderRadius: '12px',
+                  padding: '12px 18px',
+                  color: '#fecaca',
+                  fontSize: '19px',
                   fontWeight: 'bold',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   textAlign: 'center',
-                  lineHeight: '1.4',
+                  lineHeight: '1.45',
                 }}
               >
                 ⚠️ الدفع يتم عبر بوابة دفع حقيقية مرخصة فقط — لا يتم تسليم الجواهر إلا بعد التأكيد البنكي الفعلي.
@@ -2259,26 +2261,26 @@ export default function PirateShop({
                 style={{
                   background:
                     restoreBanner.type === 'success'
-                      ? 'rgba(6, 78, 59, 0.45)'
+                      ? 'rgba(6, 78, 59, 0.5)'
                       : restoreBanner.type === 'error'
-                        ? 'rgba(127, 29, 29, 0.45)'
-                        : 'rgba(30, 41, 59, 0.7)',
-                  border: `1.5px solid ${
+                        ? 'rgba(127, 29, 29, 0.5)'
+                        : 'rgba(30, 41, 59, 0.75)',
+                  border: `2px solid ${
                     restoreBanner.type === 'success'
                       ? '#34d399'
                       : restoreBanner.type === 'error'
                         ? '#f87171'
                         : '#38bdf8'
                   }`,
-                  borderRadius: '10px',
-                  padding: '10px 14px',
+                  borderRadius: '12px',
+                  padding: '14px 18px',
                   color: '#fff',
-                  fontSize: '12.5px',
+                  fontSize: '20px',
                   fontWeight: 'bold',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: '10px',
+                  gap: '12px',
                 }}
               >
                 <span>{restoreBanner.message}</span>
@@ -2288,9 +2290,9 @@ export default function PirateShop({
                   style={{
                     background: 'transparent',
                     border: 'none',
-                    color: '#cbd5e1',
+                    color: '#f1f5f9',
                     cursor: 'pointer',
-                    fontSize: '14px',
+                    fontSize: '22px',
                     fontWeight: 'bold',
                   }}
                 >
@@ -2299,8 +2301,8 @@ export default function PirateShop({
               </div>
             )}
 
-            {/* Packages Vertical List - Enlarged for mobile clarity */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '4px' }}>
+            {/* Packages Vertical List - Enlarged for 1024px mobile viewport clarity */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '6px' }}>
               {filteredRecharge.map(pkg => (
                 <div
                   key={pkg.id}
@@ -2308,13 +2310,13 @@ export default function PirateShop({
                     position: 'relative',
                     direction: 'ltr',
                     background: 'linear-gradient(90deg, rgba(8, 22, 38, 0.96) 0%, rgba(3, 10, 20, 0.98) 50%, rgba(8, 22, 38, 0.96) 100%)',
-                    border: `1.5px solid ${pkg.theme.cardBorder}`,
-                    borderRadius: '14px',
-                    padding: '12px 16px',
+                    border: `2px solid ${pkg.theme.cardBorder}`,
+                    borderRadius: '18px',
+                    padding: '16px 22px',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: '12px',
+                    gap: '16px',
                     boxShadow: `0 4px 18px rgba(0,0,0,0.85), inset 0 0 14px ${pkg.theme.innerGlow}`,
                     overflow: 'hidden',
                   }}
@@ -2324,14 +2326,14 @@ export default function PirateShop({
                     <div
                       style={{
                         position: 'absolute',
-                        top: '12px',
-                        left: '-32px',
+                        top: '16px',
+                        left: '-36px',
                         transform: 'rotate(-45deg)',
                         background: 'linear-gradient(90deg, #9333ea, #7e22ce)',
                         color: '#fff',
-                        fontSize: '10px',
+                        fontSize: '14px',
                         fontWeight: '900',
-                        padding: '2px 34px',
+                        padding: '3px 40px',
                         boxShadow: '0 2px 8px rgba(0,0,0,0.7)',
                         border: '1px solid #c084fc',
                         zIndex: 5,
@@ -2346,11 +2348,11 @@ export default function PirateShop({
                   <div
                     style={{
                       position: 'relative',
-                      width: '82px',
-                      height: '68px',
-                      borderRadius: '12px',
+                      width: '108px',
+                      height: '90px',
+                      borderRadius: '14px',
                       background: 'radial-gradient(circle, rgba(14, 38, 66, 0.95) 0%, rgba(3, 12, 24, 0.98) 100%)',
-                      border: '1.5px solid rgba(56, 189, 248, 0.6)',
+                      border: '2px solid rgba(56, 189, 248, 0.65)',
                       boxShadow: 'inset 0 0 10px rgba(0,0,0,0.9), 0 0 12px rgba(56, 189, 248, 0.35)',
                       display: 'flex',
                       alignItems: 'center',
@@ -2362,8 +2364,8 @@ export default function PirateShop({
                     <img
                       src={pkg.image}
                       alt={pkg.title}
-                      width={82}
-                      height={68}
+                      width={108}
+                      height={90}
                       loading="eager"
                       decoding="async"
                       referrerPolicy="no-referrer"
@@ -2391,19 +2393,19 @@ export default function PirateShop({
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      minWidth: '85px',
+                      minWidth: '145px',
                       direction: 'rtl',
                     }}
                   >
                     <div
                       style={{
-                        fontSize: '22px',
+                        fontSize: '36px',
                         fontWeight: '900',
                         color: '#ffffff',
                         fontFamily: 'Cairo, sans-serif',
                         lineHeight: 1.1,
                         letterSpacing: '0.5px',
-                        textShadow: '0 2px 6px rgba(0,0,0,0.9), 0 0 10px rgba(255,255,255,0.4)',
+                        textShadow: '0 2px 8px rgba(0,0,0,0.95), 0 0 12px rgba(255,255,255,0.45)',
                       }}
                     >
                       {pkg.baseGems.toLocaleString()}
@@ -2412,14 +2414,15 @@ export default function PirateShop({
                       style={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '4px',
-                        fontSize: '13px',
-                        color: '#38bdf8',
+                        gap: '6px',
+                        fontSize: '20px',
+                        color: '#7dd3fc',
                         fontWeight: '900',
+                        marginTop: '3px',
                       }}
                     >
                       <span>جوهرة</span>
-                      <span style={{ fontSize: '13px' }}>💎</span>
+                      <span style={{ fontSize: '20px' }}>💎</span>
                     </div>
                   </div>
 
@@ -2429,9 +2432,9 @@ export default function PirateShop({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      opacity: 0.35,
+                      opacity: 0.45,
                       color: '#d4af37',
-                      fontSize: '11px',
+                      fontSize: '16px',
                     }}
                   >
                     <span>◆</span>
@@ -2444,18 +2447,18 @@ export default function PirateShop({
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      minWidth: '110px',
+                      minWidth: '190px',
                       direction: 'rtl',
                     }}
                   >
                     <div
                       style={{
-                        fontSize: '15.5px',
+                        fontSize: '25px',
                         fontWeight: '900',
-                        color: '#facc15',
+                        color: '#fde047',
                         fontFamily: 'Cairo, sans-serif',
                         lineHeight: 1.2,
-                        textShadow: '0 2px 6px rgba(0,0,0,0.9), 0 0 8px rgba(250, 204, 21, 0.45)',
+                        textShadow: '0 2px 8px rgba(0,0,0,0.95), 0 0 10px rgba(250, 204, 21, 0.5)',
                         whiteSpace: 'nowrap',
                       }}
                     >
@@ -2465,14 +2468,15 @@ export default function PirateShop({
                       style={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '4px',
-                        fontSize: '12px',
-                        color: '#fef08a',
+                        gap: '6px',
+                        fontSize: '19px',
+                        color: '#fef9c3',
                         fontWeight: '900',
+                        marginTop: '3px',
                       }}
                     >
                       <span>هدية مجانية</span>
-                      <span style={{ fontSize: '12px' }}>🎁</span>
+                      <span style={{ fontSize: '19px' }}>🎁</span>
                     </div>
                   </div>
 
@@ -2482,9 +2486,9 @@ export default function PirateShop({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      opacity: 0.35,
+                      opacity: 0.45,
                       color: '#d4af37',
-                      fontSize: '11px',
+                      fontSize: '16px',
                     }}
                   >
                     <span>◆</span>
@@ -2496,8 +2500,8 @@ export default function PirateShop({
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
-                      gap: '5px',
-                      minWidth: '105px',
+                      gap: '8px',
+                      minWidth: '165px',
                       flexShrink: 0,
                       direction: 'rtl',
                     }}
@@ -2506,16 +2510,16 @@ export default function PirateShop({
                     <div
                       style={{
                         background: pkg.theme.tagBg,
-                        border: `1px solid ${pkg.theme.tagBorder}`,
-                        borderRadius: '12px',
-                        padding: '2px 10px',
-                        fontSize: '11px',
+                        border: `1.5px solid ${pkg.theme.tagBorder}`,
+                        borderRadius: '14px',
+                        padding: '4px 14px',
+                        fontSize: '17px',
                         fontWeight: '900',
                         color: pkg.theme.tagText,
-                        boxShadow: `0 0 8px ${pkg.theme.innerGlow}`,
+                        boxShadow: `0 0 10px ${pkg.theme.innerGlow}`,
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '3px',
+                        gap: '4px',
                         whiteSpace: 'nowrap',
                       }}
                     >
@@ -2528,11 +2532,11 @@ export default function PirateShop({
                       style={{
                         width: '100%',
                         background: pkg.theme.btnGrad,
-                        border: `1.5px solid ${pkg.theme.btnBorder}`,
-                        borderRadius: '10px',
-                        padding: '7px 14px',
+                        border: `2px solid ${pkg.theme.btnBorder}`,
+                        borderRadius: '12px',
+                        padding: '11px 20px',
                         color: '#ffffff',
-                        fontSize: '15px',
+                        fontSize: '24px',
                         fontWeight: '900',
                         fontFamily: 'Cairo, sans-serif',
                         cursor: 'pointer',
@@ -2540,7 +2544,7 @@ export default function PirateShop({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: '4px',
+                        gap: '6px',
                         transition: 'transform 0.15s, box-shadow 0.15s',
                         whiteSpace: 'nowrap',
                       }}
@@ -2554,59 +2558,59 @@ export default function PirateShop({
               ))}
             </div>
 
-            {/* Bottom Trust & Feature Bar - matching reference */}
+            {/* Bottom Trust & Feature Bar - enlarged for crisp visibility */}
             <div
               style={{
-                marginTop: '10px',
+                marginTop: '14px',
                 direction: 'ltr',
                 background: 'linear-gradient(90deg, rgba(8, 26, 48, 0.95) 0%, rgba(3, 12, 24, 0.98) 50%, rgba(8, 26, 48, 0.95) 100%)',
-                border: '1.5px solid rgba(56, 189, 248, 0.35)',
-                borderRadius: '12px',
-                padding: '10px 14px',
+                border: '2px solid rgba(56, 189, 248, 0.45)',
+                borderRadius: '16px',
+                padding: '16px 20px',
                 display: 'flex',
                 justifyContent: 'space-around',
                 alignItems: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 15px rgba(0,0,0,0.8), inset 0 0 10px rgba(56, 189, 248, 0.1)',
+                gap: '14px',
+                boxShadow: '0 4px 15px rgba(0,0,0,0.8), inset 0 0 10px rgba(56, 189, 248, 0.12)',
                 flexWrap: 'wrap',
               }}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', direction: 'rtl' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', fontWeight: 'bold', color: '#e0f2fe' }}>
-                  <span>🛡️</span>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', direction: 'rtl' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '20px', fontWeight: '900', color: '#f0f9ff' }}>
+                  <span style={{ fontSize: '22px' }}>🛡️</span>
                   <span>دفع آمن</span>
                 </div>
-                <span style={{ fontSize: '10px', color: '#38bdf8', fontWeight: 'bold' }}>100%</span>
+                <span style={{ fontSize: '18px', color: '#7dd3fc', fontWeight: '900' }}>100%</span>
               </div>
 
-              <div style={{ width: '1px', height: '22px', background: 'rgba(56, 189, 248, 0.25)' }} />
+              <div style={{ width: '1.5px', height: '36px', background: 'rgba(56, 189, 248, 0.35)' }} />
 
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', direction: 'rtl' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', fontWeight: 'bold', color: '#e0f2fe' }}>
-                  <span>⚡</span>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', direction: 'rtl' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '20px', fontWeight: '900', color: '#f0f9ff' }}>
+                  <span style={{ fontSize: '22px' }}>⚡</span>
                   <span>إضافة فورية</span>
                 </div>
-                <span style={{ fontSize: '10px', color: '#38bdf8', fontWeight: 'bold' }}>للجواهر</span>
+                <span style={{ fontSize: '18px', color: '#7dd3fc', fontWeight: '900' }}>للجواهر</span>
               </div>
 
-              <div style={{ width: '1px', height: '22px', background: 'rgba(56, 189, 248, 0.25)' }} />
+              <div style={{ width: '1.5px', height: '36px', background: 'rgba(56, 189, 248, 0.35)' }} />
 
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', direction: 'rtl' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', fontWeight: 'bold', color: '#e0f2fe' }}>
-                  <span>📦</span>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', direction: 'rtl' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '20px', fontWeight: '900', color: '#f0f9ff' }}>
+                  <span style={{ fontSize: '22px' }}>📦</span>
                   <span>أفضل العروض</span>
                 </div>
-                <span style={{ fontSize: '10px', color: '#38bdf8', fontWeight: 'bold' }}>والباقات</span>
+                <span style={{ fontSize: '18px', color: '#7dd3fc', fontWeight: '900' }}>والباقات</span>
               </div>
 
-              <div style={{ width: '1px', height: '22px', background: 'rgba(56, 189, 248, 0.25)' }} />
+              <div style={{ width: '1.5px', height: '36px', background: 'rgba(56, 189, 248, 0.35)' }} />
 
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', direction: 'rtl' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', fontWeight: 'bold', color: '#e0f2fe' }}>
-                  <span>🎧</span>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', direction: 'rtl' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '20px', fontWeight: '900', color: '#f0f9ff' }}>
+                  <span style={{ fontSize: '22px' }}>🎧</span>
                   <span>دعم فني</span>
                 </div>
-                <span style={{ fontSize: '10px', color: '#38bdf8', fontWeight: 'bold' }}>24/7</span>
+                <span style={{ fontSize: '18px', color: '#7dd3fc', fontWeight: '900' }}>24/7</span>
               </div>
             </div>
           </div>
