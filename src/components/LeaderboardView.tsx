@@ -618,8 +618,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         <div className="w-full rounded-3xl border-2 border-slate-700/75 bg-[#0d1728]/95 overflow-hidden shadow-2xl">
           {/* Header Row */}
           <div className="flex items-center justify-between px-6 py-4 border-b-2 border-slate-700/65 bg-[#122036]/95 text-xl sm:text-2xl font-black text-slate-100">
-            <div className="flex items-center gap-5">
-              <span className="w-11 text-center">#</span>
+            <div className="flex items-center gap-3">
               <span>اللاعب</span>
             </div>
             {!hideAmountValues && <span>{categoryMeta.columnLabel}</span>}
@@ -638,16 +637,18 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                     onClick={() => {
                       if (!player.isCurrentUser) handleOpenProfile(player);
                     }}
-                    className={`w-full flex items-center justify-between gap-4 px-6 py-5 text-right transition-colors duration-150 hover:bg-slate-800/55 active:bg-slate-800/85 cursor-pointer ${
+                    className={`w-full flex items-center justify-between gap-5 px-6 py-6 text-right transition-colors duration-150 hover:bg-slate-800/55 active:bg-slate-800/85 cursor-pointer ${
                       player.isCurrentUser ? 'bg-amber-950/25' : ''
                     }`}
                   >
                     <div className="flex items-center gap-5 min-w-0 flex-1">
-                      <span className="w-11 text-center text-2xl sm:text-3xl font-black text-sky-200 tabular-nums shrink-0">
-                        {rank}
-                      </span>
-                      <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-2xl bg-[#091220] border-2 border-slate-600/90 flex items-center justify-center overflow-hidden shrink-0">
-                        {renderPlayerAvatar(player.avatar, 'text-4xl sm:text-5xl')}
+                      <div className="relative shrink-0">
+                        <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-[#0b1322] border-2 border-amber-400/85 flex items-center justify-center overflow-hidden shadow-lg">
+                          {renderPlayerAvatar(player.avatar, 'text-5xl sm:text-6xl')}
+                        </div>
+                        <span className="absolute -top-3 -right-3 min-w-[40px] h-[40px] px-2 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-black text-lg sm:text-xl flex items-center justify-center border-2 border-amber-100 shadow-md tabular-nums">
+                          {rank}
+                        </span>
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-3">
