@@ -171,11 +171,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const top3 = rankedPlayers[2];
   const remainingPlayers = rankedPlayers.slice(3);
 
+  const hideAmountValues = activeCategory === 'gold' || activeCategory === 'gems';
+
   const categoryMeta = {
     gold: {
       title: 'ترتيب ملوك الذهب',
-      subtitle: 'أغنى قباطنة البحار ثروة بالأرقام الكاملة',
-      columnLabel: 'ثروة الذهب (الرقم الكامل)',
+      subtitle: 'أغنى قباطنة البحار في عالم ملوك الأعماق',
+      columnLabel: 'ثروة الذهب',
       modalSubtitle: 'ترتيب ملوك الذهب',
       modalTag: 'الذهب',
       icon: '🪙',
@@ -373,7 +375,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       'linear-gradient(135deg, rgba(72, 48, 14, 0.88) 0%, rgba(20, 28, 44, 0.96) 65%, rgba(14, 22, 36, 0.98) 100%)',
                   }}
                 >
-                  <div className="flex items-center justify-between gap-4 mb-4">
+                  <div className="flex items-center justify-between gap-4">
                     <div className="flex items-center gap-4 min-w-0">
                       <div className="relative shrink-0">
                         <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-[#0b1322] border-2 border-amber-400/85 flex items-center justify-center overflow-hidden shadow-lg">
@@ -396,14 +398,6 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         </div>
                       </div>
                     </div>
-                  </div>
-
-                  {/* Full-width exact gold bar */}
-                  <div className="w-full rounded-2xl bg-[#091220]/95 border-2 border-amber-400/55 px-5 py-3 flex items-center justify-center gap-3">
-                    <span className="text-amber-300 font-black text-2xl sm:text-3xl tabular-nums tracking-tight break-all">
-                      {formatFullNumber(top1.gold)}
-                    </span>
-                    <span className="text-2xl sm:text-3xl shrink-0">🪙</span>
                   </div>
                 </button>
               )}
@@ -440,13 +434,6 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       <div className="text-sm sm:text-base font-bold text-slate-300 mt-0.5">الوصيف الفضي</div>
                     </div>
                   </div>
-
-                  <div className="rounded-2xl bg-[#091220]/95 border-2 border-slate-400/45 px-4 py-2.5 flex items-center gap-2 shrink-0 max-w-[56%]">
-                    <span className="text-amber-300 font-black text-lg sm:text-2xl tabular-nums truncate">
-                      {formatFullNumber(top2.gold)}
-                    </span>
-                    <span className="text-xl sm:text-2xl shrink-0">🪙</span>
-                  </div>
                 </button>
               )}
 
@@ -482,13 +469,6 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       <div className="text-sm sm:text-base font-bold text-amber-400/95 mt-0.5">المركز البرونزي</div>
                     </div>
                   </div>
-
-                  <div className="rounded-2xl bg-[#091220]/95 border-2 border-amber-600/50 px-4 py-2.5 flex items-center gap-2 shrink-0 max-w-[56%]">
-                    <span className="text-amber-300 font-black text-lg sm:text-2xl tabular-nums truncate">
-                      {formatFullNumber(top3.gold)}
-                    </span>
-                    <span className="text-xl sm:text-2xl shrink-0">🪙</span>
-                  </div>
                 </button>
               )}
             </div>
@@ -502,7 +482,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   onClick={() => {
                     if (!top2.isCurrentUser) handleOpenProfile(top2);
                   }}
-                  className="rounded-3xl border-2 border-slate-400/55 p-3.5 sm:p-4 flex flex-col items-center justify-between min-h-[215px] sm:min-h-[235px] transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-xl"
+                  className={`rounded-3xl border-2 border-slate-400/55 p-3.5 sm:p-4 flex flex-col items-center ${
+                    hideAmountValues ? 'justify-center gap-2 min-h-[175px] sm:min-h-[195px]' : 'justify-between min-h-[215px] sm:min-h-[235px]'
+                  } transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-xl`}
                   style={{
                     background:
                       'linear-gradient(180deg, rgba(28, 42, 66, 0.94) 0%, rgba(12, 21, 36, 0.98) 100%)',
@@ -521,12 +503,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                     {top2.username}
                   </span>
 
-                  <div className={`w-full rounded-xl bg-[#08101d] border-2 ${categoryMeta.pillBorder} px-2.5 py-2 flex items-center justify-center gap-1.5`}>
-                    <span className={`text-base sm:text-xl font-black tabular-nums truncate ${categoryMeta.pillText}`}>
-                      {formatFullNumber(getMetricValue(top2))}
-                    </span>
-                    <span className="text-base sm:text-lg shrink-0">{categoryMeta.icon}</span>
-                  </div>
+                  {!hideAmountValues && (
+                    <div className={`w-full rounded-xl bg-[#08101d] border-2 ${categoryMeta.pillBorder} px-2.5 py-2 flex items-center justify-center gap-1.5`}>
+                      <span className={`text-base sm:text-xl font-black tabular-nums truncate ${categoryMeta.pillText}`}>
+                        {formatFullNumber(getMetricValue(top2))}
+                      </span>
+                      <span className="text-base sm:text-lg shrink-0">{categoryMeta.icon}</span>
+                    </div>
+                  )}
                 </button>
               ) : (
                 <div />
@@ -541,7 +525,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   }}
                   className={`rounded-3xl border-2 ${
                     activeCategory === 'boom' ? 'border-red-500/85 shadow-[0_0_28px_rgba(239,68,68,0.32)]' : 'border-amber-400/85 shadow-[0_0_28px_rgba(245,158,11,0.28)]'
-                  } p-4 sm:p-5 flex flex-col items-center justify-between min-h-[250px] sm:min-h-[275px] transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] cursor-pointer relative`}
+                  } p-4 sm:p-5 flex flex-col items-center ${
+                    hideAmountValues ? 'justify-center gap-2 min-h-[205px] sm:min-h-[230px]' : 'justify-between min-h-[250px] sm:min-h-[275px]'
+                  } transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] cursor-pointer relative`}
                   style={{
                     background:
                       activeCategory === 'boom'
@@ -567,12 +553,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                     {top1.username}
                   </span>
 
-                  <div className={`w-full rounded-xl bg-[#08101d] border-2 ${categoryMeta.pillBorder} px-3 py-2 flex items-center justify-center gap-1.5`}>
-                    <span className={`text-lg sm:text-2xl font-black tabular-nums truncate ${categoryMeta.pillText}`}>
-                      {formatFullNumber(getMetricValue(top1))}
-                    </span>
-                    <span className="text-lg sm:text-xl shrink-0">{categoryMeta.icon}</span>
-                  </div>
+                  {!hideAmountValues && (
+                    <div className={`w-full rounded-xl bg-[#08101d] border-2 ${categoryMeta.pillBorder} px-3 py-2 flex items-center justify-center gap-1.5`}>
+                      <span className={`text-lg sm:text-2xl font-black tabular-nums truncate ${categoryMeta.pillText}`}>
+                        {formatFullNumber(getMetricValue(top1))}
+                      </span>
+                      <span className="text-lg sm:text-xl shrink-0">{categoryMeta.icon}</span>
+                    </div>
+                  )}
                 </button>
               ) : (
                 <div />
@@ -585,7 +573,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   onClick={() => {
                     if (!top3.isCurrentUser) handleOpenProfile(top3);
                   }}
-                  className="rounded-3xl border-2 border-amber-700/70 p-3.5 sm:p-4 flex flex-col items-center justify-between min-h-[215px] sm:min-h-[235px] transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-xl"
+                  className={`rounded-3xl border-2 border-amber-700/70 p-3.5 sm:p-4 flex flex-col items-center ${
+                    hideAmountValues ? 'justify-center gap-2 min-h-[175px] sm:min-h-[195px]' : 'justify-between min-h-[215px] sm:min-h-[235px]'
+                  } transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-xl`}
                   style={{
                     background:
                       'linear-gradient(180deg, rgba(52, 30, 18, 0.94) 0%, rgba(14, 21, 34, 0.98) 100%)',
@@ -604,12 +594,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                     {top3.username}
                   </span>
 
-                  <div className={`w-full rounded-xl bg-[#08101d] border-2 ${categoryMeta.pillBorder} px-2.5 py-2 flex items-center justify-center gap-1.5`}>
-                    <span className={`text-base sm:text-xl font-black tabular-nums truncate ${categoryMeta.pillText}`}>
-                      {formatFullNumber(getMetricValue(top3))}
-                    </span>
-                    <span className="text-base sm:text-lg shrink-0">{categoryMeta.icon}</span>
-                  </div>
+                  {!hideAmountValues && (
+                    <div className={`w-full rounded-xl bg-[#08101d] border-2 ${categoryMeta.pillBorder} px-2.5 py-2 flex items-center justify-center gap-1.5`}>
+                      <span className={`text-base sm:text-xl font-black tabular-nums truncate ${categoryMeta.pillText}`}>
+                        {formatFullNumber(getMetricValue(top3))}
+                      </span>
+                      <span className="text-base sm:text-lg shrink-0">{categoryMeta.icon}</span>
+                    </div>
+                  )}
                 </button>
               ) : (
                 <div />
@@ -630,7 +622,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               <span className="w-7 text-center">#</span>
               <span>اللاعب</span>
             </div>
-            <span>{categoryMeta.columnLabel}</span>
+            {!hideAmountValues && <span>{categoryMeta.columnLabel}</span>}
           </div>
 
           {/* Player Rows */}
@@ -672,12 +664,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       </div>
                     </div>
 
-                    <div className={`rounded-2xl bg-[#091220] border-2 ${categoryMeta.pillBorder} px-4 py-2 flex items-center gap-2 shrink-0 max-w-[52%]`}>
-                      <span className={`text-base sm:text-xl font-black tabular-nums truncate ${categoryMeta.pillText}`}>
-                        {formatFullNumber(metricVal)}
-                      </span>
-                      <span className="text-lg sm:text-xl shrink-0">{categoryMeta.icon}</span>
-                    </div>
+                    {!hideAmountValues && (
+                      <div className={`rounded-2xl bg-[#091220] border-2 ${categoryMeta.pillBorder} px-4 py-2 flex items-center gap-2 shrink-0 max-w-[52%]`}>
+                        <span className={`text-base sm:text-xl font-black tabular-nums truncate ${categoryMeta.pillText}`}>
+                          {formatFullNumber(metricVal)}
+                        </span>
+                        <span className="text-lg sm:text-xl shrink-0">{categoryMeta.icon}</span>
+                      </div>
+                    )}
                   </button>
                 );
               })
