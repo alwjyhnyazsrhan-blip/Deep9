@@ -656,20 +656,20 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
 
       {/* ------------------ SCREEN 2: FISH MARKET & PRICE GRAPH ------------------ */}
       {selectedFish && !showReceipt && (
-        <div className="flex-1 overflow-y-auto p-4 flex flex-col items-center justify-between max-w-md mx-auto w-full relative z-10">
+        <div className="flex-1 overflow-y-auto px-3.5 sm:px-5 py-3 flex flex-col items-center justify-between max-w-lg mx-auto w-full relative z-10">
           
           {/* Header Close Button (X) */}
           <button 
             onClick={() => setSelectedFish(null)}
-            className="absolute top-2 right-2 z-30 bg-rose-600 hover:bg-rose-500 text-white w-8 h-8 rounded-full border-2 border-white/60 font-bold flex items-center justify-center shadow-lg transition-all active:scale-90"
+            className="absolute top-2 right-3 z-30 bg-rose-600 hover:bg-rose-500 text-white w-9 h-9 rounded-full border-2 border-white/70 font-bold flex items-center justify-center shadow-lg transition-all active:scale-90 cursor-pointer"
           >
             ✕
           </button>
 
           {/* Top Fish Badge */}
-          <div className="w-full bg-gradient-to-r from-sky-900/90 via-sky-800/90 to-sky-900/90 border-2 border-sky-400/60 rounded-3xl p-5 text-center mt-6 shadow-xl relative overflow-hidden">
+          <div className="w-full bg-gradient-to-r from-sky-900/90 via-sky-800/90 to-sky-900/90 border-2 border-sky-400/60 rounded-3xl p-4 sm:p-5 text-center mt-5 shadow-xl relative overflow-hidden">
             <div
-              className="w-56 h-32 mx-auto border-2 border-sky-300/80 rounded-2xl flex items-center justify-center text-6xl shadow-inner mb-3 overflow-hidden p-3"
+              className="w-56 h-30 sm:h-32 mx-auto border-2 border-sky-300/80 rounded-2xl flex items-center justify-center text-6xl shadow-inner mb-3 overflow-hidden p-3"
               style={{
                 background: 'radial-gradient(circle, rgba(56,189,248,0.26) 0%, rgba(2,6,23,0.9) 85%)'
               }}
@@ -697,7 +697,7 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
           </div>
 
           {/* Status Row */}
-          <div className="w-full flex items-center justify-between gap-2.5 my-3.5 text-base font-extrabold">
+          <div className="w-full flex items-center justify-between gap-2.5 my-3 text-base font-extrabold">
             <div className="flex items-center gap-2 bg-slate-900/95 border border-amber-500/50 px-3.5 py-2.5 rounded-xl text-amber-300 text-sm sm:text-base">
               <span className="text-lg">⏱️</span>
               <span className="font-mono font-bold tracking-wider">{freezeTimer}</span>
@@ -710,7 +710,7 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
 
             <button 
               onClick={() => setIsFrozen(!isFrozen)}
-              className={`px-5 py-2.5 rounded-xl text-sm sm:text-base font-black transition-all border active:scale-95 shadow-md ${
+              className={`px-5 py-2.5 rounded-xl text-sm sm:text-base font-black transition-all border active:scale-95 shadow-md cursor-pointer ${
                 isFrozen 
                   ? 'bg-sky-600 border-sky-300 text-white shadow-sky-500/40' 
                   : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-300 text-white'
@@ -720,87 +720,86 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
             </button>
           </div>
 
-          {/* Price Market Chart ("سعر السوق") - Enlarge & Clarify */}
-          <div className="w-full bg-slate-900/95 border-2 border-amber-400/70 rounded-2xl p-4 sm:p-5 shadow-2xl relative my-2">
-            <div className="flex justify-between items-center mb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">📊</span>
-                <span className="text-amber-300 font-black text-base sm:text-lg tracking-wide">سعر السوق</span>
+          {/* Price Market Chart ("سعر السوق") - Enlarged & Clarified */}
+          <div className="w-full bg-slate-900/98 border-2 border-amber-400/85 rounded-2xl p-5 sm:p-6 shadow-[0_8px_30px_rgba(245,158,11,0.22)] relative my-2.5">
+            <div className="flex justify-between items-center mb-3.5">
+              <div className="flex items-center gap-2.5">
+                <span className="text-2xl">📊</span>
+                <span className="text-amber-200 font-black text-lg sm:text-xl tracking-wide drop-shadow">سعر السوق</span>
               </div>
-              <span className="text-rose-400 font-black text-xs sm:text-sm px-3 py-1 bg-rose-950/80 border border-rose-500/50 rounded-full flex items-center gap-1 shadow-sm">
+              <span className="text-rose-200 font-black text-xs sm:text-sm px-3.5 py-1 bg-rose-950/90 border border-rose-400/70 rounded-full flex items-center gap-1.5 shadow-sm">
                 <span className="animate-pulse">🔥</span> مباشر
               </span>
             </div>
 
-            {/* SVG Line Graph with enhanced contrast and enlarged labels */}
-            <div className="w-full h-44 sm:h-52 relative">
-              <svg className="w-full h-full overflow-visible" viewBox="0 0 320 140">
+            {/* SVG Line Graph with larger spacing, thicker lines, and non-overlapping badges */}
+            <div className="w-full h-56 sm:h-64 relative">
+              <svg className="w-full h-full overflow-visible" viewBox="0 0 366 155">
                 <defs>
                   <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.45" />
-                    <stop offset="100%" stopColor="#0284c7" stopOpacity="0.05" />
+                    <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.48" />
+                    <stop offset="100%" stopColor="#0284c7" stopOpacity="0.06" />
                   </linearGradient>
                   <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-                    <feDropShadow dx="0" dy="0" stdDeviation="2" floodColor="#38bdf8" floodOpacity="0.6"/>
+                    <feDropShadow dx="0" dy="0" stdDeviation="2.5" floodColor="#38bdf8" floodOpacity="0.7"/>
                   </filter>
                 </defs>
 
                 {/* Horizontal Grid lines */}
-                <line x1="32" y1="25" x2="310" y2="25" stroke="#334155" strokeWidth="1" strokeDasharray="3 3" />
-                <line x1="32" y1="65" x2="310" y2="65" stroke="#334155" strokeWidth="1" strokeDasharray="3 3" />
-                <line x1="32" y1="105" x2="310" y2="105" stroke="#334155" strokeWidth="1" strokeDasharray="3 3" />
+                <line x1="46" y1="34" x2="352" y2="34" stroke="#475569" strokeWidth="1.2" strokeDasharray="3 3" />
+                <line x1="46" y1="76" x2="352" y2="76" stroke="#475569" strokeWidth="1.2" strokeDasharray="3 3" />
+                <line x1="46" y1="118" x2="352" y2="118" stroke="#475569" strokeWidth="1.2" strokeDasharray="3 3" />
 
-                {/* Y-axis Labels with larger, bolder font */}
-                <text x="26" y="29" fill="#cbd5e1" fontSize="12" fontWeight="800" textAnchor="end">2.45$</text>
-                <text x="26" y="69" fill="#cbd5e1" fontSize="12" fontWeight="800" textAnchor="end">2.30$</text>
-                <text x="26" y="109" fill="#cbd5e1" fontSize="12" fontWeight="800" textAnchor="end">2.15$</text>
+                {/* Y-axis Labels with larger, brighter font */}
+                <text x="40" y="38" fill="#f1f5f9" fontSize="13" fontWeight="900" textAnchor="end">2.45$</text>
+                <text x="40" y="80" fill="#f1f5f9" fontSize="13" fontWeight="900" textAnchor="end">2.30$</text>
+                <text x="40" y="122" fill="#f1f5f9" fontSize="13" fontWeight="900" textAnchor="end">2.15$</text>
 
                 {/* Filled Area */}
                 <polygon 
-                  points="35,120 35,28 62,31 90,40 120,95 152,45 184,82 216,58 250,70 275,48 305,108 305,120" 
+                  points="58,136 58,36 96,42 134,54 172,108 210,56 248,94 280,74 308,58 344,118 344,136" 
                   fill="url(#chartGradient)" 
                 />
 
                 {/* Line Path */}
                 <path 
-                  d="M 35 28 L 62 31 L 90 40 L 120 95 L 152 45 L 184 82 L 216 58 L 250 70 L 275 48 L 305 108" 
+                  d="M 58 36 L 96 42 L 134 54 L 172 108 L 210 56 L 248 94 L 280 74 L 308 58 L 344 118" 
                   fill="none" 
                   stroke="#38bdf8" 
-                  strokeWidth="3" 
+                  strokeWidth="3.5" 
                   strokeLinecap="round" 
                   strokeLinejoin="round" 
                   filter="url(#glow)"
                 />
 
-                {/* Key Data Dots & Price Labels with background badges for sharp readability */}
+                {/* Key Data Dots & Price Labels with crisp non-overlapping pills */}
                 {[
-                  { x: 35, y: 28, label: '2.44' },
-                  { x: 62, y: 31, label: '2.43' },
-                  { x: 90, y: 40, label: '2.39' },
-                  { x: 120, y: 95, label: '2.12' },
-                  { x: 152, y: 45, label: '2.35' },
-                  { x: 184, y: 82, label: '2.17' },
-                  { x: 275, y: 48, label: '2.35' },
-                  { x: 305, y: 108, label: '2.12' },
+                  { x: 58, y: 36, label: '2.44' },
+                  { x: 96, y: 42, label: '2.43' },
+                  { x: 134, y: 54, label: '2.39' },
+                  { x: 172, y: 108, label: '2.12' },
+                  { x: 210, y: 56, label: '2.35' },
+                  { x: 248, y: 94, label: '2.17' },
+                  { x: 308, y: 58, label: '2.35' },
+                  { x: 344, y: 118, label: '2.12' },
                 ].map((pt, i) => (
                   <g key={i}>
-                    {/* Badge background pill */}
                     <rect 
-                      x={pt.x - 14} 
-                      y={pt.y - 18} 
-                      width="28" 
-                      height="13" 
-                      rx="3.5" 
-                      fill="#09111e" 
+                      x={pt.x - 16} 
+                      y={pt.y - 23} 
+                      width="32" 
+                      height="16" 
+                      rx="4" 
+                      fill="#07101f" 
                       stroke="#38bdf8" 
-                      strokeWidth="1" 
+                      strokeWidth="1.2" 
                     />
-                    <circle cx={pt.x} cy={pt.y} r="4" fill="#facc15" stroke="#0284c7" strokeWidth="2" />
+                    <circle cx={pt.x} cy={pt.y} r="4.5" fill="#facc15" stroke="#0284c7" strokeWidth="2" />
                     <text 
                       x={pt.x} 
-                      y={pt.y - 8} 
+                      y={pt.y - 11} 
                       fill="#fef08a" 
-                      fontSize="10" 
+                      fontSize="11" 
                       fontWeight="900" 
                       textAnchor="middle"
                     >
@@ -811,28 +810,34 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
               </svg>
             </div>
 
-            {/* X-axis Hours Labels */}
-            <div className="flex justify-between items-center text-xs sm:text-sm font-black text-amber-200/90 mt-2 border-t border-slate-700/80 pt-2 px-1">
-              <span>5 pm</span>
-              <span>6 pm</span>
-              <span>7 pm</span>
-              <span>8 pm</span>
-              <span>9 pm</span>
-              <span>10 pm</span>
-              <span>11 pm</span>
-              <span>12 am</span>
-              <span>1 am</span>
-              <span>2 am</span>
-              <span>3 am</span>
-              <span>4 am</span>
+            {/* X-axis Hours Labels (single clean non-wrapping row) */}
+            <div
+              className="flex justify-between items-center text-[11px] sm:text-xs font-black text-amber-200 mt-2.5 border-t border-slate-700/80 pt-2.5 px-1 whitespace-nowrap"
+              dir="ltr"
+            >
+              <span>5pm</span>
+              <span>6pm</span>
+              <span>7pm</span>
+              <span>8pm</span>
+              <span>9pm</span>
+              <span>10pm</span>
+              <span>11pm</span>
+              <span>12am</span>
+              <span>1am</span>
+              <span>2am</span>
+              <span>3am</span>
+              <span>4am</span>
             </div>
           </div>
 
-          {/* Quantity Controls & Earned Gold Display */}
-          <div className="w-full bg-slate-900/95 border border-slate-700/80 rounded-2xl p-4 sm:p-5 my-2.5">
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-base sm:text-lg font-black text-slate-200">كمية البيع:</span>
-              <span className="text-base sm:text-lg font-black text-sky-300 bg-sky-950 px-4 py-1.5 rounded-xl border border-sky-400/40">
+          {/* Quantity Controls & Earned Gold Display - Enlarged & Clarified */}
+          <div className="w-full bg-slate-900/98 border-2 border-sky-400/65 rounded-2xl p-5 sm:p-6 my-2.5 shadow-[0_8px_28px_rgba(14,165,233,0.2)]">
+            <div className="flex justify-between items-center gap-3 mb-3.5">
+              <span className="text-lg sm:text-xl font-black text-white drop-shadow">كمية البيع:</span>
+              <span
+                className="text-lg sm:text-xl font-black text-sky-100 bg-sky-950 px-4 sm:px-5 py-2 rounded-xl border-2 border-sky-400/65 tabular-nums shadow-inner"
+                dir="ltr"
+              >
                 {sellAmount.toLocaleString()} / {(displayInventory[selectedFish] || 0).toLocaleString()}
               </span>
             </div>
@@ -843,13 +848,13 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
               max={displayInventory[selectedFish] || 1}
               value={sellAmount}
               onChange={(e) => setSellAmount(Number(e.target.value))}
-              className="w-full accent-amber-400 cursor-pointer h-3 bg-slate-950 rounded-lg my-2"
+              className="w-full accent-amber-400 cursor-pointer h-4 bg-slate-950 rounded-lg my-3"
             />
 
-            <div className="flex justify-between items-center mt-3 pt-2.5 border-t border-slate-800">
-              <span className="text-base sm:text-lg text-slate-200 font-extrabold">العائد المتوقع:</span>
-              <span className="text-xl sm:text-2xl font-black text-amber-400 flex items-center gap-1.5">
-                <span className="text-2xl">🪙</span>
+            <div className="flex justify-between items-center mt-3.5 pt-3.5 border-t border-slate-700/80">
+              <span className="text-lg sm:text-xl text-slate-100 font-black">العائد المتوقع:</span>
+              <span className="text-2xl sm:text-3xl font-black text-amber-300 flex items-center gap-2 tabular-nums drop-shadow">
+                <span className="text-2xl sm:text-3xl">🪙</span>
                 <span>{(Math.round(sellAmount * getFishUnitVal(selectedFish))).toLocaleString()}</span>
               </span>
             </div>
