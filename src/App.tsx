@@ -13573,20 +13573,20 @@ export default function App() {
                   position: 'absolute',
                   top: '16px',
                   left: '16px',
-                  background: 'rgba(15, 23, 42, 0.85)',
-                  border: '1.5px solid #ef4444',
-                  color: '#f87171',
-                  width: '34px',
-                  height: '34px',
+                  background: 'rgba(15, 23, 42, 0.9)',
+                  border: '2px solid #ef4444',
+                  color: '#fca5a5',
+                  width: '40px',
+                  height: '40px',
                   borderRadius: '50%',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '17px',
+                  fontSize: '20px',
                   cursor: 'pointer',
                   fontWeight: 'bold',
                   zIndex: 10,
-                  boxShadow: '0 0 12px rgba(239, 68, 68, 0.4)',
+                  boxShadow: '0 0 12px rgba(239, 68, 68, 0.45)',
                   transition: 'all 0.2s ease'
                 }}
                 title="إغلاق"
@@ -13596,32 +13596,32 @@ export default function App() {
 
               {/* Large Oceanic Framed User Avatar */}
               <div style={{
-                width: '100px',
-                height: '100px',
+                width: '112px',
+                height: '112px',
                 borderRadius: '50%',
                 border: '3.5px solid #00d2ff',
                 background: 'radial-gradient(circle at center, #0284c7 0%, #033260 70%, #021a36 100%)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: '54px',
+                fontSize: '60px',
                 boxShadow: '0 0 25px rgba(0, 210, 255, 0.6), inset 0 0 15px rgba(0, 210, 255, 0.35)',
                 marginBottom: '12px',
                 overflow: 'hidden'
               }}>
-                {renderInlineAvatar(inspectedPlayer.avatar, 100)}
+                {renderInlineAvatar(inspectedPlayer.avatar, 112)}
               </div>
 
               {/* Username & Class */}
-              <h2 style={{ fontSize: '26px', fontWeight: '900', color: '#ffffff', margin: '0 0 6px 0', textShadow: '0 0 16px rgba(0, 210, 255, 0.8), 0 2px 6px rgba(0,0,0,0.9)' }}>
+              <h2 style={{ fontSize: '28px', fontWeight: '900', color: '#ffffff', margin: '0 0 8px 0', textShadow: '0 0 16px rgba(0, 210, 255, 0.8), 0 2px 6px rgba(0,0,0,0.9)' }}>
                 {inspectedPlayer.username}
               </h2>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '12.5px', color: '#93c5fd' }}>
-                <span style={{ background: 'linear-gradient(135deg, #0284c7, #0369a1)', border: '1px solid #38bdf8', borderRadius: '6px', padding: '3px 10px', fontWeight: 'bold', color: '#ffffff', boxShadow: '0 0 10px rgba(56, 189, 248, 0.35)' }}>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center', fontSize: '15px', color: '#bae6fd' }}>
+                <span style={{ background: 'linear-gradient(135deg, #0284c7, #0369a1)', border: '1.5px solid #38bdf8', borderRadius: '8px', padding: '4px 12px', fontWeight: '800', color: '#ffffff', boxShadow: '0 0 10px rgba(56, 189, 248, 0.35)' }}>
                   {inspectedPlayer.pirateClass || 'قبطان مغامر'}
                 </span>
                 <span>•</span>
-                <span style={{ color: '#7dd3fc', fontWeight: 'bold' }}>
+                <span style={{ color: '#bae6fd', fontWeight: '800' }}>
                   {inspectedPlayer.server || 'سيرفر الأسطورة 1'}
                 </span>
               </div>
@@ -13640,24 +13640,24 @@ export default function App() {
               {/* Stats Grid */}
               <div style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(2, 1fr)',
-                gap: '10px'
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: '12px'
               }}>
                 {/* Level Stat */}
                 <div style={{
-                  background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.7) 0%, rgba(3, 22, 45, 0.9) 100%)',
-                  border: '1.5px solid rgba(56, 189, 248, 0.35)',
-                  borderRadius: '12px',
-                  padding: '12px 14px',
+                  background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.78) 0%, rgba(3, 22, 45, 0.94) 100%)',
+                  border: '1.5px solid rgba(56, 189, 248, 0.45)',
+                  borderRadius: '14px',
+                  padding: '14px 16px',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '12px',
-                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(56, 189, 248, 0.08)'
+                  gap: '14px',
+                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(56, 189, 248, 0.1)'
                 }}>
-                  <span style={{ fontSize: '36px', filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>⭐</span>
-                  <div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold' }}>المستوى والقوة العامة</div>
-                    <div style={{ fontSize: '15px', fontWeight: '900', color: '#38bdf8' }}>
+                  <span style={{ fontSize: '42px', flexShrink: 0, filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>⭐</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '14px', color: '#cbd5e1', fontWeight: '800' }}>المستوى والقوة العامة</div>
+                    <div style={{ fontSize: '18px', fontWeight: '900', color: '#38bdf8', marginTop: '2px' }}>
                       مستوى {Math.max(1, Math.floor(Math.sqrt(inspectedPlayer.exp || 0) / 10) + 1)}
                     </div>
                   </div>
@@ -13665,19 +13665,19 @@ export default function App() {
 
                 {/* Gold Stat */}
                 <div style={{
-                  background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.7) 0%, rgba(3, 22, 45, 0.9) 100%)',
-                  border: '1.5px solid rgba(56, 189, 248, 0.35)',
-                  borderRadius: '12px',
-                  padding: '12px 14px',
+                  background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.78) 0%, rgba(3, 22, 45, 0.94) 100%)',
+                  border: '1.5px solid rgba(56, 189, 248, 0.45)',
+                  borderRadius: '14px',
+                  padding: '14px 16px',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '12px',
-                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(56, 189, 248, 0.08)'
+                  gap: '14px',
+                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(56, 189, 248, 0.1)'
                 }}>
-                  <span style={{ fontSize: '36px', filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>🪙</span>
-                  <div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold' }}>الرصيد الذهبي</div>
-                    <div style={{ fontSize: '15px', fontWeight: '900', color: '#34d399' }}>
+                  <span style={{ fontSize: '42px', flexShrink: 0, filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>🪙</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '14px', color: '#cbd5e1', fontWeight: '800' }}>الرصيد الذهبي</div>
+                    <div style={{ fontSize: '17.5px', fontWeight: '900', color: '#34d399', marginTop: '2px', wordBreak: 'break-word' }}>
                       {(inspectedPlayer.gold || 0).toLocaleString()} ذهبة
                     </div>
                   </div>
@@ -13685,19 +13685,19 @@ export default function App() {
 
                 {/* Gems Stat */}
                 <div style={{
-                  background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.7) 0%, rgba(3, 22, 45, 0.9) 100%)',
-                  border: '1.5px solid rgba(56, 189, 248, 0.35)',
-                  borderRadius: '12px',
-                  padding: '12px 14px',
+                  background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.78) 0%, rgba(3, 22, 45, 0.94) 100%)',
+                  border: '1.5px solid rgba(56, 189, 248, 0.45)',
+                  borderRadius: '14px',
+                  padding: '14px 16px',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '12px',
-                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(56, 189, 248, 0.08)'
+                  gap: '14px',
+                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(56, 189, 248, 0.1)'
                 }}>
-                  <span style={{ fontSize: '36px', filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>💎</span>
-                  <div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold' }}>الجواهر الزرقاء</div>
-                    <div style={{ fontSize: '15px', fontWeight: '900', color: '#60a5fa' }}>
+                  <span style={{ fontSize: '42px', flexShrink: 0, filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>💎</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '14px', color: '#cbd5e1', fontWeight: '800' }}>الجواهر الزرقاء</div>
+                    <div style={{ fontSize: '17.5px', fontWeight: '900', color: '#60a5fa', marginTop: '2px', wordBreak: 'break-word' }}>
                       {(inspectedPlayer.gems || 0).toLocaleString()} جوهرة
                     </div>
                   </div>
@@ -13705,19 +13705,19 @@ export default function App() {
 
                 {/* Tower Stat */}
                 <div style={{
-                  background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.7) 0%, rgba(3, 22, 45, 0.9) 100%)',
-                  border: '1.5px solid rgba(56, 189, 248, 0.35)',
-                  borderRadius: '12px',
-                  padding: '12px 14px',
+                  background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.78) 0%, rgba(3, 22, 45, 0.94) 100%)',
+                  border: '1.5px solid rgba(56, 189, 248, 0.45)',
+                  borderRadius: '14px',
+                  padding: '14px 16px',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '12px',
-                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(56, 189, 248, 0.08)'
+                  gap: '14px',
+                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(56, 189, 248, 0.1)'
                 }}>
-                  <span style={{ fontSize: '36px', filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>🏰</span>
-                  <div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold' }}>بيت السفن والبرج</div>
-                    <div style={{ fontSize: '15px', fontWeight: '900', color: '#fb923c' }}>
+                  <span style={{ fontSize: '42px', flexShrink: 0, filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>🏰</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '14px', color: '#cbd5e1', fontWeight: '800' }}>بيت السفن والبرج</div>
+                    <div style={{ fontSize: '18px', fontWeight: '900', color: '#fb923c', marginTop: '2px' }}>
                       مستوى {inspectedPlayer.shipTowerLevel || 1}
                     </div>
                   </div>
@@ -13725,19 +13725,19 @@ export default function App() {
 
                 {/* Fish Storage Stat */}
                 <div style={{
-                  background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.7) 0%, rgba(3, 22, 45, 0.9) 100%)',
-                  border: '1.5px solid rgba(56, 189, 248, 0.35)',
-                  borderRadius: '12px',
-                  padding: '12px 14px',
+                  background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.78) 0%, rgba(3, 22, 45, 0.94) 100%)',
+                  border: '1.5px solid rgba(56, 189, 248, 0.45)',
+                  borderRadius: '14px',
+                  padding: '14px 16px',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '12px',
-                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(56, 189, 248, 0.08)'
+                  gap: '14px',
+                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(56, 189, 248, 0.1)'
                 }}>
-                  <span style={{ fontSize: '36px', filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>🐟</span>
-                  <div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold' }}>بيت السمك</div>
-                    <div style={{ fontSize: '15px', fontWeight: '900', color: '#22d3ee' }}>
+                  <span style={{ fontSize: '42px', flexShrink: 0, filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>🐟</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '14px', color: '#cbd5e1', fontWeight: '800' }}>بيت السمك</div>
+                    <div style={{ fontSize: '18px', fontWeight: '900', color: '#22d3ee', marginTop: '2px' }}>
                       مستوى {inspectedPlayer.fishStorageLevel || 1}
                     </div>
                   </div>
@@ -13745,19 +13745,19 @@ export default function App() {
 
                 {/* Active Ships Stat */}
                 <div style={{
-                  background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.7) 0%, rgba(3, 22, 45, 0.9) 100%)',
-                  border: '1.5px solid rgba(56, 189, 248, 0.35)',
-                  borderRadius: '12px',
-                  padding: '12px 14px',
+                  background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.78) 0%, rgba(3, 22, 45, 0.94) 100%)',
+                  border: '1.5px solid rgba(56, 189, 248, 0.45)',
+                  borderRadius: '14px',
+                  padding: '14px 16px',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '12px',
-                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(56, 189, 248, 0.08)'
+                  gap: '14px',
+                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(56, 189, 248, 0.1)'
                 }}>
-                  <span style={{ fontSize: '36px', filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>⛵</span>
-                  <div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold' }}>الأسطول الحقيقي</div>
-                    <div style={{ fontSize: '15px', fontWeight: '900', color: '#c084fc' }}>
+                  <span style={{ fontSize: '42px', flexShrink: 0, filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>⛵</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '14px', color: '#cbd5e1', fontWeight: '800' }}>الأسطول الحقيقي</div>
+                    <div style={{ fontSize: '18px', fontWeight: '900', color: '#c084fc', marginTop: '2px' }}>
                       {getInspectedPlayerShips(inspectedPlayer).filter((s: any) => s.exists !== false).length} سفن نشطة
                     </div>
                   </div>
@@ -13767,10 +13767,10 @@ export default function App() {
               {/* Action Buttons Row */}
               <div style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
                 gap: '10px',
-                borderTop: '1.5px solid rgba(56, 189, 248, 0.25)',
-                borderBottom: '1.5px solid rgba(56, 189, 248, 0.25)',
+                borderTop: '1.5px solid rgba(56, 189, 248, 0.3)',
+                borderBottom: '1.5px solid rgba(56, 189, 248, 0.3)',
                 padding: '14px 0'
               }}>
                 <button 
@@ -13784,11 +13784,11 @@ export default function App() {
                   style={{
                     background: 'linear-gradient(to bottom, #0284c7, #0369a1)',
                     border: '1.5px solid #38bdf8',
-                    borderRadius: '10px',
-                    padding: '10px',
+                    borderRadius: '12px',
+                    padding: '13px 12px',
                     color: '#fff',
-                    fontWeight: 'bold',
-                    fontSize: '12.5px',
+                    fontWeight: '900',
+                    fontSize: '15.5px',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -13797,7 +13797,7 @@ export default function App() {
                     boxShadow: '0 4px 12px rgba(2, 132, 199, 0.4)'
                   }}
                 >
-                  <span style={{ fontSize: '20px' }}>⚓</span> زيارة الميناء والسفن
+                  <span style={{ fontSize: '23px' }}>⚓</span> زيارة الميناء والسفن
                 </button>
 
                 <button 
@@ -13814,11 +13814,11 @@ export default function App() {
                   style={{
                     background: 'linear-gradient(to bottom, #7c3aed, #6d28d9)',
                     border: '1.5px solid #a78bfa',
-                    borderRadius: '10px',
-                    padding: '10px',
+                    borderRadius: '12px',
+                    padding: '13px 12px',
                     color: '#fff',
-                    fontWeight: 'bold',
-                    fontSize: '13px',
+                    fontWeight: '900',
+                    fontSize: '15.5px',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -13827,7 +13827,7 @@ export default function App() {
                     boxShadow: '0 4px 12px rgba(124, 58, 237, 0.4)'
                   }}
                 >
-                  <span style={{ fontSize: '20px' }}>💬</span> رسالة
+                  <span style={{ fontSize: '23px' }}>💬</span> رسالة
                 </button>
 
                 <button 
@@ -13837,11 +13837,11 @@ export default function App() {
                   style={{
                     background: 'linear-gradient(to bottom, #059669, #047857)',
                     border: '1.5px solid #34d399',
-                    borderRadius: '10px',
-                    padding: '10px',
+                    borderRadius: '12px',
+                    padding: '13px 12px',
                     color: '#fff',
-                    fontWeight: 'bold',
-                    fontSize: '13px',
+                    fontWeight: '900',
+                    fontSize: '15.5px',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -13850,23 +13850,23 @@ export default function App() {
                     boxShadow: '0 4px 12px rgba(5, 150, 105, 0.4)'
                   }}
                 >
-                  <span style={{ fontSize: '20px' }}>➕</span> إضافة صديق
+                  <span style={{ fontSize: '23px' }}>➕</span> إضافة صديق
                 </button>
               </div>
 
               {/* Alliance Section */}
               <div style={{
-                background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.6) 0%, rgba(3, 22, 45, 0.8) 100%)',
-                border: '1.5px solid rgba(56, 189, 248, 0.35)',
-                borderRadius: '12px',
-                padding: '14px',
+                background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.68) 0%, rgba(3, 22, 45, 0.88) 100%)',
+                border: '1.5px solid rgba(56, 189, 248, 0.42)',
+                borderRadius: '14px',
+                padding: '16px',
                 boxShadow: '0 4px 14px rgba(0,0,0,0.4)'
               }}>
-                <h4 style={{ color: '#38bdf8', fontSize: '14px', fontWeight: '900', margin: '0 0 8px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span style={{ fontSize: '18px' }}>🏴‍☠️</span> التحالف البحري الحالي
+                <h4 style={{ color: '#38bdf8', fontSize: '17px', fontWeight: '900', margin: '0 0 10px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontSize: '22px' }}>🏴‍☠️</span> التحالف البحري الحالي
                 </h4>
-                <p style={{ color: '#e2e8f0', fontSize: '13px', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span style={{ fontSize: '26px', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.6))' }}>🛡️</span>
+                <p style={{ color: '#f1f5f9', fontSize: '15.5px', fontWeight: '700', margin: 0, display: 'flex', alignItems: 'center', gap: '12px', lineHeight: 1.5 }}>
+                  <span style={{ fontSize: '30px', flexShrink: 0, filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.6))' }}>🛡️</span>
                   <span>
                     {inspectedPlayer.tribeName
                       ? `عضو في تحالف [${inspectedPlayer.tribeName}]`
@@ -13879,14 +13879,14 @@ export default function App() {
               <div style={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '10px'
+                gap: '12px'
               }}>
-                <h4 style={{ color: '#38bdf8', fontSize: '14.5px', fontWeight: '900', margin: '4px 0 2px 0', borderBottom: '1.5px solid rgba(56, 189, 248, 0.25)', paddingBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '20px' }}>🚢</span> أسطول سفن القبطان النشطة
+                <h4 style={{ color: '#38bdf8', fontSize: '17.5px', fontWeight: '900', margin: '4px 0 2px 0', borderBottom: '1.5px solid rgba(56, 189, 248, 0.3)', paddingBottom: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontSize: '24px' }}>🚢</span> أسطول سفن القبطان النشطة
                 </h4>
                 
                 {getInspectedPlayerShips(inspectedPlayer).filter((s: any) => s.exists).length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '18px', color: '#94a3b8', background: 'rgba(8, 47, 85, 0.4)', border: '1.5px dashed rgba(56, 189, 248, 0.3)', borderRadius: '12px', fontSize: '13px' }}>
+                  <div style={{ textAlign: 'center', padding: '20px', color: '#cbd5e1', background: 'rgba(8, 47, 85, 0.45)', border: '1.5px dashed rgba(56, 189, 248, 0.35)', borderRadius: '14px', fontSize: '15.5px', fontWeight: '700' }}>
                     ⚠️ القبطان لا يملك أي سفن نشطة في الوقت الحالي.
                   </div>
                 ) : (
@@ -13894,21 +13894,21 @@ export default function App() {
                     <div 
                       key={index}
                       style={{
-                        background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.7) 0%, rgba(3, 22, 45, 0.9) 100%)',
-                        border: '1.5px solid rgba(56, 189, 248, 0.35)',
+                        background: 'linear-gradient(135deg, rgba(8, 47, 85, 0.78) 0%, rgba(3, 22, 45, 0.94) 100%)',
+                        border: '1.5px solid rgba(56, 189, 248, 0.45)',
                         borderRadius: '14px',
-                        padding: '12px 16px',
+                        padding: '14px 16px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        boxShadow: '0 4px 14px rgba(0,0,0,0.4), inset 0 0 10px rgba(56, 189, 248, 0.08)'
+                        boxShadow: '0 4px 14px rgba(0,0,0,0.4), inset 0 0 10px rgba(56, 189, 248, 0.1)'
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                        <span style={{ fontSize: '46px', filter: 'drop-shadow(0 0 12px rgba(56, 189, 248, 0.4))' }}>{ship.imgEmoji || '🛶'}</span>
+                        <span style={{ fontSize: '52px', flexShrink: 0, filter: 'drop-shadow(0 0 12px rgba(56, 189, 248, 0.45))' }}>{ship.imgEmoji || '🛶'}</span>
                         <div>
-                          <div style={{ fontWeight: '900', color: '#ffffff', fontSize: '15px' }}>{ship.name}</div>
-                          <div style={{ fontSize: '11.5px', color: '#93c5fd', marginTop: '3px', fontWeight: '500' }}>
+                          <div style={{ fontWeight: '900', color: '#ffffff', fontSize: '18px' }}>{ship.name}</div>
+                          <div style={{ fontSize: '14.5px', color: '#bae6fd', marginTop: '4px', fontWeight: '700', lineHeight: 1.5 }}>
                             المستوى: {ship.level} • قوة تدمير السفن: {ship.power || 5} • السعة: {getShipBaseCapacity(ship).toLocaleString()} • الطاقة: {getShipMaxHeart(ship).toLocaleString()}
                           </div>
                         </div>

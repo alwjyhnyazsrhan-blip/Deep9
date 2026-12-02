@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Anchor, Copy, Check, X, Crown } from 'lucide-react';
+import { Anchor } from 'lucide-react';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
 
 export function formatCombatPower(val: number): string {
@@ -89,8 +89,6 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     leaderboardFilter === 'gems' ? 'gems' : leaderboardFilter === 'xp' || leaderboardFilter === 'boom' ? 'boom' : 'gold';
 
   const [activeCategory, setActiveCategory] = useState<LeaderboardCategory>(initialCategory);
-  const [selectedCard, setSelectedCard] = useState<{ player: any; rank: number } | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const handleSelectCategory = (cat: LeaderboardCategory) => {
     setActiveCategory(cat);
@@ -166,21 +164,6 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const formatFullNumber = (val: number): string => {
     if (!val || isNaN(val)) return '0';
     return Math.floor(val).toLocaleString('en-US');
-  };
-
-  const handleCopyFullNumber = async (player: any, val: number) => {
-    const text = formatFullNumber(val);
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-      }
-    } catch {
-      // Clipboard fallback ignored cleanly
-    }
-    setCopiedId(player.id);
-    setTimeout(() => {
-      setCopiedId((prev) => (prev === player.id ? null : prev));
-    }, 1800);
   };
 
   const top1 = rankedPlayers[0];
@@ -381,7 +364,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               {top1 && (
                 <button
                   type="button"
-                  onClick={() => setSelectedCard({ player: top1, rank: 1 })}
+                  onClick={() => {
+                    if (!top1.isCurrentUser) handleOpenProfile(top1);
+                  }}
                   className="w-full text-right rounded-3xl border-2 border-amber-400/80 p-5 sm:p-6 transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] cursor-pointer shadow-[0_8px_28px_rgba(245,158,11,0.22)]"
                   style={{
                     background:
@@ -427,7 +412,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               {top2 && (
                 <button
                   type="button"
-                  onClick={() => setSelectedCard({ player: top2, rank: 2 })}
+                  onClick={() => {
+                    if (!top2.isCurrentUser) handleOpenProfile(top2);
+                  }}
                   className="w-full text-right rounded-3xl border-2 border-slate-400/50 px-5 py-4 flex items-center justify-between gap-4 transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] cursor-pointer shadow-xl"
                   style={{
                     background:
@@ -467,7 +454,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               {top3 && (
                 <button
                   type="button"
-                  onClick={() => setSelectedCard({ player: top3, rank: 3 })}
+                  onClick={() => {
+                    if (!top3.isCurrentUser) handleOpenProfile(top3);
+                  }}
                   className="w-full text-right rounded-3xl border-2 border-amber-700/70 px-5 py-4 flex items-center justify-between gap-4 transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] cursor-pointer shadow-xl"
                   style={{
                     background:
@@ -510,7 +499,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               {top2 ? (
                 <button
                   type="button"
-                  onClick={() => setSelectedCard({ player: top2, rank: 2 })}
+                  onClick={() => {
+                    if (!top2.isCurrentUser) handleOpenProfile(top2);
+                  }}
                   className="rounded-3xl border-2 border-slate-400/55 p-3.5 sm:p-4 flex flex-col items-center justify-between min-h-[215px] sm:min-h-[235px] transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-xl"
                   style={{
                     background:
@@ -545,7 +536,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               {top1 ? (
                 <button
                   type="button"
-                  onClick={() => setSelectedCard({ player: top1, rank: 1 })}
+                  onClick={() => {
+                    if (!top1.isCurrentUser) handleOpenProfile(top1);
+                  }}
                   className={`rounded-3xl border-2 ${
                     activeCategory === 'boom' ? 'border-red-500/85 shadow-[0_0_28px_rgba(239,68,68,0.32)]' : 'border-amber-400/85 shadow-[0_0_28px_rgba(245,158,11,0.28)]'
                   } p-4 sm:p-5 flex flex-col items-center justify-between min-h-[250px] sm:min-h-[275px] transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] cursor-pointer relative`}
@@ -589,7 +582,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               {top3 ? (
                 <button
                   type="button"
-                  onClick={() => setSelectedCard({ player: top3, rank: 3 })}
+                  onClick={() => {
+                    if (!top3.isCurrentUser) handleOpenProfile(top3);
+                  }}
                   className="rounded-3xl border-2 border-amber-700/70 p-3.5 sm:p-4 flex flex-col items-center justify-between min-h-[215px] sm:min-h-[235px] transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-xl"
                   style={{
                     background:
@@ -648,7 +643,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   <button
                     key={player.id || idx}
                     type="button"
-                    onClick={() => setSelectedCard({ player, rank })}
+                    onClick={() => {
+                      if (!player.isCurrentUser) handleOpenProfile(player);
+                    }}
                     className={`w-full flex items-center justify-between gap-3.5 px-5 py-4 text-right transition-colors duration-150 hover:bg-slate-800/55 active:bg-slate-800/85 cursor-pointer ${
                       player.isCurrentUser ? 'bg-amber-950/25' : ''
                     }`}
@@ -695,7 +692,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
           {/* Table Hint Footer */}
           <div className="px-5 py-3.5 border-t-2 border-slate-800/80 bg-[#0a1322]/95 text-center text-sm sm:text-base text-slate-300 font-bold">
-            👆 اضغط على أي لاعب لعرض بطاقته الشخصية ونسخ رقمه بالكامل
+            👆 اضغط على أي لاعب لزيارة مينائه
           </div>
         </div>
 
@@ -711,139 +708,6 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </button>
         </div>
       </div>
-
-      {/* 7. PLAYER QUICK CARD MODAL (on clicking any player) */}
-      {selectedCard && (
-        <div
-          className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-          onClick={() => setSelectedCard(null)}
-        >
-          <div
-            className="w-full max-w-[480px] rounded-3xl border-2 border-slate-600/80 bg-[#121e31] p-7 sm:p-8 shadow-2xl relative flex flex-col items-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Close X button */}
-            <button
-              type="button"
-              onClick={() => setSelectedCard(null)}
-              aria-label="إغلاق"
-              className="absolute top-5 left-5 w-10 h-10 rounded-full bg-slate-800/95 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            {/* Centered Avatar */}
-            <div
-              className={`w-28 h-28 rounded-3xl bg-[#0a1322] border-2 ${
-                selectedCard.rank === 1
-                  ? 'border-amber-400'
-                  : activeCategory === 'gems'
-                  ? 'border-sky-400/80'
-                  : activeCategory === 'boom'
-                  ? 'border-red-500/80'
-                  : 'border-slate-500'
-              } flex items-center justify-center overflow-hidden shadow-xl mt-1 mb-4`}
-            >
-              {renderPlayerAvatar(selectedCard.player.avatar, 'text-5xl')}
-            </div>
-
-            {/* Rank & Category Pill */}
-            <div
-              className={`px-5 py-1.5 rounded-full text-sm sm:text-base font-black border-2 mb-3 ${
-                activeCategory === 'gold'
-                  ? 'bg-amber-950/75 border-amber-500/55 text-amber-300'
-                  : activeCategory === 'gems'
-                  ? 'bg-sky-950/75 border-sky-400/55 text-sky-300'
-                  : 'bg-red-950/75 border-red-500/55 text-red-300'
-              }`}
-            >
-              المركز #{selectedCard.rank} • {categoryMeta.modalTag}
-            </div>
-
-            {/* Player Name */}
-            <h3 className="text-3xl sm:text-4xl font-black text-white text-center leading-snug">
-              {selectedCard.player.username}
-            </h3>
-            <p className="text-sm sm:text-base text-slate-400 font-bold mt-1 mb-5">
-              {categoryMeta.modalSubtitle}
-            </p>
-
-            {/* Full Exact Number Box + Copy Button */}
-            <div className="w-full rounded-2xl bg-[#0b1423] border-2 border-slate-700/85 p-5 flex flex-col items-center gap-3 mb-4">
-              <span className="text-sm sm:text-base text-slate-300 font-bold">
-                {categoryMeta.columnLabel}
-              </span>
-              <div className="flex items-center justify-center gap-2.5 max-w-full">
-                <span className={`text-2xl sm:text-3xl font-black tabular-nums break-all text-center ${categoryMeta.pillText}`}>
-                  {formatFullNumber(getMetricValue(selectedCard.player))}
-                </span>
-                <span className="text-2xl sm:text-3xl shrink-0">{categoryMeta.icon}</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleCopyFullNumber(selectedCard.player, getMetricValue(selectedCard.player))}
-                className="px-5 py-2.5 rounded-xl bg-slate-800/95 hover:bg-slate-700 border border-slate-600/80 text-slate-100 text-sm sm:text-base font-black flex items-center gap-2 cursor-pointer transition-colors"
-              >
-                {copiedId === selectedCard.player.id ? (
-                  <>
-                    <Check className="w-4 h-4 text-emerald-400" />
-                    <span className="text-emerald-300">تم نسخ الرقم بالكامل</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4 text-slate-300" />
-                    <span>نسخ الرقم بالكامل</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Country & Clan Grid */}
-            <div className="w-full grid grid-cols-2 gap-3 mb-5">
-              <div className="rounded-2xl bg-[#0b1423] border border-slate-700/75 p-3.5 text-center">
-                <div className="text-xs sm:text-sm text-slate-400 font-bold mb-1">القبيلة</div>
-                <div className="text-base sm:text-lg font-black text-slate-100 truncate">
-                  {selectedCard.player.clan || '-'}
-                </div>
-              </div>
-              <div className="rounded-2xl bg-[#0b1423] border border-slate-700/75 p-3.5 text-center">
-                <div className="text-xs sm:text-sm text-slate-400 font-bold mb-1">الدولة</div>
-                <div className="text-base sm:text-lg font-black text-slate-100 flex items-center justify-center gap-1.5 truncate">
-                  <span>{selectedCard.player.countryFlag}</span>
-                  <span>{selectedCard.player.countryName}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Primary Close Card Button + Optional Harbor Visit Action */}
-            <div className="w-full flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={() => setSelectedCard(null)}
-                className={`w-full py-4 rounded-2xl font-black text-lg sm:text-xl shadow-xl cursor-pointer transition-all active:scale-[0.98] ${categoryMeta.buttonBg}`}
-              >
-                إغلاق البطاقة
-              </button>
-
-              {!selectedCard.player.isCurrentUser && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = selectedCard.player;
-                    setSelectedCard(null);
-                    handleOpenProfile(target);
-                  }}
-                  className="w-full py-3 rounded-2xl font-bold text-base text-sky-300 bg-[#0b1423] hover:bg-slate-800/85 border border-sky-500/35 flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                >
-                  <Crown className="w-4 h-4 text-amber-400" />
-                  <span>زيارة ميناء اللاعب</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

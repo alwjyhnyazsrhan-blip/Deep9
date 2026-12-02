@@ -152,17 +152,17 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: '500px',
-          maxHeight: '90dvh',
+          maxWidth: '580px',
+          maxHeight: '92dvh',
           overflowY: 'auto',
           overflowX: 'hidden',
           overscrollBehaviorX: 'none',
           touchAction: 'pan-y',
           background: 'linear-gradient(180deg, #0b1829 0%, #06101c 100%)',
           border: '2px solid #c98650',
-          borderRadius: '20px',
+          borderRadius: '22px',
           boxShadow: '0 24px 60px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 215, 160, 0.2)',
-          padding: '20px',
+          padding: '22px',
           color: '#f8fafc',
         }}
       >
@@ -172,16 +172,16 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderBottom: '1px solid rgba(201, 134, 80, 0.3)',
-            paddingBottom: '12px',
-            marginBottom: '16px',
+            borderBottom: '1px solid rgba(201, 134, 80, 0.35)',
+            paddingBottom: '14px',
+            marginBottom: '18px',
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '900', color: '#fde68a' }}>
+            <h2 style={{ margin: 0, fontSize: '23px', fontWeight: '900', color: '#fde68a' }}>
               تغيير صورة البروفايل
             </h2>
-            <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#94a3b8' }}>
+            <p style={{ margin: '4px 0 0', fontSize: '14.5px', fontWeight: '700', color: '#cbd5e1' }}>
               ارفع صورتك الشخصية أو اختر أي صورة تناسبك
             </p>
           </div>
@@ -190,15 +190,16 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
             onClick={onClose}
             aria-label="إغلاق"
             style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '10px',
-              border: '1px solid rgba(201, 134, 80, 0.45)',
-              background: 'rgba(15, 23, 42, 0.9)',
+              width: '42px',
+              height: '42px',
+              borderRadius: '12px',
+              border: '1.5px solid rgba(201, 134, 80, 0.55)',
+              background: 'rgba(15, 23, 42, 0.95)',
               color: '#f8fafc',
-              fontSize: '18px',
+              fontSize: '20px',
               fontWeight: 'bold',
               cursor: 'pointer',
+              flexShrink: 0,
             }}
           >
             ✕
@@ -210,19 +211,19 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '16px',
-            background: 'rgba(15, 23, 42, 0.72)',
-            border: '1px solid rgba(201, 134, 80, 0.35)',
-            borderRadius: '14px',
-            padding: '12px 16px',
-            marginBottom: '16px',
+            gap: '18px',
+            background: 'rgba(15, 23, 42, 0.78)',
+            border: '1.5px solid rgba(201, 134, 80, 0.4)',
+            borderRadius: '16px',
+            padding: '14px 18px',
+            marginBottom: '18px',
           }}
         >
           <div
             style={{
               position: 'relative',
-              width: '86px',
-              height: '100px',
+              width: '96px',
+              height: '112px',
               flexShrink: 0,
             }}
           >
@@ -257,7 +258,7 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
                       style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                     />
                   ) : (
-                    <span style={{ fontSize: '36px', lineHeight: 1 }}>{currentAvatar}</span>
+                    <span style={{ fontSize: '42px', lineHeight: 1 }}>{currentAvatar}</span>
                   )}
                 </div>
                 <img
@@ -290,7 +291,7 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
               <span
                 style={{
                   fontFamily: 'Georgia, "Times New Roman", serif',
-                  fontSize: level >= 100 ? '11px' : '14px',
+                  fontSize: level >= 100 ? '13px' : '16px',
                   fontWeight: '900',
                   color: '#ffffff',
                   textShadow:
@@ -304,8 +305,8 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
 
           <div style={{ minWidth: 0, flex: 1 }}>
             {!isEditingName ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <div style={{ fontSize: '18px', fontWeight: '900', color: '#fef08a', wordBreak: 'break-word' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <div style={{ fontSize: '21px', fontWeight: '900', color: '#fef08a', wordBreak: 'break-word' }}>
                   @{username || '—'}
                 </div>
                 {onUpdateUsername && (
@@ -317,12 +318,12 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
                       setIsEditingName(true);
                     }}
                     style={{
-                      padding: '3px 9px',
-                      borderRadius: '8px',
-                      border: '1px solid rgba(251, 191, 36, 0.5)',
-                      background: 'rgba(217, 119, 6, 0.2)',
+                      padding: '5px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid rgba(251, 191, 36, 0.55)',
+                      background: 'rgba(217, 119, 6, 0.25)',
                       color: '#fde68a',
-                      fontSize: '11px',
+                      fontSize: '13.5px',
                       fontWeight: '800',
                       cursor: 'pointer',
                     }}
@@ -332,7 +333,7 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
                 )}
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                   <input
                     type="text"
@@ -343,12 +344,12 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
                     style={{
                       flex: 1,
                       minWidth: 0,
-                      padding: '6px 10px',
-                      borderRadius: '8px',
+                      padding: '8px 12px',
+                      borderRadius: '10px',
                       border: '1.5px solid #fbbf24',
                       background: '#091322',
                       color: '#fef08a',
-                      fontSize: '14px',
+                      fontSize: '15px',
                       fontWeight: '800',
                       outline: 'none',
                     }}
@@ -358,12 +359,12 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
                     disabled={isSavingName}
                     onClick={handleSaveName}
                     style={{
-                      padding: '6px 12px',
-                      borderRadius: '8px',
+                      padding: '8px 14px',
+                      borderRadius: '10px',
                       border: 'none',
                       background: '#16a34a',
                       color: '#fff',
-                      fontSize: '12px',
+                      fontSize: '14px',
                       fontWeight: '900',
                       cursor: isSavingName ? 'wait' : 'pointer',
                     }}
@@ -378,12 +379,12 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
                       setNameError(null);
                     }}
                     style={{
-                      padding: '6px 10px',
-                      borderRadius: '8px',
-                      border: '1px solid rgba(148,163,184,0.35)',
-                      background: 'rgba(15,23,42,0.8)',
-                      color: '#cbd5e1',
-                      fontSize: '12px',
+                      padding: '8px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid rgba(148,163,184,0.4)',
+                      background: 'rgba(15,23,42,0.85)',
+                      color: '#e2e8f0',
+                      fontSize: '14px',
                       fontWeight: '800',
                       cursor: 'pointer',
                     }}
@@ -392,11 +393,11 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
                   </button>
                 </div>
                 {nameError && (
-                  <div style={{ fontSize: '11px', color: '#fca5a5', fontWeight: '700' }}>{nameError}</div>
+                  <div style={{ fontSize: '13px', color: '#fca5a5', fontWeight: '700' }}>{nameError}</div>
                 )}
               </div>
             )}
-            <div style={{ fontSize: '13px', color: '#93c5fd', fontWeight: '700', marginTop: '4px' }}>
+            <div style={{ fontSize: '15.5px', color: '#bae6fd', fontWeight: '800', marginTop: '6px' }}>
               {pirateClass || 'صياد البحار'} • مستوى {level}
             </div>
           </div>
@@ -410,30 +411,30 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
           onChange={handleFileChange}
           style={{ display: 'none' }}
         />
-        <div style={{ display: 'flex', gap: '10px', marginBottom: '14px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isProcessing}
             style={{
               flex: 1,
-              minWidth: '180px',
-              padding: '12px 16px',
-              borderRadius: '12px',
+              minWidth: '200px',
+              padding: '14px 18px',
+              borderRadius: '14px',
               border: '1.5px solid #fbbf24',
               background: 'linear-gradient(135deg, #b45309 0%, #d97706 100%)',
               color: '#ffffff',
-              fontSize: '15px',
+              fontSize: '17px',
               fontWeight: '900',
               cursor: isProcessing ? 'wait' : 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '8px',
+              gap: '10px',
               boxShadow: '0 6px 18px rgba(180, 83, 9, 0.4)',
             }}
           >
-            <span>📷</span>
+            <span style={{ fontSize: '20px' }}>📷</span>
             <span>{isProcessing ? 'جاري تجهيز الصورة...' : 'رفع صورتك الشخصية من الجهاز'}</span>
           </button>
 
@@ -442,24 +443,24 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
               type="button"
               onClick={() => onSelectAvatar(googlePhotoUrl, true)}
               style={{
-                padding: '12px 14px',
-                borderRadius: '12px',
+                padding: '14px 16px',
+                borderRadius: '14px',
                 border: '1.5px solid #38bdf8',
-                background: 'rgba(14, 116, 144, 0.35)',
-                color: '#e0f2fe',
-                fontSize: '13px',
+                background: 'rgba(14, 116, 144, 0.42)',
+                color: '#f0f9ff',
+                fontSize: '15.5px',
                 fontWeight: '800',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
+                gap: '10px',
               }}
             >
               <img
                 src={googlePhotoUrl}
                 alt="صورة جوجل"
                 referrerPolicy="no-referrer"
-                style={{ width: '24px', height: '24px', borderRadius: '50%', objectFit: 'cover' }}
+                style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover' }}
               />
               <span>صورة حساب جوجل</span>
             </button>
@@ -469,13 +470,13 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
         {uploadError && (
           <div
             style={{
-              marginBottom: '12px',
-              padding: '8px 12px',
-              borderRadius: '10px',
-              background: 'rgba(239, 68, 68, 0.16)',
+              marginBottom: '14px',
+              padding: '10px 14px',
+              borderRadius: '12px',
+              background: 'rgba(239, 68, 68, 0.18)',
               border: '1px solid #ef4444',
               color: '#fecaca',
-              fontSize: '12px',
+              fontSize: '14px',
               fontWeight: '700',
             }}
           >
@@ -484,15 +485,15 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
         )}
 
         {/* Ready Portraits + Default Icon */}
-        <div style={{ marginBottom: '16px' }}>
-          <div style={{ fontSize: '13px', fontWeight: '800', color: '#cbd5e1', marginBottom: '10px' }}>
+        <div style={{ marginBottom: '18px' }}>
+          <div style={{ fontSize: '16px', fontWeight: '900', color: '#f1f5f9', marginBottom: '12px' }}>
             أو اختر من الصور الجاهزة:
           </div>
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))',
-              gap: '10px',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))',
+              gap: '12px',
             }}
           >
             {/* Default Silhouette Option */}
@@ -500,23 +501,23 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
               type="button"
               onClick={() => onSelectAvatar('default', false)}
               style={{
-                padding: '8px 4px',
-                borderRadius: '12px',
-                border: showDefaultSilhouette ? '2px solid #fbbf24' : '1px solid rgba(148, 163, 184, 0.3)',
-                background: showDefaultSilhouette ? 'rgba(217, 119, 6, 0.22)' : 'rgba(15, 23, 42, 0.7)',
+                padding: '10px 6px',
+                borderRadius: '14px',
+                border: showDefaultSilhouette ? '2px solid #fbbf24' : '1px solid rgba(148, 163, 184, 0.35)',
+                background: showDefaultSilhouette ? 'rgba(217, 119, 6, 0.25)' : 'rgba(15, 23, 42, 0.78)',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: '4px',
+                gap: '6px',
               }}
             >
               <img
                 src="/assets/profile_hex_default.png"
                 alt="الافتراضية"
-                style={{ width: '48px', height: '54px', objectFit: 'contain' }}
+                style={{ width: '62px', height: '66px', objectFit: 'contain' }}
               />
-              <span style={{ fontSize: '11px', color: '#e2e8f0', fontWeight: '700' }}>الافتراضية</span>
+              <span style={{ fontSize: '13px', color: '#f8fafc', fontWeight: '800' }}>الافتراضية</span>
             </button>
 
             {READY_PORTRAITS.map((item) => {
@@ -527,33 +528,33 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
                   type="button"
                   onClick={() => onSelectAvatar(item.src, true)}
                   style={{
-                    padding: '6px 4px',
-                    borderRadius: '12px',
-                    border: selected ? '2px solid #fbbf24' : '1px solid rgba(148, 163, 184, 0.3)',
-                    background: selected ? 'rgba(217, 119, 6, 0.22)' : 'rgba(15, 23, 42, 0.7)',
+                    padding: '10px 6px',
+                    borderRadius: '14px',
+                    border: selected ? '2px solid #fbbf24' : '1px solid rgba(148, 163, 184, 0.35)',
+                    background: selected ? 'rgba(217, 119, 6, 0.25)' : 'rgba(15, 23, 42, 0.78)',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: '4px',
+                    gap: '6px',
                   }}
                 >
                   <img
                     src={item.src}
                     alt={item.label}
                     style={{
-                      width: '50px',
-                      height: '50px',
-                      borderRadius: '10px',
+                      width: '66px',
+                      height: '66px',
+                      borderRadius: '12px',
                       objectFit: 'cover',
-                      border: '1px solid rgba(251, 191, 36, 0.35)',
+                      border: '1.5px solid rgba(251, 191, 36, 0.45)',
                     }}
                   />
                   <span
                     style={{
-                      fontSize: '10px',
-                      color: '#e2e8f0',
-                      fontWeight: '700',
+                      fontSize: '13px',
+                      color: '#f8fafc',
+                      fontWeight: '800',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -569,11 +570,11 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
         </div>
 
         {/* Classic Naval Symbols */}
-        <div style={{ marginBottom: '18px' }}>
-          <div style={{ fontSize: '13px', fontWeight: '800', color: '#cbd5e1', marginBottom: '8px' }}>
+        <div style={{ marginBottom: '20px' }}>
+          <div style={{ fontSize: '16px', fontWeight: '900', color: '#f1f5f9', marginBottom: '10px' }}>
             رموز القراصنة:
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
             {NAVAL_SYMBOLS.map((sym) => {
               const selected = !showDefaultSilhouette && currentAvatar === sym;
               return (
@@ -582,12 +583,12 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
                   type="button"
                   onClick={() => onSelectAvatar(sym, true)}
                   style={{
-                    width: '44px',
-                    height: '44px',
-                    borderRadius: '10px',
-                    border: selected ? '2px solid #fbbf24' : '1px solid rgba(148, 163, 184, 0.3)',
-                    background: selected ? 'rgba(217, 119, 6, 0.25)' : 'rgba(15, 23, 42, 0.75)',
-                    fontSize: '24px',
+                    width: '54px',
+                    height: '54px',
+                    borderRadius: '12px',
+                    border: selected ? '2px solid #fbbf24' : '1px solid rgba(148, 163, 184, 0.35)',
+                    background: selected ? 'rgba(217, 119, 6, 0.28)' : 'rgba(15, 23, 42, 0.82)',
+                    fontSize: '30px',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -607,12 +608,12 @@ export const ProfileAvatarModal: React.FC<ProfileAvatarModalProps> = ({
           onClick={onClose}
           style={{
             width: '100%',
-            padding: '12px',
-            borderRadius: '12px',
-            border: '1px solid rgba(56, 189, 248, 0.5)',
+            padding: '14px',
+            borderRadius: '14px',
+            border: '1.5px solid rgba(56, 189, 248, 0.65)',
             background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
             color: '#ffffff',
-            fontSize: '16px',
+            fontSize: '18px',
             fontWeight: '900',
             cursor: 'pointer',
           }}
