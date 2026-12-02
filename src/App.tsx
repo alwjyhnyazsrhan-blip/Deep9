@@ -37,7 +37,6 @@ import PirateShop from './components/PirateShop';
 import InventoryComponent from './components/InventoryComponent';
 import CrewTavernModal from './components/CrewTavernModal';
 import ParticlesEffect from './components/ParticlesEffect';
-import { InGameNotificationBanner } from './components/InGameNotificationBanner';
 import { BombingTickerAndModal, GlobalBombingEvent, BombingWeaponType } from './components/BombingTickerAndModal';
 import { HarborWoodenSign, HarborSignData } from './components/HarborWoodenSign';
 import { playNotificationSound, setNotificationAudioState } from './utils/notificationSound';
@@ -966,35 +965,27 @@ export default function App() {
     }
   };
 
-  // Queue listener effect: when currentNotification is null and queue has items, advance queue cleanly outside render
+  // Floating pop-up banner disabled permanently per user request
   useEffect(() => {
-    if (!currentNotification && notificationQueue.length > 0) {
-      const next = notificationQueue[0];
-      setNotificationQueue(prev => prev.slice(1));
-      setCurrentNotification(next);
-      triggerNotificationSound(next.type);
+    if (currentNotification) {
+      setCurrentNotification(null);
+    }
+    if (notificationQueue.length > 0) {
+      setNotificationQueue([]);
     }
   }, [currentNotification, notificationQueue.length]);
 
-  const queueNotification = useCallback((notif: GlobalNotification) => {
-    const key = notif.id || `${notif.type}_${notif.title}_${notif.message}`;
-    if (displayedNotifIds.current.has(key)) return;
-    displayedNotifIds.current.add(key);
-
-    setNotificationQueue(prev => [...prev, notif]);
+  const queueNotification = useCallback((_notif: GlobalNotification) => {
+    // Floating banner notifications are disabled
   }, []);
 
-  const showInGameBanner = (notif: GlobalNotification) => {
-    queueNotification(notif);
+  const showInGameBanner = (_notif: GlobalNotification) => {
+    // Floating banner notifications are disabled
   };
 
   const handleDismissNotification = useCallback(() => {
     setCurrentNotification(null);
   }, []);
-
-  const handleToggleNotifSound = () => {
-    setIsSfxMuted(prev => !prev);
-  };
 
   const triggerGlobalNotification = async (params: {
     type: NotificationEventType;
@@ -18967,18 +18958,6 @@ export default function App() {
 
       {/* Global Toast Notification across all tabs */}
       {renderGlobalToastOverlay()}
-
-      {/* Global In-Game Real-time Event Notification / Toast Banner */}
-      <InGameNotificationBanner
-        notification={currentNotification}
-        onDismiss={handleDismissNotification}
-        isSoundEnabled={!isSfxMuted && !isMuted}
-        onToggleSound={handleToggleNotifSound}
-        onRevenge={handleRevenge}
-        onOpenWarLog={() => setShowWarLogModal(true)}
-        onAcceptTribeInviteById={handleAcceptTribeInviteById}
-        onDeclineTribeInviteById={handleDeclineTribeInviteById}
-      />
 
       {/* War & Revenge Log Modal (سجل الغارات والانتقام والدعوم) */}
       {showWarLogModal && (

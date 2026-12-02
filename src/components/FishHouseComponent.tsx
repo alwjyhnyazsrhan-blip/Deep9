@@ -309,37 +309,39 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
       />
 
       {/* ------------------ TOP NAVIGATION HUD BAR ------------------ */}
-      {/* Notice: As requested by the user, the top-left resource bar is completely removed! */}
-      <div className="w-full px-4 py-3 flex items-center justify-between z-20 relative">
-        {/* Empty left spacer so title and top-right elements align cleanly */}
-        <div className="w-12 sm:w-20" />
-
-        {/* Right Corner Info & Exit Button (مخزن السمك 31 + السعة + زر خروج) */}
-        <div className="flex items-center gap-2.5">
-          <div 
-            className="px-3.5 py-1.5 rounded-xl border border-sky-500/40 flex flex-col items-center justify-center shadow-lg"
-            style={{
-              background: 'linear-gradient(180deg, rgba(8, 47, 85, 0.85) 0%, rgba(3, 20, 45, 0.95) 100%)',
-              boxShadow: '0 0 15px rgba(56, 189, 248, 0.25)'
-            }}
+      <div className="w-full max-w-4xl mx-auto px-3.5 sm:px-5 pt-4 pb-2 flex items-center justify-between gap-3 z-20 relative">
+        {/* Storage Level & Capacity Card */}
+        <div 
+          className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl border-2 border-sky-400/80 flex flex-col items-start justify-center shadow-xl"
+          style={{
+            background: 'linear-gradient(180deg, rgba(10, 62, 112, 0.95) 0%, rgba(4, 24, 54, 0.98) 100%)',
+            boxShadow: '0 0 20px rgba(56, 189, 248, 0.4)'
+          }}
+        >
+          <span className="text-sky-200 font-black text-base sm:text-lg leading-tight drop-shadow">
+            مخزن السمك {building.level}
+          </span>
+          <span
+            className="text-sm sm:text-base text-amber-300 font-black tabular-nums mt-0.5 drop-shadow"
+            dir="ltr"
           >
-            <span className="text-sky-300 font-black text-xs sm:text-sm">مخزن السمك {building.level}</span>
-            <span className="text-[10.5px] text-sky-100 font-bold">{totalFishCount.toLocaleString()} / {building.capacity.toLocaleString()}</span>
-          </div>
-
-          <button 
-            onClick={onClose} 
-            className="px-3 py-1.5 rounded-xl border border-amber-400/80 text-amber-300 hover:text-white flex items-center gap-1.5 text-xs sm:text-sm font-black transition-all active:scale-95 shadow-lg"
-            style={{
-              background: 'linear-gradient(180deg, #78350f 0%, #451a03 100%)',
-              boxShadow: '0 0 12px rgba(245, 158, 11, 0.3)'
-            }}
-            title="الرجوع إلى الميناء"
-          >
-            <span>خروج</span>
-            <span className="text-base">➔</span>
-          </button>
+            {totalFishCount.toLocaleString()} / {building.capacity.toLocaleString()}
+          </span>
         </div>
+
+        {/* Exit Button */}
+        <button 
+          onClick={onClose} 
+          className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl border-2 border-amber-300 text-amber-100 hover:text-white flex items-center gap-2 text-base sm:text-lg font-black transition-all active:scale-95 shadow-xl cursor-pointer shrink-0"
+          style={{
+            background: 'linear-gradient(180deg, #b45309 0%, #78350f 100%)',
+            boxShadow: '0 0 18px rgba(245, 158, 11, 0.45)'
+          }}
+          title="الرجوع إلى الميناء"
+        >
+          <span>خروج</span>
+          <span className="text-lg sm:text-xl leading-none">➔</span>
+        </button>
       </div>
 
       {/* ------------------ MAIN FISH STORAGE CONTENT (SCREEN 1) ------------------ */}
@@ -489,28 +491,31 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
           </div>
 
           {/* 3. BOTTOM CAPACITY & ACTIONS CONTROL BAR */}
-          <div className="w-full mt-auto pt-2 pb-3 flex flex-col gap-2.5">
+          <div className="w-full mt-auto pt-2 pb-3 flex flex-col gap-3">
             {/* Capacity Progress Subsection */}
             <div 
-              className="w-full px-3.5 py-2.5 rounded-xl border border-sky-500/40 flex items-center justify-between gap-3 shadow-lg"
+              className="w-full px-4 sm:px-5 py-3.5 sm:py-4 rounded-2xl border-2 border-sky-400/75 flex items-center justify-between gap-3.5 shadow-xl"
               style={{
-                background: 'linear-gradient(90deg, rgba(8, 47, 85, 0.85) 0%, rgba(3, 20, 45, 0.95) 100%)',
+                background: 'linear-gradient(90deg, rgba(12, 74, 130, 0.94) 0%, rgba(5, 28, 60, 0.98) 100%)',
+                boxShadow: '0 6px 24px rgba(14, 165, 233, 0.28)'
               }}
             >
               {/* Chest Icon in Blue Frame */}
-              <div className="w-10 h-10 rounded-lg bg-sky-950 border border-sky-400 flex items-center justify-center text-xl shadow-[0_0_10px_rgba(56,189,248,0.35)] shrink-0">
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-sky-950 border-2 border-sky-300/80 flex items-center justify-center text-2xl sm:text-3xl shadow-[0_0_14px_rgba(56,189,248,0.45)] shrink-0">
                 📦
               </div>
 
               {/* Capacity Labels & Progress Bar */}
-              <div className="flex-1 flex flex-col gap-1">
-                <div className="flex justify-between items-center text-sm font-black">
-                  <span className="text-sky-200">سعة المخزن</span>
-                  <span className="text-amber-300">{totalFishCount.toLocaleString()} / {building.capacity.toLocaleString()}</span>
+              <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                <div className="flex justify-between items-center gap-2 text-base sm:text-lg font-black">
+                  <span className="text-white drop-shadow">سعة المخزن</span>
+                  <span className="text-amber-300 tabular-nums drop-shadow" dir="ltr">
+                    {totalFishCount.toLocaleString()} / {building.capacity.toLocaleString()}
+                  </span>
                 </div>
-                <div className="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-sky-800/60 p-0.5">
+                <div className="w-full h-3.5 sm:h-4 bg-slate-950 rounded-full overflow-hidden border border-sky-400/50 p-0.5">
                   <div 
-                    className="h-full bg-gradient-to-r from-sky-400 to-cyan-300 rounded-full transition-all duration-500 shadow-[0_0_8px_rgba(56,189,248,0.8)]"
+                    className="h-full bg-gradient-to-r from-sky-400 to-cyan-300 rounded-full transition-all duration-500 shadow-[0_0_10px_rgba(56,189,248,0.9)]"
                     style={{ width: `${Math.min(100, Math.max(0, (totalFishCount / building.capacity) * 100))}%` }}
                   />
                 </div>
@@ -518,22 +523,22 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
 
               {/* Upgrade Capacity Button / Active Upgrade Status */}
               {fishStorageUpgrade ? (
-                <div className="px-3 py-2 rounded-xl font-black text-xs sm:text-sm text-amber-200 bg-amber-950/70 border border-amber-400/70 flex items-center gap-1.5 shrink-0">
+                <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl font-black text-sm sm:text-base text-amber-100 bg-amber-900/85 border-2 border-amber-400 flex items-center gap-1.5 shrink-0 shadow-[0_0_14px_rgba(245,158,11,0.35)]">
                   <span>🔨</span>
                   <span>قيد الترقية</span>
                 </div>
               ) : building.isMaxLevel ? (
-                <div className="px-3 py-2 rounded-xl font-black text-xs sm:text-sm text-amber-300 bg-amber-950/60 border border-amber-400/50 flex items-center gap-1 shrink-0">
+                <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl font-black text-sm sm:text-base text-amber-200 bg-amber-900/80 border-2 border-amber-400/75 flex items-center gap-1.5 shrink-0">
                   <span>⭐</span>
                   <span>أقصى مستوى</span>
                 </div>
               ) : (
                 <button 
                   onClick={() => setShowConfirmUpgrade(true)}
-                  className="px-3.5 py-2.5 rounded-xl font-black text-xs sm:text-sm text-slate-950 flex items-center gap-1 border border-amber-300 shadow-md transition-all active:scale-95 shrink-0 cursor-pointer"
+                  className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl font-black text-sm sm:text-base text-slate-950 flex items-center gap-1.5 border-2 border-amber-200 shadow-lg transition-all active:scale-95 shrink-0 cursor-pointer"
                   style={{
-                    background: 'linear-gradient(180deg, #f59e0b 0%, #d97706 100%)',
-                    boxShadow: '0 0 10px rgba(245, 158, 11, 0.4)'
+                    background: 'linear-gradient(180deg, #fbbf24 0%, #d97706 100%)',
+                    boxShadow: '0 0 18px rgba(245, 158, 11, 0.55)'
                   }}
                 >
                   <span>⬆️</span>
@@ -550,31 +555,31 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
               const skipGemCost = getFishHouseSkipGemCost(fishStorageUpgrade.targetLevel);
               return (
                 <div
-                  className="w-full px-3.5 py-3 rounded-xl border-2 border-amber-400/90 flex flex-col gap-2.5 shadow-xl"
+                  className="w-full px-4 sm:px-5 py-4 sm:py-5 rounded-2xl border-2 border-amber-400 flex flex-col gap-3.5 shadow-2xl"
                   style={{
-                    background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.95) 0%, rgba(2, 6, 23, 0.98) 100%)',
-                    boxShadow: '0 4px 18px rgba(245, 158, 11, 0.25)'
+                    background: 'linear-gradient(180deg, rgba(23, 37, 68, 0.97) 0%, rgba(7, 13, 29, 0.99) 100%)',
+                    boxShadow: '0 8px 28px rgba(245, 158, 11, 0.35)'
                   }}
                 >
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-amber-300 font-black text-sm sm:text-base flex items-center gap-1.5">
-                      <span>🔨</span>
+                  <div className="flex items-center justify-between gap-2.5 flex-wrap">
+                    <span className="text-amber-200 font-black text-base sm:text-lg flex items-center gap-2 drop-shadow">
+                      <span className="text-xl">🔨</span>
                       <span>جاري ترقية بيت السمك للمستوى {fishStorageUpgrade.targetLevel}</span>
                     </span>
                     <span
-                      className="px-2.5 py-1 rounded-lg border border-amber-400/50 bg-amber-950/60 text-amber-200 font-black text-xs sm:text-sm"
+                      className="px-3.5 py-1.5 rounded-xl border-2 border-amber-400/80 bg-amber-950/90 text-white font-black text-sm sm:text-base tabular-nums shadow-[0_0_12px_rgba(245,158,11,0.3)]"
                       style={{ direction: 'ltr' }}
                     >
                       ⏳ {remainingMs <= 0 ? 'تكتمل الآن...' : formatFishingCountdown(remainingMs)}
                     </span>
                   </div>
 
-                  <div className="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-700">
+                  <div className="w-full h-3.5 sm:h-4 bg-slate-950 rounded-full overflow-hidden border border-amber-400/45 p-0.5">
                     <div
                       className="h-full rounded-full transition-all duration-500"
                       style={{
                         width: `${progressPct}%`,
-                        background: 'linear-gradient(to right, #eab308, #22c55e)'
+                        background: 'linear-gradient(to right, #facc15, #22c55e)'
                       }}
                     />
                   </div>
@@ -582,14 +587,14 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
                   {remainingMs > 0 && onSkipUpgrade && (
                     <button
                       onClick={onSkipUpgrade}
-                      className="w-full py-2.5 px-4 rounded-xl font-black text-sm sm:text-base text-white border-2 border-blue-400 flex items-center justify-center gap-2.5 shadow-lg transition-all active:scale-[0.98] cursor-pointer"
+                      className="w-full py-3.5 sm:py-4 px-5 rounded-2xl font-black text-base sm:text-lg text-white border-2 border-sky-300 flex items-center justify-center gap-3 shadow-xl transition-all hover:brightness-110 active:scale-[0.98] cursor-pointer"
                       style={{
                         background: 'linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%)',
-                        boxShadow: '0 4px 14px rgba(59, 130, 246, 0.45)'
+                        boxShadow: '0 6px 22px rgba(59, 130, 246, 0.55)'
                       }}
                     >
                       <span>⚡ تخطي الوقت فوراً</span>
-                      <span className="bg-black/35 px-2.5 py-0.5 rounded-lg text-sky-200 text-xs sm:text-sm">
+                      <span className="bg-slate-950/65 border border-sky-300/60 px-3.5 py-1 rounded-xl text-sky-100 font-black text-sm sm:text-base tabular-nums">
                         💎 {skipGemCost.toLocaleString('en-US')}
                       </span>
                     </button>
