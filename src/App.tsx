@@ -2659,8 +2659,25 @@ export default function App() {
         if (shipLevel === 31) shipLevel = 30;
         const spec = SHOP_SHIPS.find(spec => spec.level === shipLevel) || SHOP_SHIPS[0];
 
+        const expectedDurationMs =
+          s.status === 'fishing' && shipLevel >= 32 && shipLevel <= 37
+            ? getShipFishingDurationMs({ ...s, level: shipLevel })
+            : s.fishingDurationMs;
+        const syncedFishingTimers =
+          s.status === 'fishing' &&
+          shipLevel >= 32 &&
+          shipLevel <= 37 &&
+          typeof s.fishingStartTime === 'number' &&
+          typeof expectedDurationMs === 'number'
+            ? {
+                fishingDurationMs: expectedDurationMs,
+                fishingEndTime: s.fishingStartTime + expectedDurationMs,
+              }
+            : {};
+
         return normalizeShipEnergyToCargo({
           ...s,
+          ...syncedFishingTimers,
           name: (shipLevel >= 1 && shipLevel <= 30) ? spec.name : (s.name || spec.name),
           level: shipLevel,
           hook: s.hook || spec.hook,
@@ -17897,7 +17914,7 @@ export default function App() {
         const activeShip = ships.find(s => s.id === (currentShipId || menu.shipId));
         const shipStatus = activeShip?.status || menu.status;
         const timerState = activeShip ? getShipFishingTimerState(activeShip, timerNow) : null;
-        const isFishingActive = shipStatus !== 'docked' && timerState && !timerState.isAutoFishing && timerState.remainingMs > 0;
+        const isFishingActive = shipStatus !== 'docked' && timerState && timerState.remainingMs > 0;
         const isReadyToCollect = shipStatus !== 'docked' && Boolean(timerState?.isReady);
 
         const handleFishingAction = () => {

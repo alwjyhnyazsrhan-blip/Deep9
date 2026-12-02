@@ -208,7 +208,7 @@ export const ShipStatusBars: React.FC<ShipStatusBarsProps> = ({
           <span
             style={{
               color: '#ffffff',
-              fontSize: '15.5px',
+              fontSize: remainingMs > 0 ? '13.5px' : '15.5px',
               fontWeight: 900,
               fontFamily: 'Cairo, sans-serif',
               lineHeight: 1,
@@ -217,7 +217,11 @@ export const ShipStatusBars: React.FC<ShipStatusBarsProps> = ({
               textShadow: '0 1px 3px rgba(0,0,0,0.95)',
             }}
           >
-            الصيد: {safeFishingPct}%
+            {isReady
+              ? 'الصيد: 100% ✅'
+              : remainingMs > 0
+                ? `${safeFishingPct}% • ${formatFishingCountdown(remainingMs)}`
+                : `الصيد: ${safeFishingPct}%`}
           </span>
         </div>
       </div>

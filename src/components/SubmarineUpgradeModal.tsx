@@ -10,6 +10,7 @@ import {
   getShipMaxHeart,
 } from '../data';
 import ShipImage from './ShipImage';
+import { getShipFishingDurationMs } from '../utils/fishingTimer';
 import {
   dispatchOptimisticFinancialTransaction,
   emitToast,
@@ -131,7 +132,7 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
 
       if (succeeded) {
         const nextEnergy = getShipMaxHeart({ ...s, level: liveNextSpec.level, cargo: liveNextSpec.cargo });
-        return {
+        const upgradedShipBase: ShipState = {
           ...s,
           name: liveNextSpec.name,
           level: liveNextSpec.level,
@@ -148,6 +149,14 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
           exists: true,
           upgradeFailStreak: 0,
         };
+        if (s.status === 'fishing') {
+          const nextDurationMs = getShipFishingDurationMs(upgradedShipBase);
+          const startAt = typeof s.fishingStartTime === 'number' && s.fishingStartTime > 0 ? s.fishingStartTime : Date.now();
+          upgradedShipBase.fishingStartTime = startAt;
+          upgradedShipBase.fishingDurationMs = nextDurationMs;
+          upgradedShipBase.fishingEndTime = startAt + nextDurationMs;
+        }
+        return upgradedShipBase;
       }
 
       return {
@@ -331,6 +340,9 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
                   <div className="text-xs text-sky-300 font-bold mt-1 tabular-nums text-center">
                     بدون الحظ: {(currentSpec?.cargo || 100000).toLocaleString('en-US')} | مع الحظ: {((currentSpec?.cargo || 100000) * 2).toLocaleString('en-US')}
                   </div>
+                  <div className="text-[11px] text-cyan-200 font-extrabold mt-0.5 tabular-nums text-center">
+                    ⏱️ وقت الصيد: {currentSpec?.durationStr || '70د'}
+                  </div>
                   {currentFishInfo && (
                     <div className="w-full mt-3 rounded-xl bg-[#081022] border border-sky-500/35 p-2 flex items-center gap-2.5 text-right">
                       <img
@@ -377,6 +389,9 @@ export const SubmarineUpgradeModal: React.FC<SubmarineUpgradeModalProps> = ({
                   </div>
                   <div className="text-xs text-emerald-300 font-bold mt-1 tabular-nums text-center">
                     بدون الحظ: {(nextSpec.cargo || 108000).toLocaleString('en-US')} | مع الحظ: {((nextSpec.cargo || 108000) * 2).toLocaleString('en-US')}
+                  </div>
+                  <div className="text-[11px] text-amber-200 font-extrabold mt-0.5 tabular-nums text-center">
+                    ⏱️ وقت الصيد: {nextSpec.durationStr}
                   </div>
                   {nextFishInfo && (
                     <div className="w-full mt-3 rounded-xl bg-[#091229] border border-amber-400/45 p-2 flex items-center gap-2.5 text-right">
