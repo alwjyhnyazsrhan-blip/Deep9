@@ -2449,6 +2449,7 @@ export default function App() {
             gems: typeof d.gems === 'number' ? d.gems : (freshPlayer.gems || 0),
             redGems: typeof d.redGems === 'number' ? d.redGems : (freshPlayer.redGems || 0),
             exp: typeof d.exp === 'number' ? d.exp : (freshPlayer.exp || 0),
+            boomPoints: typeof d.boomPoints === 'number' ? d.boomPoints : freshPlayer.boomPoints,
             ships: Array.isArray(d.ships) && d.ships.length > 0 ? d.ships : (freshPlayer.ships || []),
             shipTowerLevel: typeof d.shipTowerLevel === 'number' ? d.shipTowerLevel : (freshPlayer.shipTowerLevel || 1),
             fishStorageLevel: typeof d.fishStorageLevel === 'number' ? d.fishStorageLevel : (freshPlayer.fishStorageLevel || 1),
@@ -13759,6 +13760,31 @@ export default function App() {
                     <div style={{ fontSize: '20px', color: '#e2e8f0', fontWeight: '800' }}>الأسطول الحقيقي</div>
                     <div style={{ fontSize: '26px', fontWeight: '900', color: '#c084fc', marginTop: '4px' }}>
                       {getInspectedPlayerShips(inspectedPlayer).filter((s: any) => s.exists !== false).length} سفن نشطة
+                    </div>
+                  </div>
+                </div>
+
+                {/* BOOM Points Stat */}
+                <div style={{
+                  background: 'linear-gradient(135deg, rgba(68, 22, 24, 0.82) 0%, rgba(16, 20, 34, 0.96) 100%)',
+                  border: '2px solid rgba(248, 113, 113, 0.55)',
+                  borderRadius: '18px',
+                  padding: '18px 20px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '18px',
+                  boxShadow: '0 4px 14px rgba(0,0,0,0.5), inset 0 0 12px rgba(248, 113, 113, 0.12)'
+                }}>
+                  <span style={{ fontSize: '56px', flexShrink: 0, filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.7))' }}>🔥</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '20px', color: '#e2e8f0', fontWeight: '800' }}>نقاط التفجير BOOM</div>
+                    <div style={{ fontSize: '25px', fontWeight: '900', color: '#f87171', marginTop: '4px', wordBreak: 'break-word' }}>
+                      {(typeof inspectedPlayer.boomPoints === 'number'
+                        ? inspectedPlayer.boomPoints
+                        : typeof inspectedPlayer.boomScore === 'number'
+                        ? inspectedPlayer.boomScore
+                        : (inspectedPlayer.exp || 0)
+                      ).toLocaleString()} نقطة
                     </div>
                   </div>
                 </div>

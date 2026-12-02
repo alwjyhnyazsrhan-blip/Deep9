@@ -171,7 +171,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const top3 = rankedPlayers[2];
   const remainingPlayers = rankedPlayers.slice(3);
 
-  const hideAmountValues = activeCategory === 'gold' || activeCategory === 'gems';
+  const hideAmountValues = activeCategory === 'gold' || activeCategory === 'gems' || activeCategory === 'boom';
 
   const categoryMeta = {
     gold: {
