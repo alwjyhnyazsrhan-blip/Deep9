@@ -375,24 +375,24 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       'linear-gradient(135deg, rgba(72, 48, 14, 0.88) 0%, rgba(20, 28, 44, 0.96) 65%, rgba(14, 22, 36, 0.98) 100%)',
                   }}
                 >
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-4 min-w-0">
+                  <div className="flex items-center justify-between gap-5">
+                    <div className="flex items-center gap-5 min-w-0 flex-1">
                       <div className="relative shrink-0">
-                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-[#0b1322] border-2 border-amber-400/85 flex items-center justify-center overflow-hidden shadow-lg">
-                          {renderPlayerAvatar(top1.avatar, 'text-4xl sm:text-5xl')}
+                        <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-[#0b1322] border-2 border-amber-400/85 flex items-center justify-center overflow-hidden shadow-lg">
+                          {renderPlayerAvatar(top1.avatar, 'text-5xl sm:text-6xl')}
                         </div>
-                        <span className="absolute -top-2.5 -right-2.5 w-8 h-8 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-black text-base flex items-center justify-center border-2 border-amber-100 shadow-md">
+                        <span className="absolute -top-2.5 -right-2.5 w-9 h-9 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-black text-lg flex items-center justify-center border-2 border-amber-100 shadow-md">
                           1
                         </span>
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-2xl sm:text-3xl font-black text-white truncate">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-3">
+                          <span className="text-[36px] sm:text-[42px] leading-tight font-black text-white truncate drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
                             {top1.username}
                           </span>
-                          <span className="text-2xl shrink-0">{top1.countryFlag}</span>
+                          <span className="text-3xl shrink-0">{top1.countryFlag}</span>
                         </div>
-                        <div className="text-base sm:text-lg font-black text-amber-400 mt-1 flex items-center gap-1.5">
+                        <div className="text-xl sm:text-2xl font-black text-amber-300 mt-1.5 flex items-center gap-2">
                           <span>👑</span>
                           <span>ملك الذهب الأول</span>
                         </div>
@@ -409,29 +409,29 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   onClick={() => {
                     if (!top2.isCurrentUser) handleOpenProfile(top2);
                   }}
-                  className="w-full text-right rounded-3xl border-2 border-slate-400/50 px-5 py-4 flex items-center justify-between gap-4 transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] cursor-pointer shadow-xl"
+                  className="w-full text-right rounded-3xl border-2 border-slate-400/50 px-6 py-5 flex items-center justify-between gap-5 transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] cursor-pointer shadow-xl"
                   style={{
                     background:
                       'linear-gradient(135deg, rgba(34, 46, 66, 0.88) 0%, rgba(14, 23, 38, 0.96) 100%)',
                   }}
                 >
-                  <div className="flex items-center gap-4 min-w-0">
+                  <div className="flex items-center gap-5 min-w-0 flex-1">
                     <div className="relative shrink-0">
-                      <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#0b1322] border-2 border-slate-300/65 flex items-center justify-center overflow-hidden">
-                        {renderPlayerAvatar(top2.avatar, 'text-3xl sm:text-4xl')}
+                      <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-[#0b1322] border-2 border-slate-300/65 flex items-center justify-center overflow-hidden">
+                        {renderPlayerAvatar(top2.avatar, 'text-4xl sm:text-5xl')}
                       </div>
-                      <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-gradient-to-b from-slate-200 to-slate-400 text-slate-950 font-black text-sm flex items-center justify-center border-2 border-white shadow">
+                      <span className="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-gradient-to-b from-slate-200 to-slate-400 text-slate-950 font-black text-base flex items-center justify-center border-2 border-white shadow">
                         2
                       </span>
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl sm:text-2xl font-black text-white truncate">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-3">
+                        <span className="text-[32px] sm:text-[36px] leading-tight font-black text-white truncate drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
                           {top2.username}
                         </span>
-                        <span className="text-xl shrink-0">{top2.countryFlag}</span>
+                        <span className="text-2xl shrink-0">{top2.countryFlag}</span>
                       </div>
-                      <div className="text-sm sm:text-base font-bold text-slate-300 mt-0.5">الوصيف الفضي</div>
+                      <div className="text-lg sm:text-xl font-bold text-slate-200 mt-1">الوصيف الفضي</div>
                     </div>
                   </div>
                 </button>
@@ -444,29 +444,29 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   onClick={() => {
                     if (!top3.isCurrentUser) handleOpenProfile(top3);
                   }}
-                  className="w-full text-right rounded-3xl border-2 border-amber-700/70 px-5 py-4 flex items-center justify-between gap-4 transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] cursor-pointer shadow-xl"
+                  className="w-full text-right rounded-3xl border-2 border-amber-700/70 px-6 py-5 flex items-center justify-between gap-5 transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] cursor-pointer shadow-xl"
                   style={{
                     background:
                       'linear-gradient(135deg, rgba(62, 34, 18, 0.85) 0%, rgba(14, 22, 36, 0.96) 100%)',
                   }}
                 >
-                  <div className="flex items-center gap-4 min-w-0">
+                  <div className="flex items-center gap-5 min-w-0 flex-1">
                     <div className="relative shrink-0">
-                      <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#0b1322] border-2 border-amber-600/75 flex items-center justify-center overflow-hidden">
-                        {renderPlayerAvatar(top3.avatar, 'text-3xl sm:text-4xl')}
+                      <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-[#0b1322] border-2 border-amber-600/75 flex items-center justify-center overflow-hidden">
+                        {renderPlayerAvatar(top3.avatar, 'text-4xl sm:text-5xl')}
                       </div>
-                      <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-gradient-to-b from-amber-500 to-amber-800 text-amber-50 font-black text-sm flex items-center justify-center border-2 border-amber-300 shadow">
+                      <span className="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-gradient-to-b from-amber-500 to-amber-800 text-amber-50 font-black text-base flex items-center justify-center border-2 border-amber-300 shadow">
                         3
                       </span>
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl sm:text-2xl font-black text-white truncate">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-3">
+                        <span className="text-[32px] sm:text-[36px] leading-tight font-black text-white truncate drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
                           {top3.username}
                         </span>
-                        <span className="text-xl shrink-0">{top3.countryFlag}</span>
+                        <span className="text-2xl shrink-0">{top3.countryFlag}</span>
                       </div>
-                      <div className="text-sm sm:text-base font-bold text-amber-400/95 mt-0.5">المركز البرونزي</div>
+                      <div className="text-lg sm:text-xl font-bold text-amber-300 mt-1">المركز البرونزي</div>
                     </div>
                   </div>
                 </button>
@@ -491,15 +491,15 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   }}
                 >
                   <div className="relative flex flex-col items-center mt-1">
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#091220] border-2 border-slate-300/75 flex items-center justify-center overflow-hidden shadow-md">
-                      {renderPlayerAvatar(top2.avatar, 'text-3xl sm:text-4xl')}
+                    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#091220] border-2 border-slate-300/75 flex items-center justify-center overflow-hidden shadow-md">
+                      {renderPlayerAvatar(top2.avatar, 'text-4xl sm:text-5xl')}
                     </div>
-                    <span className="-mt-3 w-7 h-7 rounded-full bg-slate-200 text-slate-950 font-black text-sm flex items-center justify-center border-2 border-white shadow">
+                    <span className="-mt-3.5 w-8 h-8 rounded-full bg-slate-200 text-slate-950 font-black text-base flex items-center justify-center border-2 border-white shadow">
                       2
                     </span>
                   </div>
 
-                  <span className="text-base sm:text-lg font-black text-white text-center truncate w-full my-2.5">
+                  <span className="text-[26px] sm:text-[30px] leading-snug font-black text-white text-center line-clamp-2 break-words w-full my-2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
                     {top2.username}
                   </span>
 
@@ -526,7 +526,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   className={`rounded-3xl border-2 ${
                     activeCategory === 'boom' ? 'border-red-500/85 shadow-[0_0_28px_rgba(239,68,68,0.32)]' : 'border-amber-400/85 shadow-[0_0_28px_rgba(245,158,11,0.28)]'
                   } p-4 sm:p-5 flex flex-col items-center ${
-                    hideAmountValues ? 'justify-center gap-2 min-h-[205px] sm:min-h-[230px]' : 'justify-between min-h-[250px] sm:min-h-[275px]'
+                    hideAmountValues ? 'justify-center gap-3 min-h-[225px] sm:min-h-[250px]' : 'justify-between min-h-[250px] sm:min-h-[275px]'
                   } transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] cursor-pointer relative`}
                   style={{
                     background:
@@ -536,20 +536,20 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   }}
                 >
                   <div className="relative flex flex-col items-center">
-                    <span className="text-3xl sm:text-4xl leading-none mb-1 drop-shadow">👑</span>
+                    <span className="text-4xl sm:text-5xl leading-none mb-1 drop-shadow">👑</span>
                     <div
-                      className={`w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#091220] border-2 ${
+                      className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#091220] border-2 ${
                         activeCategory === 'boom' ? 'border-red-400' : 'border-amber-400'
                       } flex items-center justify-center overflow-hidden shadow-lg`}
                     >
-                      {renderPlayerAvatar(top1.avatar, 'text-4xl sm:text-5xl')}
+                      {renderPlayerAvatar(top1.avatar, 'text-5xl sm:text-6xl')}
                     </div>
-                    <span className="-mt-3.5 w-8 h-8 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-black text-base flex items-center justify-center border-2 border-amber-100 shadow">
+                    <span className="-mt-4 w-9 h-9 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-black text-lg flex items-center justify-center border-2 border-amber-100 shadow">
                       1
                     </span>
                   </div>
 
-                  <span className="text-lg sm:text-xl font-black text-white text-center truncate w-full my-2.5">
+                  <span className="text-[28px] sm:text-[34px] leading-snug font-black text-white text-center line-clamp-2 break-words w-full my-2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
                     {top1.username}
                   </span>
 
@@ -582,15 +582,15 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   }}
                 >
                   <div className="relative flex flex-col items-center mt-1">
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#091220] border-2 border-amber-600/80 flex items-center justify-center overflow-hidden shadow-md">
-                      {renderPlayerAvatar(top3.avatar, 'text-3xl sm:text-4xl')}
+                    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#091220] border-2 border-amber-600/80 flex items-center justify-center overflow-hidden shadow-md">
+                      {renderPlayerAvatar(top3.avatar, 'text-4xl sm:text-5xl')}
                     </div>
-                    <span className="-mt-3 w-7 h-7 rounded-full bg-amber-700 text-amber-100 font-black text-sm flex items-center justify-center border-2 border-amber-400 shadow">
+                    <span className="-mt-3.5 w-8 h-8 rounded-full bg-amber-700 text-amber-100 font-black text-base flex items-center justify-center border-2 border-amber-400 shadow">
                       3
                     </span>
                   </div>
 
-                  <span className="text-base sm:text-lg font-black text-white text-center truncate w-full my-2.5">
+                  <span className="text-[26px] sm:text-[30px] leading-snug font-black text-white text-center line-clamp-2 break-words w-full my-2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
                     {top3.username}
                   </span>
 
@@ -617,9 +617,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         {/* 5. PLAYERS TABLE (#4 and below) */}
         <div className="w-full rounded-3xl border-2 border-slate-700/75 bg-[#0d1728]/95 overflow-hidden shadow-2xl">
           {/* Header Row */}
-          <div className="flex items-center justify-between px-5 py-3.5 border-b-2 border-slate-700/65 bg-[#122036]/95 text-base sm:text-lg font-black text-slate-300">
-            <div className="flex items-center gap-4">
-              <span className="w-7 text-center">#</span>
+          <div className="flex items-center justify-between px-6 py-4 border-b-2 border-slate-700/65 bg-[#122036]/95 text-xl sm:text-2xl font-black text-slate-100">
+            <div className="flex items-center gap-5">
+              <span className="w-11 text-center">#</span>
               <span>اللاعب</span>
             </div>
             {!hideAmountValues && <span>{categoryMeta.columnLabel}</span>}
@@ -638,26 +638,26 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                     onClick={() => {
                       if (!player.isCurrentUser) handleOpenProfile(player);
                     }}
-                    className={`w-full flex items-center justify-between gap-3.5 px-5 py-4 text-right transition-colors duration-150 hover:bg-slate-800/55 active:bg-slate-800/85 cursor-pointer ${
+                    className={`w-full flex items-center justify-between gap-4 px-6 py-5 text-right transition-colors duration-150 hover:bg-slate-800/55 active:bg-slate-800/85 cursor-pointer ${
                       player.isCurrentUser ? 'bg-amber-950/25' : ''
                     }`}
                   >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <span className="w-7 text-center text-lg sm:text-xl font-black text-slate-400 tabular-nums shrink-0">
+                    <div className="flex items-center gap-5 min-w-0 flex-1">
+                      <span className="w-11 text-center text-2xl sm:text-3xl font-black text-sky-200 tabular-nums shrink-0">
                         {rank}
                       </span>
-                      <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#091220] border-2 border-slate-700/85 flex items-center justify-center overflow-hidden shrink-0">
-                        {renderPlayerAvatar(player.avatar, 'text-3xl')}
+                      <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-2xl bg-[#091220] border-2 border-slate-600/90 flex items-center justify-center overflow-hidden shrink-0">
+                        {renderPlayerAvatar(player.avatar, 'text-4xl sm:text-5xl')}
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className={`text-lg sm:text-xl font-black truncate ${player.isCurrentUser ? 'text-amber-300' : 'text-white'}`}>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-3">
+                          <span className={`text-[28px] sm:text-[32px] leading-tight font-black truncate drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] ${player.isCurrentUser ? 'text-amber-300' : 'text-white'}`}>
                             {player.username}
                           </span>
-                          <span className="text-xl shrink-0">{player.countryFlag}</span>
+                          <span className="text-2xl sm:text-3xl shrink-0">{player.countryFlag}</span>
                         </div>
                         {(player.clan && player.clan !== '-') || player.countryName ? (
-                          <div className="text-sm sm:text-base text-slate-400 font-bold truncate mt-0.5">
+                          <div className="text-lg sm:text-xl text-sky-200/85 font-bold truncate mt-1">
                             {player.clan && player.clan !== '-' ? player.clan : player.countryName}
                           </div>
                         ) : null}
