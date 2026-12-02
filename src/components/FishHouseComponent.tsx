@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { FISH_REWARD_DATA, getFishHouseImageUrl, getFishHouseCapacity, getFishImageUrl, formatFishHouseUpgradeDuration, getFishHouseSkipGemCost } from '../data';
+import { FISH_REWARD_DATA, getFishHouseImageUrl, getFishHouseCapacity, getFishHouseUpgradeCost, getFishImageUrl, formatFishHouseUpgradeDuration, getFishHouseSkipGemCost } from '../data';
 import { FishStorageUpgradeState } from '../types';
 import { formatFishingCountdown } from '../utils/fishingTimer';
 import { preloadImageBatch } from '../utils/imagePreloader';
@@ -21,9 +21,9 @@ interface FishHouseComponentProps {
 export const getFishHouseData = (level: number) => {
   const currentLevel = Math.max(1, Math.min(Number(level) || 1, 31));
   const capacity = getFishHouseCapacity(currentLevel);
-  const cost = currentLevel * 500;
   const imageUrl = getFishHouseImageUrl(currentLevel);
   const isMaxLevel = currentLevel >= 31;
+  const cost = isMaxLevel ? 0 : getFishHouseUpgradeCost(currentLevel + 1);
 
   return {
     level: currentLevel,

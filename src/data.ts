@@ -747,6 +747,44 @@ export const getShipHouseSkipGemCost = (targetLevel: number): number => {
   return SHIP_HOUSE_SKIP_GEM_COSTS[targetLevel] ?? 100;
 };
 
+export const FISH_HOUSE_UPGRADE_COSTS: Record<number, number> = {
+  1: 1_000,
+  2: 2_000,
+  3: 4_500,
+  4: 7_000,
+  5: 9_000,
+  6: 12_000,
+  7: 18_000,
+  8: 24_000,
+  9: 32_000,
+  10: 50_000,
+  11: 75_000,
+  12: 90_000,
+  13: 120_000,
+  14: 150_000,
+  15: 180_000,
+  16: 215_000,
+  17: 250_000,
+  18: 300_000,
+  19: 420_000,
+  20: 560_000,
+  21: 2_000_000,
+  22: 4_000_000,
+  23: 8_500_000,
+  24: 17_000_000,
+  25: 34_000_000,
+  26: 68_000_000,
+  27: 100_000_000,
+  28: 175_000_000,
+  29: 210_000_000,
+  30: 280_000_000,
+  31: 325_000_000,
+};
+
+export const getFishHouseUpgradeCost = (targetLevel: number): number => {
+  return FISH_HOUSE_UPGRADE_COSTS[targetLevel] || targetLevel * 1000;
+};
+
 export const getFishHouseUpgradeDurationMinutes = (targetLevel: number): number => {
   return getShipHouseUpgradeDurationMinutes(targetLevel);
 };
@@ -782,7 +820,7 @@ export const FISH_HOUSE_LEVELS: FishHouseLevel[] = Array.from({ length: 31 }, (_
   return {
     level: lvl,
     capacity: getFishHouseCapacity(lvl),
-    cost: lvl * 500,
+    cost: getFishHouseUpgradeCost(lvl),
   };
 });
 
