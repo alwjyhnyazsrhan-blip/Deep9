@@ -1,14 +1,18 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { FISH_REWARD_DATA, getFishHouseImageUrl, getFishHouseCapacity, getFishImageUrl } from '../data';
+import { FISH_REWARD_DATA, getFishHouseImageUrl, getFishHouseCapacity, getFishImageUrl, formatFishHouseUpgradeDuration, getFishHouseSkipGemCost } from '../data';
+import { FishStorageUpgradeState } from '../types';
+import { formatFishingCountdown } from '../utils/fishingTimer';
 import { preloadImageBatch } from '../utils/imagePreloader';
 
 interface FishHouseComponentProps {
   userLevel: number;
+  fishStorageUpgrade?: FishStorageUpgradeState | null;
   gold: number;
   gems?: number;
   redGems?: number;
   fishInventory: Record<string, number>;
   onUpgrade: () => void;
+  onSkipUpgrade?: () => void;
   onSellFish: (fishName: string, amount: number, totalGold: number) => void;
   onSellAllFish?: (totalGold: number) => void;
   onClose: () => void;
@@ -28,6 +32,7 @@ export const getFishHouseData = (level: number) => {
     imageUrl,
     isMaxLevel,
     nextCapacity: isMaxLevel ? capacity : getFishHouseCapacity(currentLevel + 1),
+    durationText: isMaxLevel ? '' : formatFishHouseUpgradeDuration(currentLevel + 1),
   };
 };
 
@@ -153,14 +158,17 @@ const getFishVisualSpec = (name: string) => {
 
 const FishHouseComponent: React.FC<FishHouseComponentProps> = ({ 
   userLevel, 
+  fishStorageUpgrade = null,
   gold = 0,
   fishInventory = {},
   onUpgrade,
+  onSkipUpgrade,
   onSellFish,
   onSellAllFish,
   onClose
 }) => {
   const building = getFishHouseData(userLevel);
+  const [timerNow, setTimerNow] = useState<number>(() => Date.now());
   const [selectedFish, setSelectedFish] = useState<string | null>(null);
   const [sellAmount, setSellAmount] = useState<number>(0);
   const [isFrozen, setIsFrozen] = useState<boolean>(false);
@@ -168,6 +176,15 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
   const [showConfirmUpgrade, setShowConfirmUpgrade] = useState<boolean>(false);
   const [showConfirmSellAll, setShowConfirmSellAll] = useState<boolean>(false);
   const [showReceipt, setShowReceipt] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!fishStorageUpgrade) return;
+    setTimerNow(Date.now());
+    const interval = setInterval(() => {
+      setTimerNow(Date.now());
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [fishStorageUpgrade]);
   const [receiptData, setReceiptData] = useState<{
     fishName: string;
     amount: number;
@@ -499,19 +516,87 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
                 </div>
               </div>
 
-              {/* Upgrade Capacity Button */}
-              <button 
-                onClick={() => setShowConfirmUpgrade(true)}
-                className="px-3.5 py-2.5 rounded-xl font-black text-xs sm:text-sm text-slate-950 flex items-center gap-1 border border-amber-300 shadow-md transition-all active:scale-95 shrink-0"
-                style={{
-                  background: 'linear-gradient(180deg, #f59e0b 0%, #d97706 100%)',
-                  boxShadow: '0 0 10px rgba(245, 158, 11, 0.4)'
-                }}
-              >
-                <span>⬆️</span>
-                <span>زيادة السعة</span>
-              </button>
+              {/* Upgrade Capacity Button / Active Upgrade Status */}
+              {fishStorageUpgrade ? (
+                <div className="px-3 py-2 rounded-xl font-black text-xs sm:text-sm text-amber-200 bg-amber-950/70 border border-amber-400/70 flex items-center gap-1.5 shrink-0">
+                  <span>🔨</span>
+                  <span>قيد الترقية</span>
+                </div>
+              ) : building.isMaxLevel ? (
+                <div className="px-3 py-2 rounded-xl font-black text-xs sm:text-sm text-amber-300 bg-amber-950/60 border border-amber-400/50 flex items-center gap-1 shrink-0">
+                  <span>⭐</span>
+                  <span>أقصى مستوى</span>
+                </div>
+              ) : (
+                <button 
+                  onClick={() => setShowConfirmUpgrade(true)}
+                  className="px-3.5 py-2.5 rounded-xl font-black text-xs sm:text-sm text-slate-950 flex items-center gap-1 border border-amber-300 shadow-md transition-all active:scale-95 shrink-0 cursor-pointer"
+                  style={{
+                    background: 'linear-gradient(180deg, #f59e0b 0%, #d97706 100%)',
+                    boxShadow: '0 0 10px rgba(245, 158, 11, 0.4)'
+                  }}
+                >
+                  <span>⬆️</span>
+                  <span>زيادة السعة</span>
+                </button>
+              )}
             </div>
+
+            {/* Active Upgrade Timer & Skip Time Card */}
+            {fishStorageUpgrade && (() => {
+              const remainingMs = Math.max(0, fishStorageUpgrade.endTime - timerNow);
+              const totalMs = fishStorageUpgrade.durationMs > 0 ? fishStorageUpgrade.durationMs : 1;
+              const progressPct = Math.min(100, Math.max(0, Math.round(((totalMs - remainingMs) / totalMs) * 100)));
+              const skipGemCost = getFishHouseSkipGemCost(fishStorageUpgrade.targetLevel);
+              return (
+                <div
+                  className="w-full px-3.5 py-3 rounded-xl border-2 border-amber-400/90 flex flex-col gap-2.5 shadow-xl"
+                  style={{
+                    background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.95) 0%, rgba(2, 6, 23, 0.98) 100%)',
+                    boxShadow: '0 4px 18px rgba(245, 158, 11, 0.25)'
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-amber-300 font-black text-sm sm:text-base flex items-center gap-1.5">
+                      <span>🔨</span>
+                      <span>جاري ترقية بيت السمك للمستوى {fishStorageUpgrade.targetLevel}</span>
+                    </span>
+                    <span
+                      className="px-2.5 py-1 rounded-lg border border-amber-400/50 bg-amber-950/60 text-amber-200 font-black text-xs sm:text-sm"
+                      style={{ direction: 'ltr' }}
+                    >
+                      ⏳ {remainingMs <= 0 ? 'تكتمل الآن...' : formatFishingCountdown(remainingMs)}
+                    </span>
+                  </div>
+
+                  <div className="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-700">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${progressPct}%`,
+                        background: 'linear-gradient(to right, #eab308, #22c55e)'
+                      }}
+                    />
+                  </div>
+
+                  {remainingMs > 0 && onSkipUpgrade && (
+                    <button
+                      onClick={onSkipUpgrade}
+                      className="w-full py-2.5 px-4 rounded-xl font-black text-sm sm:text-base text-white border-2 border-blue-400 flex items-center justify-center gap-2.5 shadow-lg transition-all active:scale-[0.98] cursor-pointer"
+                      style={{
+                        background: 'linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%)',
+                        boxShadow: '0 4px 14px rgba(59, 130, 246, 0.45)'
+                      }}
+                    >
+                      <span>⚡ تخطي الوقت فوراً</span>
+                      <span className="bg-black/35 px-2.5 py-0.5 rounded-lg text-sky-200 text-xs sm:text-sm">
+                        💎 {skipGemCost.toLocaleString('en-US')}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Bottom Twin Royal Action Buttons */}
             <div className="w-full grid grid-cols-2 gap-3">
@@ -902,15 +987,16 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
       )}
 
       {/* ------------------ UPGRADE CONFIRMATION MODAL ------------------ */}
-      {showConfirmUpgrade && (
+      {showConfirmUpgrade && !fishStorageUpgrade && !building.isMaxLevel && (
         <div className="fixed inset-0 z-[150] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border-3 border-amber-400 rounded-3xl p-6 sm:p-8 max-w-md w-[95%] text-center shadow-2xl font-['Cairo',_sans-serif]" dir="rtl">
-            <h4 className="text-amber-300 font-black text-2xl sm:text-3xl mb-3">ترقية سوق السمك</h4>
+            <h4 className="text-amber-300 font-black text-2xl sm:text-3xl mb-3">ترقية بيت السمك</h4>
             <p className="text-slate-200 text-base sm:text-lg mb-4 font-bold leading-relaxed">
-              هل تريد بدء ترقية سوق السمك إلى المستوى {building.level + 1}؟
+              هل تريد بدء ترقية بيت السمك إلى المستوى {building.level + 1}؟
             </p>
-            <div className="text-sm sm:text-base font-black text-amber-200 bg-amber-950/60 p-4 rounded-2xl border-2 border-amber-500/40 mb-6 shadow-inner">
-              التكلفة: {building.cost.toLocaleString()} 🪙 ذهب | السعة الجديدة: {building.nextCapacity.toLocaleString()}
+            <div className="text-sm sm:text-base font-black text-amber-200 bg-amber-950/60 p-4 rounded-2xl border-2 border-amber-500/40 mb-6 shadow-inner flex flex-col gap-2">
+              <div>التكلفة: {building.cost.toLocaleString()} 🪙 ذهب | السعة الجديدة: {building.nextCapacity.toLocaleString()}</div>
+              <div className="text-sky-200">⏳ الوقت المستغرق: {building.durationText}</div>
             </div>
             <div className="flex gap-3">
               <button
@@ -918,13 +1004,13 @@ const FishHouseComponent: React.FC<FishHouseComponentProps> = ({
                   setShowConfirmUpgrade(false);
                   onUpgrade();
                 }}
-                className="flex-1 py-3.5 sm:py-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-2xl shadow-lg transition-all active:scale-95 text-lg sm:text-xl"
+                className="flex-1 py-3.5 sm:py-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-2xl shadow-lg transition-all active:scale-95 text-lg sm:text-xl cursor-pointer"
               >
-                ترقية
+                بدء الترقية
               </button>
               <button
                 onClick={() => setShowConfirmUpgrade(false)}
-                className="flex-1 py-3.5 sm:py-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-2xl transition-all active:scale-95 text-lg sm:text-xl"
+                className="flex-1 py-3.5 sm:py-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-2xl transition-all active:scale-95 text-lg sm:text-xl cursor-pointer"
               >
                 إلغاء
               </button>

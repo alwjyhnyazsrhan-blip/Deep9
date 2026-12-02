@@ -43,6 +43,8 @@ export interface ShipTowerUpgradeState {
   durationMs: number;
 }
 
+export type FishStorageUpgradeState = ShipTowerUpgradeState;
+
 export interface ChatMessage {
   id: string;
   sender: string;

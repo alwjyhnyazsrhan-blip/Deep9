@@ -747,6 +747,22 @@ export const getShipHouseSkipGemCost = (targetLevel: number): number => {
   return SHIP_HOUSE_SKIP_GEM_COSTS[targetLevel] ?? 100;
 };
 
+export const getFishHouseUpgradeDurationMinutes = (targetLevel: number): number => {
+  return getShipHouseUpgradeDurationMinutes(targetLevel);
+};
+
+export const getFishHouseUpgradeDurationMs = (targetLevel: number): number => {
+  return getShipHouseUpgradeDurationMs(targetLevel);
+};
+
+export const formatFishHouseUpgradeDuration = (targetLevel: number): string => {
+  return formatShipHouseUpgradeDuration(targetLevel);
+};
+
+export const getFishHouseSkipGemCost = (targetLevel: number): number => {
+  return getShipHouseSkipGemCost(targetLevel);
+};
+
 export interface FishHouseLevel {
   level: number;
   capacity: number;

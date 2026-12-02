@@ -25,8 +25,8 @@ import {
   subscribeToChats,
   isTransientRealtimeError,
 } from './services/supabaseDb';
-import { ShipState, ShipTowerUpgradeState, ChatMessage, Tribe, CrewMember, Quest, BattleReport, GlobalNotification, NotificationEventType, TribeJoinRequest, TribeInvitation } from './types';
-import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getShipCapacity, getShipBaseCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getFishRewardForShip, getFishUnitPrice, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, SHIP_BACKGROUND_IMAGE, PIRATE_SHOP_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA, VALID_BG_THEMES, getHarborBackgroundUrl, getHarborThemeLayout, resolvePokedexFishId } from './data';
+import { ShipState, ShipTowerUpgradeState, FishStorageUpgradeState, ChatMessage, Tribe, CrewMember, Quest, BattleReport, GlobalNotification, NotificationEventType, TribeJoinRequest, TribeInvitation } from './types';
+import { SHOP_SHIPS, FISH_REWARD_DATA, getHarborImageUrl, FISH_HOUSE_LEVELS, getFishHouseImageUrl, getFishHouseCapacity, getFishHouseUpgradeDurationMs, formatFishHouseUpgradeDuration, getFishHouseSkipGemCost, getShipCapacity, getShipBaseCapacity, getSubmarineDisplayTier, getSubmarineTag, getSubmarineUpgradeRule, getSubmarineFishInfo, rollSubmarineFishCatch, getFishImageUrl, getFishRewardForShip, getFishUnitPrice, getShipMaxHeart, normalizeShipEnergyToCargo, calculateWeaponShipDamage, GOLD_COIN_ICON, GEM_ICON, WAREHOUSE_BG, SHIP_BACKGROUND_IMAGE, PIRATE_SHOP_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_SMALL_MISSILE_BG, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_BG, WEAPON_LARGE_MISSILE_ICON, WEAPON_LARGE_MISSILE_BG, WEAPON_MEDIA_BOMB_ICON, WEAPON_MEDIA_BOMB_BG, WEAPON_ATOMIC_BOMB_ICON, WEAPON_ATOMIC_BOMB_BG, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, CREW_SHOP_ITEMS, WEAPONS_DATA, VALID_BG_THEMES, getHarborBackgroundUrl, getHarborThemeLayout, resolvePokedexFishId } from './data';
 import FishHouseComponent from './components/FishHouseComponent';
 import GoogleAccountSelector from './components/GoogleAccountSelector';
 import LandingScreen from './components/LandingScreen';
@@ -547,6 +547,7 @@ export default function App() {
     setRedGems(DEFAULT_RED_GEMS);
     setFishStorageLevel(DEFAULT_FISH_STORAGE_LEVEL);
     setShipTowerLevel(DEFAULT_SHIP_TOWER_LEVEL);
+    setFishStorageUpgrade(null);
     setShipTowerUpgrade(null);
     setShips(DEFAULT_SHIPS);
     setCrew(DEFAULT_CREW);
@@ -563,6 +564,7 @@ export default function App() {
     goldRef.current = DEFAULT_GOLD;
     gemsRef.current = DEFAULT_GEMS;
     fishStorageLevelRef.current = DEFAULT_FISH_STORAGE_LEVEL;
+    fishStorageUpgradeRef.current = null;
     shipTowerLevelRef.current = DEFAULT_SHIP_TOWER_LEVEL;
     shipTowerUpgradeRef.current = null;
     shipsRef.current = DEFAULT_SHIPS;
@@ -2727,6 +2729,7 @@ export default function App() {
 
   // --- Warehouses & Tower ---
   const [fishStorageLevel, setFishStorageLevel] = useState<number>(DEFAULT_FISH_STORAGE_LEVEL);
+  const [fishStorageUpgrade, setFishStorageUpgrade] = useState<FishStorageUpgradeState | null>(null);
   const [shipTowerLevel, setShipTowerLevel] = useState<number>(DEFAULT_SHIP_TOWER_LEVEL);
   const [shipTowerUpgrade, setShipTowerUpgrade] = useState<ShipTowerUpgradeState | null>(null);
   const [fishStorageModal, setFishStorageModal] = useState<boolean>(false);
@@ -2747,6 +2750,7 @@ export default function App() {
   const shipTowerLevelRef = useRef<number>(shipTowerLevel);
   const shipTowerUpgradeRef = useRef<ShipTowerUpgradeState | null>(shipTowerUpgrade);
   const fishStorageLevelRef = useRef<number>(fishStorageLevel);
+  const fishStorageUpgradeRef = useRef<FishStorageUpgradeState | null>(fishStorageUpgrade);
   const fishInventoryRef = useRef<Record<string, number>>(fishInventory);
   const discoveredFishRef = useRef<Record<string, number>>(discoveredFish);
   const weaponsRef = useRef<Record<string, number>>(weapons);
@@ -2762,6 +2766,7 @@ export default function App() {
   useEffect(() => { shipTowerLevelRef.current = shipTowerLevel; }, [shipTowerLevel]);
   useEffect(() => { shipTowerUpgradeRef.current = shipTowerUpgrade; }, [shipTowerUpgrade]);
   useEffect(() => { fishStorageLevelRef.current = fishStorageLevel; }, [fishStorageLevel]);
+  useEffect(() => { fishStorageUpgradeRef.current = fishStorageUpgrade; }, [fishStorageUpgrade]);
   useEffect(() => { fishInventoryRef.current = fishInventory; }, [fishInventory]);
   useEffect(() => { discoveredFishRef.current = discoveredFish; }, [discoveredFish]);
   useEffect(() => { weaponsRef.current = weapons; }, [weapons]);
@@ -3348,7 +3353,7 @@ export default function App() {
     
     // JSON stringify comparison for structured objects/arrays, normalizing undefined/null to defaults
     const arrayKeys = ['ships', 'crew', 'quests', 'battleReports', 'attackLogs', 'supportGifts', 'friends', 'friendRequests'];
-    const objectKeys = ['fishInventory', 'discoveredFish', 'weapons', 'crewServices', 'crewInventory', 'shieldInventory', 'settings', 'tribeSnapshot', 'harborSign', 'shipTowerUpgrade'];
+    const objectKeys = ['fishInventory', 'discoveredFish', 'weapons', 'crewServices', 'crewInventory', 'shieldInventory', 'settings', 'tribeSnapshot', 'harborSign', 'shipTowerUpgrade', 'fishStorageUpgrade'];
     for (const key of arrayKeys) {
       const valA = Array.isArray(a[key]) ? a[key] : [];
       const valB = Array.isArray(b[key]) ? b[key] : [];
@@ -3383,6 +3388,7 @@ export default function App() {
       exp,
       redGems,
       fishStorageLevel,
+      fishStorageUpgrade,
       shipTowerLevel,
       shipTowerUpgrade,
       ships: ships.map(s => ({ ...s, moving: false })),
@@ -3488,6 +3494,14 @@ export default function App() {
 
     if (typeof data.fishStorageLevel === 'number') { fishStorageLevelRef.current = data.fishStorageLevel; setFishStorageLevel(data.fishStorageLevel); }
     else if (isInitial) { fishStorageLevelRef.current = DEFAULT_FISH_STORAGE_LEVEL; setFishStorageLevel(DEFAULT_FISH_STORAGE_LEVEL); }
+
+    if (data.fishStorageUpgrade && typeof data.fishStorageUpgrade === 'object' && typeof data.fishStorageUpgrade.targetLevel === 'number' && typeof data.fishStorageUpgrade.endTime === 'number') {
+      fishStorageUpgradeRef.current = data.fishStorageUpgrade;
+      setFishStorageUpgrade(data.fishStorageUpgrade);
+    } else if (isInitial || data.fishStorageUpgrade === null) {
+      fishStorageUpgradeRef.current = null;
+      setFishStorageUpgrade(null);
+    }
 
     if (typeof data.shipTowerLevel === 'number') { shipTowerLevelRef.current = data.shipTowerLevel; setShipTowerLevel(data.shipTowerLevel); }
     else if (isInitial) { shipTowerLevelRef.current = DEFAULT_SHIP_TOWER_LEVEL; setShipTowerLevel(DEFAULT_SHIP_TOWER_LEVEL); }
@@ -4004,6 +4018,7 @@ export default function App() {
             exp: DEFAULT_EXP,
             redGems: DEFAULT_RED_GEMS,
             fishStorageLevel: DEFAULT_FISH_STORAGE_LEVEL,
+            fishStorageUpgrade: null,
             shipTowerLevel: DEFAULT_SHIP_TOWER_LEVEL,
             shipTowerUpgrade: null,
             ships: DEFAULT_SHIPS,
@@ -4188,7 +4203,7 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [
     username, avatar, server, pirateClass, gold, gems, exp, redGems,
-    fishStorageLevel, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
+    fishStorageLevel, fishStorageUpgrade, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
     attackLogs, supportGifts, fishInventory, discoveredFish, weapons, crewServices,
     crewInventory, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
     tribeId, tribeName, tribes, bgTheme, profileTheme,
@@ -4300,7 +4315,7 @@ export default function App() {
     };
   }, [
     username, avatar, server, pirateClass, gold, gems, exp, redGems,
-    fishStorageLevel, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
+    fishStorageLevel, fishStorageUpgrade, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
     attackLogs, supportGifts, fishInventory, discoveredFish, weapons, crewServices,
     crewInventory, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
     tribeId, tribeName, tribes, bgTheme, profileTheme,
@@ -7126,6 +7141,66 @@ export default function App() {
 
     return () => clearInterval(interval);
   }, [shipTowerUpgrade, showToast]);
+
+  // Live 1-second Fish Storage Upgrade countdown + automatic completion
+  const completingFishUpgradeRef = useRef(false);
+  useEffect(() => {
+    if (!fishStorageUpgrade) return;
+
+    const completeIfReady = async () => {
+      const activeUpgrade = fishStorageUpgradeRef.current;
+      if (!activeUpgrade) return;
+      const now = Date.now();
+      setTimerNow(now);
+
+      if (now < activeUpgrade.endTime || completingFishUpgradeRef.current) return;
+      completingFishUpgradeRef.current = true;
+
+      const targetLvl = Math.max(fishStorageLevelRef.current, Math.min(31, activeUpgrade.targetLevel));
+
+      try {
+        fishStorageLevelRef.current = targetLvl;
+        fishStorageUpgradeRef.current = null;
+        setFishStorageLevel(targetLvl);
+        setFishStorageUpgrade(null);
+
+        const uid = auth.currentUser?.uid;
+        if (uid && !isDeletingAccount.current) {
+          await runSerializedUserDocOp(uid, async () => {
+            await upsertUserDoc(
+              uid,
+              {
+                fishStorageLevel: targetLvl,
+                fishStorageUpgrade: null,
+                updatedAt: new Date().toISOString(),
+              },
+              { mustExist: true }
+            );
+          }).catch((err) => {
+            console.error('[Supabase FishStorageUpgrade Complete Error]:', err);
+          });
+        }
+
+        window.dispatchEvent(new CustomEvent('spawn-pirate-particles', {
+          detail: { x: window.innerWidth / 2, y: window.innerHeight / 2, type: 'gold-gain', count: 25 }
+        }));
+        if (targetLvl >= 31) {
+          showToast(`🎉 تهانينا! اكتملت ترقية بيت السمك إلى أقصى مستوى (31) بسعة 24,000,000!`, 'success');
+        } else {
+          showToast(`🎉 اكتملت ترقية بيت السمك بنجاح إلى المستوى ${targetLvl}!`, 'success');
+        }
+      } finally {
+        completingFishUpgradeRef.current = false;
+      }
+    };
+
+    void completeIfReady();
+    const interval = setInterval(() => {
+      void completeIfReady();
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [fishStorageUpgrade, showToast]);
 
   // Autonomous Golden Hunter scheduler:
   // 1. Sends docked Golden Hunter ships out to fish and records their real fishingEndTime.
@@ -10697,12 +10772,25 @@ export default function App() {
                   whiteSpace: 'nowrap', 
                   boxShadow: portDestroyed ? '0 4px 14px rgba(239, 68, 68, 0.7)' : '0 4px 14px rgba(0,0,0,0.6)',
                   display: 'flex',
+                  flexDirection: 'column',
                   alignItems: 'center',
-                  gap: '8px'
+                  gap: '2px'
                 }}>
                   <span style={{ fontSize: '21px', fontWeight: '900', color: portDestroyed ? '#fca5a5' : '#facc15', fontFamily: 'Cairo, sans-serif' }}>
                     {portDestroyed ? `🔥 بيت السمك (محترق ومدمر)` : `🐟 بيت السمك (مستوى ${fishStorageLevel})`}
                   </span>
+                  {!portDestroyed && fishStorageUpgrade && (
+                    <div style={{
+                      marginTop: '3px',
+                      fontSize: '13px',
+                      fontWeight: '900',
+                      color: '#86efac',
+                      textAlign: 'center',
+                      direction: 'ltr'
+                    }}>
+                      🔨 م.{fishStorageUpgrade.targetLevel} ({formatFishingCountdown(Math.max(0, fishStorageUpgrade.endTime - timerNow))})
+                    </div>
+                  )}
                 </div>
 
                 <div style={{
@@ -17574,6 +17662,7 @@ export default function App() {
       {fishStorageModal && (
         <FishHouseComponent 
           userLevel={fishStorageLevel} 
+          fishStorageUpgrade={fishStorageUpgrade}
           gold={gold}
           gems={gems}
           redGems={redGems}
@@ -17585,12 +17674,16 @@ export default function App() {
               return;
             }
             const liveLevel = fishStorageLevelRef.current;
-            const liveGold = goldRef.current;
-            const cost = liveLevel * 500;
             if (liveLevel >= 31) {
               showToast('لقد وصلت للحد الأقصى من المستويات (المستوى 31)! السعة القصوى 24,000,000.', 'info');
               return;
             }
+            if (fishStorageUpgradeRef.current) {
+              showToast(`⏳ ترقية بيت السمك جارية بالفعل إلى المستوى ${fishStorageUpgradeRef.current.targetLevel}!`, 'info');
+              return;
+            }
+            const liveGold = goldRef.current;
+            const cost = liveLevel * 500;
             if (liveGold < cost) {
               showToast(`الذهب غير كافٍ! تحتاج إلى ${cost.toLocaleString()} 🪙 ذهب لترقية بيت السمك إلى المستوى ${liveLevel + 1}.`, 'error');
               return;
@@ -17598,19 +17691,69 @@ export default function App() {
 
             const nextLevel = liveLevel + 1;
             const nextGold = Math.max(0, liveGold - cost);
+            const durationMs = getFishHouseUpgradeDurationMs(nextLevel);
+            const now = Date.now();
+            const nextUpgrade: FishStorageUpgradeState = {
+              targetLevel: nextLevel,
+              startTime: now,
+              endTime: now + durationMs,
+              durationMs,
+            };
+
             dispatchOptimisticFinancialTransaction({
               goldDelta: -cost,
-              fishStorageLevel: nextLevel,
-              reason: `ترقية بيت السمك إلى المستوى ${nextLevel}`,
+              fishStorageUpgrade: nextUpgrade,
+              reason: `بدء ترقية بيت السمك إلى المستوى ${nextLevel}`,
               onOptimisticApply: () => {
                 goldRef.current = nextGold;
-                fishStorageLevelRef.current = nextLevel;
+                fishStorageUpgradeRef.current = nextUpgrade;
                 setGold(nextGold);
-                setFishStorageLevel(nextLevel);
+                setFishStorageUpgrade(nextUpgrade);
+                showToast(
+                  `🔨 بدأت ترقية بيت السمك إلى المستوى ${nextLevel}! الوقت المستغرق: ${formatFishHouseUpgradeDuration(nextLevel)}`,
+                  'success'
+                );
+              }
+            });
+          }}
+          onSkipUpgrade={() => {
+            if (!isNetworkOnline()) {
+              notifyOfflineBlocked('تخطي وقت ترقية بيت السمك');
+              return;
+            }
+            const activeUpgrade = fishStorageUpgradeRef.current;
+            if (!activeUpgrade) return;
+
+            const targetLvl = Math.max(fishStorageLevelRef.current, Math.min(31, activeUpgrade.targetLevel));
+            const costGems = getFishHouseSkipGemCost(targetLvl);
+            const liveGems = gemsRef.current;
+
+            if (liveGems < costGems) {
+              showToast(`⚠️ الجواهر غير كافية! تحتاج إلى 💎 ${costGems.toLocaleString('en-US')} جوهرة لتخطي وقت الترقية.`, 'error');
+              return;
+            }
+
+            const nextGems = Math.max(0, liveGems - costGems);
+            dispatchOptimisticFinancialTransaction({
+              gemsDelta: -costGems,
+              fishStorageLevel: targetLvl,
+              fishStorageUpgrade: null,
+              reason: `تخطي وقت ترقية بيت السمك إلى المستوى ${targetLvl}`,
+              onOptimisticApply: () => {
+                gemsRef.current = nextGems;
+                fishStorageLevelRef.current = targetLvl;
+                fishStorageUpgradeRef.current = null;
+                setGems(nextGems);
+                setFishStorageLevel(targetLvl);
+                setFishStorageUpgrade(null);
                 window.dispatchEvent(new CustomEvent('spawn-pirate-particles', {
                   detail: { x: window.innerWidth / 2, y: window.innerHeight / 2, type: 'gold-gain', count: 25 }
                 }));
-                showToast(`🎉 تم ترقية بيت السمك بنجاح إلى المستوى ${nextLevel}!`, 'success');
+                if (targetLvl >= 31) {
+                  showToast(`⚡💎 تم تخطي الوقت وترقية بيت السمك إلى أقصى مستوى (31)!`, 'success');
+                } else {
+                  showToast(`⚡💎 تم تخطي الوقت وترقية بيت السمك بنجاح إلى المستوى ${targetLvl}!`, 'success');
+                }
               }
             });
           }}

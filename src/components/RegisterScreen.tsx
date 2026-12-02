@@ -130,6 +130,7 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
             exp: 0,
             redGems: 2450,
             fishStorageLevel: 1,
+            fishStorageUpgrade: null,
             shipTowerLevel: 1,
             shipTowerUpgrade: null,
             ships: [
