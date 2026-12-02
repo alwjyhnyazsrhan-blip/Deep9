@@ -875,29 +875,29 @@ export default function PirateShop({
         </div>
       </div>
 
-      {/* Main Top Horizontal Tabs (Matches exact video order: حمايه | أسلحه | طواقم | سفن | VIP | خلفيات | إطارات | شحن) */}
+      {/* Main Top Horizontal Tabs (حماية | أسلحة | طواقم | خلفيات | شحن) */}
       <div
         style={{
           position: 'relative',
           zIndex: 10,
-          background: 'rgba(20, 10, 4, 0.72)',
-          borderBottom: '1.5px solid rgba(133, 77, 14, 0.45)',
-          padding: '6px 10px',
+          background: 'rgba(12, 10, 18, 0.88)',
+          borderBottom: '2px solid rgba(212, 175, 55, 0.45)',
+          padding: '10px 12px',
           display: 'flex',
-          gap: '6px',
+          gap: '8px',
           overflowX: 'auto',
           whiteSpace: 'nowrap',
           justifyContent: 'flex-start',
           alignItems: 'center',
-          backdropFilter: 'blur(6px)',
-          WebkitBackdropFilter: 'blur(6px)',
+          backdropFilter: 'blur(8px)',
+          WebkitBackdropFilter: 'blur(8px)',
         }}
       >
         {[
-          { key: 'defense', label: 'حمايه', activeColor: '#a855f7' },
-          { key: 'hamour', label: 'أسلحه', activeColor: '#f97316' },
+          { key: 'defense', label: 'حماية', activeColor: '#a855f7' },
+          { key: 'hamour', label: 'أسلحة', activeColor: '#f97316' },
           { key: 'crew_services', label: 'طواقم', activeColor: '#10b981' },
-          { key: 'backgrounds', label: 'خلفيات', activeColor: '#10b981' },
+          { key: 'backgrounds', label: 'خلفيات', activeColor: '#0ea5e9' },
           { key: 'recharge', label: 'شحن', activeColor: '#ef4444' },
         ].map(tab => {
           const isActive = shopSubTab === tab.key;
@@ -909,18 +909,24 @@ export default function PirateShop({
                 if (hideCards) setHideCards(false);
               }}
               style={{
+                flex: '1 0 auto',
                 background: isActive
-                  ? `linear-gradient(180deg, ${tab.activeColor} 0%, #76122d 100%)`
-                  : 'rgba(45, 6, 18, 0.75)',
-                color: isActive ? '#fff' : '#fda4af',
-                border: isActive ? '2px solid #fff' : '1px solid rgba(124, 18, 50, 0.6)',
-                borderRadius: '12px',
-                padding: '8px 16px',
-                fontSize: '14.5px',
+                  ? `linear-gradient(180deg, ${tab.activeColor} 0%, #581024 100%)`
+                  : 'rgba(30, 22, 42, 0.92)',
+                color: '#ffffff',
+                border: isActive ? '2px solid #ffffff' : '1.5px solid rgba(255, 255, 255, 0.28)',
+                borderRadius: '14px',
+                padding: '10px 18px',
+                fontSize: 'clamp(16px, 4.2vw, 19px)',
                 fontWeight: '900',
+                fontFamily: 'Cairo, sans-serif',
+                letterSpacing: '0.2px',
+                textShadow: '0 2px 4px rgba(0, 0, 0, 0.9)',
                 cursor: 'pointer',
                 transition: 'all 0.2s',
-                boxShadow: isActive ? `0 0 12px ${tab.activeColor}e0` : 'none',
+                boxShadow: isActive
+                  ? `0 0 16px ${tab.activeColor}e0, inset 0 1px 0 rgba(255,255,255,0.35)`
+                  : '0 2px 8px rgba(0, 0, 0, 0.45)',
               }}
             >
               {tab.label}
