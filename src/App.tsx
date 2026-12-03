@@ -5418,8 +5418,8 @@ export default function App() {
             shipsChanged = true;
 
             const activeUpdated = workingShips.filter((s: any) => s.exists !== false);
-            const isAllDestroyed = isAreaAttack && (isInstantDestroy || (activeUpdated.length > 0 && activeUpdated.every((s: any) => typeof s.heart === 'number' && s.heart <= 0)));
-            if (isAreaAttack && (isInstantDestroy || isAllDestroyed)) {
+            const isAllDestroyed = isAreaAttack && activeUpdated.length > 0 && activeUpdated.every((s: any) => typeof s.heart === 'number' && s.heart <= 0);
+            if (isAreaAttack && isAllDestroyed) {
               workingPortDestroyed = true;
               portChanged = true;
             }
