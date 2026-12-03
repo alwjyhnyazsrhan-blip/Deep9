@@ -2596,35 +2596,15 @@ export default function App() {
   };
 
   const getDestroyedShipStyles = (shipId: string | number) => {
-    const idStr = String(shipId);
-    if (idStr.endsWith('1') || idStr === 's1') {
-      return {
-        transform: 'rotate(-32deg) translateY(38px)',
-        statusLabel: 'مدمّرة بالكامل 🔥',
-        flames: [
-          { top: '10%', left: '20%', size: '30px', anim: 'bounce 0.8s infinite alternate' },
-          { top: '35%', left: '60%', size: '20px', anim: 'pulse 0.7s infinite alternate' }
-        ]
-      };
-    } else if (idStr.endsWith('2') || idStr === 's2') {
-      return {
-        transform: 'rotate(58deg) translateY(48px)',
-        statusLabel: 'غارقة جزئياً 🌊',
-        flames: [
-          { top: '20%', left: '50%', size: '36px', anim: 'pulse 0.9s infinite alternate' },
-          { top: '5%', left: '30%', size: '18px', anim: 'bounce 0.6s infinite alternate' }
-        ]
-      };
-    } else {
-      return {
-        transform: 'rotate(-18deg) translateY(28px)',
-        statusLabel: 'حطام محترق 💀',
-        flames: [
-          { top: '15%', left: '40%', size: '32px', anim: 'bounce 0.7s infinite alternate' },
-          { top: '40%', left: '15%', size: '22px', anim: 'pulse 0.5s infinite alternate' }
-        ]
-      };
-    }
+    return {
+      transform: 'rotate(0deg) translateY(0px)',
+      statusLabel: 'محترقة 🔥',
+      flames: [
+        { top: '-15%', left: '25%', size: '36px', anim: 'bounce 0.7s infinite alternate' },
+        { top: '-25%', left: '55%', size: '42px', anim: 'pulse 0.8s infinite alternate' },
+        { top: '-10%', left: '70%', size: '28px', anim: 'bounce 0.6s infinite alternate' }
+      ]
+    };
   };
 
   const getInspectedPlayerShips = (player: any) => {
@@ -11127,7 +11107,7 @@ export default function App() {
                         left: renderShipLeft,
                         top: renderShipTop,
                         filter: isShipDestroyed 
-                          ? 'grayscale(0.9) brightness(0.18) contrast(1.5) sepia(0.6) hue-rotate(-20deg) drop-shadow(0 0 12px rgba(239,68,68,0.9))' 
+                          ? 'brightness(1.1) contrast(1.25) drop-shadow(0 0 16px rgba(239,68,68,0.85))' 
                           : mapAuraFilter,
                         transition: `left ${ship.transitionDuration || '2s'} ease-in-out, top ${ship.transitionDuration || '2s'} ease-in-out, transform 0.25s ease-in-out`,
                         willChange: 'left, top, transform',
@@ -11146,7 +11126,7 @@ export default function App() {
                           position: 'relative',
                           width: '100%',
                           height: '100%',
-                          filter: isShipDestroyed ? 'grayscale(1) brightness(0.25) contrast(1.3) sepia(1) hue-rotate(-20deg)' : 'none',
+                          filter: isShipDestroyed ? 'brightness(1.15) contrast(1.2)' : 'none',
                           transition: 'filter 1.2s ease'
                         }}>
                           <ShipImage level={typeof ship.level === 'number' ? ship.level : 0} width={280} plain={true} fill={true} />
@@ -14816,7 +14796,7 @@ export default function App() {
                         position: 'relative',
                         width: '100%',
                         height: '100%',
-                        filter: isShipDestroyed ? 'grayscale(1) brightness(0.25) contrast(1.3) sepia(1) hue-rotate(-20deg)' : 'none',
+                        filter: isShipDestroyed ? 'brightness(1.15) contrast(1.2)' : 'none',
                         transition: 'filter 1.2s ease'
                       }}>
                         <ShipImage level={shipLevel} width={280} plain={true} fill={true} />
@@ -14830,12 +14810,15 @@ export default function App() {
                             alignItems: 'center',
                             justifyContent: 'center',
                             flexDirection: 'column',
-                            gap: '4px',
+                            gap: '2px',
                             zIndex: 10,
                             pointerEvents: 'none'
                           }}>
-                            <span style={{ fontSize: '28px', animation: 'bounce 0.8s infinite alternate' }}>🔥</span>
-                            <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#fca5a5', background: 'rgba(0,0,0,0.85)', padding: '2px 6px', borderRadius: '4px', border: '1px solid #ef4444' }}>مدمّرة 💀</span>
+                            <div style={{ display: 'flex', gap: '6px', fontSize: '24px', filter: 'drop-shadow(0 0 8px #ef4444)' }}>
+                              <span style={{ animation: 'bounce 0.7s infinite alternate' }}>🔥</span>
+                              <span style={{ animation: 'pulse 0.9s infinite alternate' }}>💨</span>
+                            </div>
+                            <span style={{ fontSize: '10px', fontWeight: '900', color: '#fca5a5', background: 'rgba(3, 7, 18, 0.92)', padding: '1px 6px', borderRadius: '4px', border: '1px solid #ef4444' }}>محترقة ⚠️</span>
                           </div>
                         )}
                       </div>
