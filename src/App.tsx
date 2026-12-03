@@ -64,6 +64,21 @@ import {
   getShipFishingTimerState,
   formatFishingCountdown,
 } from './utils/fishingTimer';
+import {
+  CREW_DURATION_MS,
+  decrementCrewInventory,
+  deriveGlobalCrewExpirationsFromShips,
+  formatCrewRemainingTime,
+  getCrewAliases,
+  getCrewExpiryTimestamp,
+  getCrewInventoryQty,
+  getCrewTitleArabic,
+  getShipCrewExpiryTimestamp,
+  isTargetCrewActive,
+  isTimedCrewKey,
+  normalizeTimedCrewKey,
+  pruneExpiredCrewState,
+} from './utils/crewDuration';
 
 import ShipImage, { getAllShipImageUrls, getShipImageUrl } from './components/ShipImage';
 import { preloadImage, preloadImageBatch } from './utils/imagePreloader';
@@ -560,6 +575,7 @@ export default function App() {
     setWeapons(DEFAULT_WEAPONS);
     setCrewServices(DEFAULT_CREW_SERVICES);
     setCrewInventory(DEFAULT_CREW_INVENTORY);
+    setCrewExpirations({});
     setShieldInventory(DEFAULT_SHIELD_INVENTORY);
     goldRef.current = DEFAULT_GOLD;
     gemsRef.current = DEFAULT_GEMS;
@@ -574,6 +590,7 @@ export default function App() {
     weaponsRef.current = DEFAULT_WEAPONS;
     crewServicesRef.current = DEFAULT_CREW_SERVICES;
     crewInventoryRef.current = DEFAULT_CREW_INVENTORY;
+    crewExpirationsRef.current = {};
     shieldInventoryRef.current = DEFAULT_SHIELD_INVENTORY;
     setPortDestroyed(false);
     setActiveAd(null);
@@ -783,6 +800,9 @@ export default function App() {
   // --- Crew Inventory State (المخزن - أفراد الطاقم والشخصيات) ---
   const [crewInventory, setCrewInventory] = useState<Record<string, number>>(DEFAULT_CREW_INVENTORY);
 
+  // --- Crew 24h Expiration Timestamps (انتهاء صلاحية الطواقم بعد 24 ساعة) ---
+  const [crewExpirations, setCrewExpirations] = useState<Record<string, number>>({});
+
   // --- Shield Inventory State (المخزن - دروع الحماية) ---
   const [shieldInventory, setShieldInventory] = useState<Record<string, number>>(DEFAULT_SHIELD_INVENTORY);
 
@@ -798,6 +818,7 @@ export default function App() {
     const anyHasGuide = allAssigned.includes('guide');
     const anyHasCop = allAssigned.includes('cop') || allAssigned.includes('police');
     const anyHasThief = allAssigned.includes('thief');
+    const anyHasMarketExpert = allAssigned.includes('market_expert');
 
     let changed = false;
     const updated = { ...crewServices };
@@ -827,6 +848,10 @@ export default function App() {
     }
     if (!anyHasThief && updated.thief) {
       updated.thief = false;
+      changed = true;
+    }
+    if (!anyHasMarketExpert && updated.market_expert) {
+      updated.market_expert = false;
       changed = true;
     }
 
@@ -2074,25 +2099,27 @@ export default function App() {
     else if (selectedAdKey === 'luffy_grandeur') adTitle = '🔥 فخامة لوفي';
     else if (selectedAdKey === 'anf') adTitle = '👑 وإذا سطا خاف الأنام';
 
-    const flatDamage = 99999999;
+    const flatDamage = 45000;
     const baseShips = (targetSnapshot.ships && Array.isArray(targetSnapshot.ships) && targetSnapshot.ships.length > 0)
       ? targetSnapshot.ships
       : getInspectedPlayerShips(targetSnapshot);
 
     const updatedShips = baseShips.map((s: any) => {
-      const normalized = normalizeShipEnergyToCargo(s, true);
+      const normalized = normalizeShipEnergyToCargo(s, targetSnapshot.portDestroyed);
       const maxH = getShipMaxHeart(normalized);
+      const currentHeart = typeof normalized.heart === 'number' ? Math.min(normalized.heart, maxH) : maxH;
+      const newHeart = Math.max(0, currentHeart - flatDamage);
       return {
         ...normalized,
         maxHeart: maxH,
-        heart: 0,
+        heart: newHeart,
         energySyncedToCargo: true,
-        moving: false,
-        status: 'docked'
+        ...(newHeart <= 0 ? { moving: false, status: 'docked' } : {})
       };
     });
 
-    const allDestroyed = true;
+    const activeUpdatedShips = updatedShips.filter((s: any) => s.exists !== false);
+    const allDestroyed = activeUpdatedShips.length > 0 && activeUpdatedShips.every((s: any) => typeof s.heart === 'number' && s.heart <= 0);
     const nowIso = new Date().toISOString();
     const expiresAtIso = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     const resolvedSignMsg = trimmedCustom || 'تم تدمير سفينك';
@@ -2109,7 +2136,7 @@ export default function App() {
     if (targetDocId) {
       recentAttackShipDamageRef.current[targetDocId] = {
         ships: updatedShips,
-        portDestroyed: true,
+        portDestroyed: allDestroyed,
         baselineShipsKey: getShipsSignature(targetSnapshot.ships),
         appliedAt: Date.now()
       };
@@ -2127,19 +2154,21 @@ export default function App() {
       goldChange: 0,
       time: nowTime,
       date: nowIso,
-      title: '🚨 رسالة التفجير: تم تدمير أسطولك ومينائك بالكامل!',
+      title: allDestroyed ? '🚨 رسالة التفجير: تم تدمير أسطولك ومينائك بالكامل!' : '📡 استهداف أسطولك برسالة التفجير!',
       log: [
-        `📡 قام القبطان @${username} بإطلاق رسالة التفجير [${trimmedCustom || adTitle}] على مينائك!`,
-        `🔥 دُمرت جميع سفن أسطولك بالكامل ودُمر الميناء وأصبح محترقاً ومشتعلاً بالكامل!`,
-        `⚠️ توجه فوراً إلى الميناء واضغط على [إعادة إعمار الميناء وترميم الأسطول].`
+        `📡 قام القبطان @${username} بإطلاق رسالة التفجير [${trimmedCustom || adTitle}] على مينائك ملحقاً ضرر ${flatDamage.toLocaleString()} من طاقة جميع السفن!`,
+        allDestroyed
+          ? `🔥 دُمرت جميع سفن أسطولك بالكامل ودُمر الميناء وأصبح محترقاً ومشتعلاً بالكامل!`
+          : `⚠️ أصابت رسالة التفجير جميع سفن أسطولك، بادر بإصلاح السفن المتضررة!`,
+        ...(allDestroyed ? [`⚠️ توجه فوراً إلى الميناء واضغط على [إعادة إعمار الميناء وترميم الأسطول].`] : [])
       ]
     };
 
     if (targetDocId) {
       void createHarborEvent(targetDocId, 'AD_BOMB', {
         damage: flatDamage,
-        allDestroyed: true,
-        portDestroyed: true,
+        allDestroyed,
+        portDestroyed: allDestroyed,
         adKey: selectedAdKey,
         adTitle,
         customMessage: trimmedCustom,
@@ -2160,7 +2189,7 @@ export default function App() {
           ? {
               ...prev,
               ships: updatedShips,
-              portDestroyed: true,
+              portDestroyed: allDestroyed,
               activeAd: selectedAdKey,
               harborSign: nextHarborSign
             }
@@ -2172,7 +2201,7 @@ export default function App() {
             return {
               ...p,
               ships: updatedShips,
-              portDestroyed: true,
+              portDestroyed: allDestroyed,
               activeAd: selectedAdKey,
               harborSign: nextHarborSign
             };
@@ -2193,11 +2222,18 @@ export default function App() {
       sendSecureChatMessage(
         'رسالة التفجير 📡',
         '📡',
-        `📡 رسالة التفجير! أطلق القبطان @${username} رسالة التفجير [${trimmedCustom || adTitle}] على أسطول القبطان @${targetSnapshot.username} ودمر جميع سفنه ومينائه بالكامل!`
+        allDestroyed
+          ? `📡 رسالة التفجير! أطلق القبطان @${username} رسالة التفجير [${trimmedCustom || adTitle}] على أسطول القبطان @${targetSnapshot.username} ودمر جميع سفنه ومينائه بالكامل!`
+          : `📡 رسالة التفجير! أطلق القبطان @${username} رسالة التفجير [${trimmedCustom || adTitle}] على أسطول القبطان @${targetSnapshot.username} وأنقص ${flatDamage.toLocaleString()} من طاقة جميع سفنه!`
       );
 
       if (trimmedCustom) {
-        showToast(`🪵 تم تفجير الميناء وتثبيت اللوحة "${trimmedCustom}" في ميناء الخصم!`, "success");
+        showToast(
+          allDestroyed
+            ? `🪵 تم تفجير الميناء وتثبيت اللوحة "${trimmedCustom}" في ميناء الخصم!`
+            : `🪵 تم إلحاق ${flatDamage.toLocaleString()} ضرر بسفن الخصم وتثبيت اللوحة "${trimmedCustom}"!`,
+          "success"
+        );
         setAdBombCustomSignText('');
       } else {
         showToast(`💥 تم إطلاق رسالة التفجير وإنقاص ${flatDamage.toLocaleString()} من طاقة أسطول الخصم!`, "success");
@@ -2456,6 +2492,7 @@ export default function App() {
             fishStorageLevel: typeof d.fishStorageLevel === 'number' ? d.fishStorageLevel : (freshPlayer.fishStorageLevel || 1),
             portDestroyed: !!d.portDestroyed,
             crewServices: d.crewServices || freshPlayer.crewServices || {},
+            crewExpirations: d.crewExpirations || freshPlayer.crewExpirations || {},
             fishInventory: d.fishInventory || freshPlayer.fishInventory || {},
             server: d.server || freshPlayer.server || 'سيرفر الأسطورة 1',
             pirateClass: d.pirateClass || freshPlayer.pirateClass || 'صياد البحار',
@@ -2748,6 +2785,7 @@ export default function App() {
   const discoveredFishRef = useRef<Record<string, number>>(discoveredFish);
   const weaponsRef = useRef<Record<string, number>>(weapons);
   const crewInventoryRef = useRef<Record<string, number>>(crewInventory);
+  const crewExpirationsRef = useRef<Record<string, number>>(crewExpirations);
   const shieldInventoryRef = useRef<Record<string, number>>(shieldInventory);
   const crewServicesRef = useRef<Record<string, any>>(crewServices);
   const crewRef = useRef<CrewMember[]>(crew);
@@ -2764,6 +2802,7 @@ export default function App() {
   useEffect(() => { discoveredFishRef.current = discoveredFish; }, [discoveredFish]);
   useEffect(() => { weaponsRef.current = weapons; }, [weapons]);
   useEffect(() => { crewInventoryRef.current = crewInventory; }, [crewInventory]);
+  useEffect(() => { crewExpirationsRef.current = crewExpirations; }, [crewExpirations]);
   useEffect(() => { shieldInventoryRef.current = shieldInventory; }, [shieldInventory]);
   useEffect(() => { crewServicesRef.current = crewServices; }, [crewServices]);
   useEffect(() => { bgThemeRef.current = bgTheme; }, [bgTheme]);
@@ -3346,7 +3385,7 @@ export default function App() {
     
     // JSON stringify comparison for structured objects/arrays, normalizing undefined/null to defaults
     const arrayKeys = ['ships', 'crew', 'quests', 'battleReports', 'attackLogs', 'supportGifts', 'friends', 'friendRequests'];
-    const objectKeys = ['fishInventory', 'discoveredFish', 'weapons', 'crewServices', 'crewInventory', 'shieldInventory', 'settings', 'tribeSnapshot', 'harborSign', 'shipTowerUpgrade', 'fishStorageUpgrade'];
+    const objectKeys = ['fishInventory', 'discoveredFish', 'weapons', 'crewServices', 'crewInventory', 'crewExpirations', 'shieldInventory', 'settings', 'tribeSnapshot', 'harborSign', 'shipTowerUpgrade', 'fishStorageUpgrade'];
     for (const key of arrayKeys) {
       const valA = Array.isArray(a[key]) ? a[key] : [];
       const valB = Array.isArray(b[key]) ? b[key] : [];
@@ -3395,6 +3434,7 @@ export default function App() {
       weapons,
       crewServices,
       crewInventory,
+      crewExpirations,
       shieldInventory,
       portDestroyed,
       activeAd,
@@ -3619,6 +3659,46 @@ export default function App() {
     } else if (isInitial) {
       crewInventoryRef.current = DEFAULT_CREW_INVENTORY;
       setCrewInventory(DEFAULT_CREW_INVENTORY);
+    }
+
+    const rawCrewExpirations =
+      data.crewExpirations && typeof data.crewExpirations === 'object'
+        ? data.crewExpirations
+        : (isInitial ? {} : crewExpirationsRef.current);
+
+    const prunedCrew = pruneExpiredCrewState({
+      ships: shipsRef.current,
+      crewServices: crewServicesRef.current,
+      crewInventory: crewInventoryRef.current,
+      crewExpirations: rawCrewExpirations,
+      now: Date.now(),
+    });
+
+    if (prunedCrew.changed) {
+      shipsRef.current = prunedCrew.ships;
+      crewServicesRef.current = prunedCrew.crewServices;
+      crewExpirationsRef.current = prunedCrew.crewExpirations;
+      setShips(prunedCrew.ships);
+      setCrewServices(prunedCrew.crewServices);
+      setCrewExpirations(prunedCrew.crewExpirations);
+
+      if (prunedCrew.expiredKeys.length > 0 && isInitial) {
+        const names = prunedCrew.expiredKeys.map(getCrewTitleArabic).join('، ');
+        showToast(`⏳ انتهت مدة الـ 24 ساعة لتعيين [${names}] على السفينة وتمت إزالة التعيين فقط!`, 'info');
+      }
+
+      const activeUid = auth.currentUser?.uid || activeAuthUidRef.current;
+      if (activeUid) {
+        upsertUserDoc(activeUid, {
+          ships: prunedCrew.ships.map((s: any) => ({ ...s, moving: false })),
+          crewServices: prunedCrew.crewServices,
+          crewExpirations: prunedCrew.crewExpirations,
+          updatedAt: new Date().toISOString(),
+        }, { mustExist: true }).catch((err) => console.error('[Supabase Crew Expiry Sync Error]:', err));
+      }
+    } else {
+      crewExpirationsRef.current = prunedCrew.crewExpirations;
+      setCrewExpirations(prunedCrew.crewExpirations);
     }
 
     if (data.shieldInventory && typeof data.shieldInventory === 'object') {
@@ -4025,6 +4105,7 @@ export default function App() {
             weapons: DEFAULT_WEAPONS,
             crewServices: DEFAULT_CREW_SERVICES,
             crewInventory: DEFAULT_CREW_INVENTORY,
+            crewExpirations: {},
             shieldInventory: DEFAULT_SHIELD_INVENTORY,
             friends: [],
             friendRequests: [],
@@ -4198,7 +4279,7 @@ export default function App() {
     username, avatar, server, pirateClass, gold, gems, exp, redGems,
     fishStorageLevel, fishStorageUpgrade, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
     attackLogs, supportGifts, fishInventory, discoveredFish, weapons, crewServices,
-    crewInventory, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
+    crewInventory, crewExpirations, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
     tribeId, tribeName, tribes, bgTheme, profileTheme,
     language, showDeathBanners, showAttackNotifications, showChestNotifications,
     showPopupAlerts, disableAnimatedBackground, powerSaver, showSoundTones,
@@ -4310,7 +4391,7 @@ export default function App() {
     username, avatar, server, pirateClass, gold, gems, exp, redGems,
     fishStorageLevel, fishStorageUpgrade, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
     attackLogs, supportGifts, fishInventory, discoveredFish, weapons, crewServices,
-    crewInventory, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
+    crewInventory, crewExpirations, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
     tribeId, tribeName, tribes, bgTheme, profileTheme,
     language, showDeathBanners, showAttackNotifications, showChestNotifications,
     showPopupAlerts, disableAnimatedBackground, powerSaver, showSoundTones,
@@ -4712,6 +4793,7 @@ export default function App() {
             activeAd: data.activeAd || null,
             harborSign: data.harborSign || null,
             crewServices: data.crewServices || {},
+            crewExpirations: data.crewExpirations || {},
             pirateClass: data.pirateClass || 'صياد البحار',
             server: data.server || 'سيرفر الأسطورة 1',
             tribeId: data.tribeId || '',
@@ -5200,7 +5282,7 @@ export default function App() {
               ROCKET_SMALL: 1000,
               ROCKET_MEDIUM: 5000,
               ROCKET_LARGE: 10000,
-              AD_BOMB: 20000,
+              AD_BOMB: 45000,
               ATOMIC_BOMB: 70000,
             };
             const dmg = typeof ev.payload?.damage === 'number' && ev.payload.damage > 0
@@ -5212,6 +5294,7 @@ export default function App() {
             const attackerName = resolveRealUsername(ev.attackerName, realPlayersRef.current.find(p => p.id === attackerId || p.userId === attackerId)?.username) || '';
             const attackerAvatar = ev.attackerAvatar || '☠️';
             const isAreaAttack = ev.type === 'ATOMIC_BOMB' || ev.type === 'AD_BOMB';
+            const isInstantDestroy = ev.type === 'ATOMIC_BOMB';
 
             const activeTargetCandidate =
               workingShips.find((s: any) => targetShipId && s.id === targetShipId) ||
@@ -5228,13 +5311,13 @@ export default function App() {
               : (typeof ev.payload?.targetY === 'string' && ev.payload.targetY.includes('%') ? ev.payload.targetY : fallbackPos.t);
 
             workingShips = workingShips.map((s: any) => {
-              const normalized = normalizeShipEnergyToCargo(s, isAreaAttack);
+              const normalized = normalizeShipEnergyToCargo(s, isInstantDestroy);
               const isHit = isAreaAttack || (resolvedTargetShipId ? normalized.id === resolvedTargetShipId : false);
               if (!isHit) return normalized;
 
               const maxH = getShipMaxHeart(normalized);
               const curH = typeof normalized.heart === 'number' ? Math.min(normalized.heart, maxH) : maxH;
-              const newH = isAreaAttack ? 0 : Math.max(0, curH - dmg);
+              const newH = isInstantDestroy ? 0 : Math.max(0, curH - dmg);
               return {
                 ...normalized,
                 maxHeart: maxH,
@@ -5246,8 +5329,8 @@ export default function App() {
             shipsChanged = true;
 
             const activeUpdated = workingShips.filter((s: any) => s.exists !== false);
-            const isAllDestroyed = isAreaAttack || (activeUpdated.length > 0 && activeUpdated.every((s: any) => typeof s.heart === 'number' && s.heart <= 0));
-            workingPortDestroyed = isAreaAttack ? true : isAllDestroyed;
+            const isAllDestroyed = isInstantDestroy || (activeUpdated.length > 0 && activeUpdated.every((s: any) => typeof s.heart === 'number' && s.heart <= 0));
+            workingPortDestroyed = isInstantDestroy ? true : isAllDestroyed;
             portChanged = true;
 
             const weaponMetaMap: Record<string, { title: string; icon: string }> = {
@@ -6929,8 +7012,6 @@ export default function App() {
       ).catch((err) => console.error('[Supabase LastActiveTime Save Error]:', err));
     }
 
-    const cappedSeconds = Math.min(86400, elapsedSeconds); // Process up to 24 hours of offline activity
-
     const autoShips = ships.filter(s =>
       s.exists &&
       !s.autoFishingPaused &&
@@ -6954,10 +7035,16 @@ export default function App() {
 
     autoShips.forEach(ship => {
       if (remainingStorageSpace <= 0) return;
+      const shipGhExpiry = getShipCrewExpiryTimestamp(ship, crewExpirationsRef.current, 'golden_hunter');
+      const effectiveEndMs = shipGhExpiry > 0 ? Math.min(now, shipGhExpiry) : now;
+      const effectiveElapsedSeconds = Math.max(0, Math.floor((effectiveEndMs - lastActive) / 1000));
+      const shipCappedSeconds = Math.min(86400, effectiveElapsedSeconds);
+      if (shipCappedSeconds < 4) return;
+
       // Respect each ship's real fishing duration + sail/dock turnaround (~4.5s)
       const shipDurationMs = getShipFishingDurationMs(ship);
       const fullTripSeconds = Math.max(5, Math.round((shipDurationMs + 4500) / 1000));
-      const cyclesPerShip = Math.floor(cappedSeconds / fullTripSeconds);
+      const cyclesPerShip = Math.floor(shipCappedSeconds / fullTripSeconds);
       if (cyclesPerShip <= 0) return;
 
       const shipCrew = ship.assignedCrew || [];
@@ -7124,6 +7211,82 @@ export default function App() {
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
   }, [hasAnyFishingShip, hasEligibleAutoShips, showToast]);
+
+  // Live 1-second 24-hour ship-assignment crew expiration monitor & countdown ticker
+  const hasTimedCrewActive =
+    Object.keys(crewExpirations).length > 0 ||
+    ships.some(s => (s.assignedCrew || []).some(c => isTimedCrewKey(c)));
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    if (!hasTimedCrewActive && activeTab !== 'shop' && activeTab !== 'inventory' && !crewModal && !shipDetailsModalShipId) {
+      return;
+    }
+
+    const checkAndTickCrew = () => {
+      const now = Date.now();
+      setTimerNow(now);
+
+      const currentExps = crewExpirationsRef.current;
+      const currentShips = shipsRef.current;
+      const hasAnyExpiredOnShips = currentShips.some((ship) =>
+        (ship.assignedCrew || []).some((rawKey) => {
+          if (!isTimedCrewKey(rawKey)) return false;
+          const ts = getShipCrewExpiryTimestamp(ship, currentExps, rawKey);
+          return ts > 0 && ts <= now;
+        })
+      );
+      const hasAnyExpiredGlobal = Object.values(currentExps || {}).some(
+        (ts) => typeof ts === 'number' && ts > 0 && ts <= now
+      );
+      if (!hasAnyExpiredOnShips && !hasAnyExpiredGlobal) return;
+
+      const pruned = pruneExpiredCrewState({
+        ships: currentShips,
+        crewServices: crewServicesRef.current,
+        crewInventory: crewInventoryRef.current,
+        crewExpirations: currentExps,
+        now,
+      });
+
+      if (!pruned.changed) return;
+
+      shipsRef.current = pruned.ships;
+      crewServicesRef.current = pruned.crewServices;
+      crewExpirationsRef.current = pruned.crewExpirations;
+
+      setShips(pruned.ships);
+      setCrewServices(pruned.crewServices);
+      setCrewExpirations(pruned.crewExpirations);
+
+      if (pruned.expiredAssignments.length > 0) {
+        const summary = pruned.expiredAssignments
+          .slice(0, 3)
+          .map((item) => `${getCrewTitleArabic(item.crewKey)} (${item.shipName})`)
+          .join('، ');
+        showToast(`⏳ انتهى تعيين الـ 24 ساعة لـ [${summary}] من على السفينة فقط!`, 'warning');
+      }
+
+      const uid = auth.currentUser?.uid;
+      if (uid && !isDeletingAccount.current && !isUserDocBusy(uid)) {
+        runSerializedUserDocOp(uid, () =>
+          upsertUserDoc(
+            uid,
+            {
+              ships: pruned.ships.map((s) => ({ ...s, moving: false })),
+              crewServices: pruned.crewServices,
+              crewExpirations: pruned.crewExpirations,
+              updatedAt: new Date().toISOString(),
+            },
+            { mustExist: true }
+          )
+        ).catch((err) => console.error('[Supabase Crew Auto-Expiry Error]:', err));
+      }
+    };
+
+    checkAndTickCrew();
+    const interval = setInterval(checkAndTickCrew, 1000);
+    return () => clearInterval(interval);
+  }, [isLoggedIn, hasTimedCrewActive, activeTab, crewModal, shipDetailsModalShipId, showToast]);
 
   // Live 1-second Ship Tower Upgrade countdown + automatic completion
   const completingTowerUpgradeRef = useRef(false);
@@ -7417,7 +7580,7 @@ export default function App() {
     } else if (type === 'legendary') {
       const count = crewServices.repairer_legendary || 0;
       if (count <= 0) {
-        showToast('⚠️ ليس لديك مصلح أسطوري في المستودع! يمكنك شراؤه من المتجر أو الصيانة بالجواهر.', 'error');
+        showToast('⚠️ ليس لديك مصلح يصلح جميع سفن ملوك الأعماق في المستودع! يمكنك شراؤه من المتجر أو الصيانة بالجواهر.', 'error');
         return;
       }
       updatedCrewServices.repairer_legendary = count - 1;
@@ -7906,6 +8069,7 @@ export default function App() {
     const liveGems = gemsRef.current;
     const liveWeapons = weaponsRef.current;
     const liveCrewInventory = crewInventoryRef.current;
+    const liveCrewExpirations = crewExpirationsRef.current;
     const liveShieldInventory = shieldInventoryRef.current;
     const liveCrewServices = crewServicesRef.current;
     const liveShips = shipsRef.current;
@@ -7923,18 +8087,12 @@ export default function App() {
     // 1. حساب حالات المخازن المحدثة من المراجع الحية لدعم النقر المتكرر الفوري
     const updatedWeapons = { ...liveWeapons };
     const updatedCrewInventory = { ...liveCrewInventory };
+    let updatedCrewExpirations = { ...liveCrewExpirations };
     const updatedShieldInventory = { ...liveShieldInventory };
     const updatedCrewServices = { ...liveCrewServices };
     let updatedShips = [...liveShips];
 
-    const normKey = itemId === 'police' ? 'cop' 
-      : itemId === 'sailors' ? 'sailor' 
-      : itemId === 'gold_fisher' ? 'golden_hunter' 
-      : (itemId === 'repairer_small' || itemId === 'smallRepair') ? 'fixer_sm'
-      : (itemId === 'repairer_medium' || itemId === 'mediumRepair') ? 'fixer_md'
-      : (itemId === 'repairer_large' || itemId === 'largeRepair') ? 'fixer_lg'
-      : (itemId === 'repairer_legendary' || itemId === 'legendaryRepair') ? 'fixer_epic'
-      : itemId;
+    const normKey = normalizeTimedCrewKey(itemId);
 
     // A) عناصر الأسلحة والترسانة الحربية
     if (category === 'weapon' || WEAPONS_DATA.some(w => w.key === itemId || w.id === itemId)) {
@@ -7965,10 +8123,33 @@ export default function App() {
       }
     }
 
+    const isCrewPurchase = category === 'crew' || CREW_SHOP_ITEMS.some(c => c.id === itemId || c.id === normKey);
+    const isTimedCrew = isCrewPurchase && isTimedCrewKey(normKey);
+
     // B) عناصر الطاقم والشخصيات وحزم الصيانة
-    if (category === 'crew' || CREW_SHOP_ITEMS.some(c => c.id === itemId || c.id === normKey)) {
-      const curCrewQty = liveCrewInventory[itemId] || liveCrewInventory[normKey] || 0;
-      const newCrewQty = curCrewQty + quantity;
+    if (isCrewPurchase) {
+      const assignedShipId = targetShipId || currentShipId || (liveShips.find(s => s.exists)?.id || 's1');
+      const curCrewQty = getCrewInventoryQty(liveCrewInventory, itemId);
+      const ghAlreadyAssignedAny =
+        normKey === 'golden_hunter' &&
+        liveShips.some(
+          s => s.exists && (s.assignedCrew || []).some(c => c === 'golden_hunter' || c === 'gold_fisher')
+        );
+      const targetShipObj = liveShips.find(s => s.id === assignedShipId && s.exists);
+      const targetAlreadyHasCrew = Boolean(
+        targetShipObj &&
+          (targetShipObj.assignedCrew || []).some(c => getCrewAliases(normKey).includes(c))
+      );
+
+      // إذا كان الطاقم الزمني غير معين على السفينة المستهدفة حالياً، يتم تعيين فرد واحد فوراً ونقصه من الكمية المشتراة
+      const consumedForAssignment =
+        isTimedCrew &&
+        ((normKey === 'golden_hunter' && !ghAlreadyAssignedAny) ||
+          (normKey !== 'golden_hunter' && !targetAlreadyHasCrew))
+          ? 1
+          : 0;
+      const newCrewQty = Math.max(0, curCrewQty + quantity - consumedForAssignment);
+
       updatedCrewInventory[itemId] = newCrewQty;
       updatedCrewInventory[normKey] = newCrewQty;
 
@@ -8028,16 +8209,19 @@ export default function App() {
         updatedWeapons.legendaryRepair = (liveWeapons.legendaryRepair || 0) + quantity;
       }
 
-      // تعيين الطاقم والمصلحين على السفينة إن لم يكن معيناً
-      const assignedShipId = targetShipId || currentShipId || (liveShips.find(s => s.exists)?.id || 's1');
+      // تعيين الطاقم على السفينة لمدة 24 ساعة فقط (وتنقص الكمية عند التعيين على السفينة)
+      const purchaseNow = Date.now();
+      const shipAssignExpiry = purchaseNow + CREW_DURATION_MS;
       if (normKey === 'golden_hunter') {
         updatedShips = liveShips.map(s => {
           if (s.exists) {
             const currentCrew = s.assignedCrew || [];
             const newCrew = currentCrew.includes('golden_hunter') ? currentCrew : [...currentCrew, 'golden_hunter'];
+            const nextShipExps = { ...(s.crewExpirations || {}), golden_hunter: shipAssignExpiry };
             return {
               ...s,
               assignedCrew: newCrew,
+              crewExpirations: nextShipExps,
               crewPower: (s.crewPower || 0) + (currentCrew.includes('golden_hunter') ? 0 : 15),
               autoFishingPaused: false
             };
@@ -8049,7 +8233,12 @@ export default function App() {
           const normalized = normalizeShipEnergyToCargo(s);
           if (normalized.id === assignedShipId) {
             const currentCrew = normalized.assignedCrew || [];
-            const newCrew = currentCrew.includes(normKey) ? currentCrew : [...currentCrew, normKey];
+            const newCrew = isTimedCrew
+              ? (currentCrew.includes(normKey) ? currentCrew : [...currentCrew, normKey])
+              : currentCrew;
+            const nextShipExps = isTimedCrew
+              ? { ...(normalized.crewExpirations || {}), [normKey]: shipAssignExpiry }
+              : normalized.crewExpirations;
             let newHeart = normalized.heart;
             const maxHp = getShipMaxHeart(normalized);
             if (normKey === 'fixer_sm') {
@@ -8070,7 +8259,8 @@ export default function App() {
               heart: typeof newHeart === 'number' ? newHeart : normalized.heart,
               energySyncedToCargo: true,
               assignedCrew: newCrew,
-              crewPower: (normalized.crewPower || 0) + (currentCrew.includes(normKey) ? 0 : 15),
+              crewExpirations: nextShipExps,
+              crewPower: (normalized.crewPower || 0) + (isTimedCrew && !currentCrew.includes(normKey) ? 15 : 0),
               expectedFish: defaultExpected
             };
           }
@@ -8086,6 +8276,10 @@ export default function App() {
           return normalized;
         });
       }
+
+      if (isTimedCrew) {
+        updatedCrewExpirations = deriveGlobalCrewExpirationsFromShips(updatedShips);
+      }
     }
 
     // C) عناصر الدروع
@@ -8097,6 +8291,7 @@ export default function App() {
     const nextGold = isGold ? Math.max(0, liveGold - price) : liveGold;
     const nextGems = !isGold ? Math.max(0, liveGems - price) : liveGems;
     const qtyText = quantity > 1 ? ` (${quantity.toLocaleString()}x)` : '';
+    const durationSuffix = isTimedCrew ? ' ⏳ (تم التعيين على السفينة لمدة 24 ساعة)' : '';
 
     // 2. تطبيق التحديث فوراً (0ms Optimistic UI) وإرسال المزامنة إلى Supabase في الخلفية
     const ok = dispatchOptimisticFinancialTransaction({
@@ -8104,6 +8299,7 @@ export default function App() {
       gemsDelta: !isGold ? -price : 0,
       weapons: updatedWeapons,
       crewInventory: updatedCrewInventory,
+      crewExpirations: updatedCrewExpirations,
       shieldInventory: updatedShieldInventory,
       crewServices: updatedCrewServices,
       ships: updatedShips,
@@ -8118,17 +8314,19 @@ export default function App() {
         }
         weaponsRef.current = updatedWeapons;
         crewInventoryRef.current = updatedCrewInventory;
+        crewExpirationsRef.current = updatedCrewExpirations;
         shieldInventoryRef.current = updatedShieldInventory;
         crewServicesRef.current = updatedCrewServices;
         shipsRef.current = updatedShips;
 
         setWeapons(updatedWeapons);
         setCrewInventory(updatedCrewInventory);
+        setCrewExpirations(updatedCrewExpirations);
         setShieldInventory(updatedShieldInventory);
         setCrewServices(updatedCrewServices);
         setShips(updatedShips);
 
-        showToast(`🎉 تم شراء [${itemName}]${qtyText} وإضافته مباشرة إلى مخزنك!`, 'success');
+        showToast(`🎉 تم شراء [${itemName}]${qtyText}${durationSuffix} وإضافته مباشرة إلى مخزنك!`, 'success');
       }
     });
 
@@ -8203,108 +8401,310 @@ export default function App() {
     return key;
   };
 
-  const assignCrewToAllShips = (key: string) => {
-    const normalizedKey = normalizeCrewMemberKey(key);
-    setShips(prev =>
-      prev.map(s => {
-        if (s.exists) {
-          const currentCrew = s.assignedCrew || [];
-          const newCrew = currentCrew.includes(normalizedKey) ? currentCrew : [...currentCrew, normalizedKey];
-          return {
-            ...s,
-            assignedCrew: newCrew,
-            crewPower: (s.crewPower || 0) + (currentCrew.includes(normalizedKey) ? 0 : 15),
-            autoFishingPaused: false
-          };
-        }
-        return s;
-      })
-    );
+  const assignCrewToShip = (key: string, shipId: string) => {
+    const normalizedKey = normalizeTimedCrewKey(key);
+    const aliases = getCrewAliases(normalizedKey);
+    const now = Date.now();
+    const targetId = shipId || currentShipId || (shipsRef.current.find(s => s.exists)?.id || 's1');
+    const targetShip = shipsRef.current.find(s => s.id === targetId && s.exists);
+    if (!targetShip) return;
 
-    setCrewServices(prev => ({
-      ...prev,
+    const alreadyOnShip = (targetShip.assignedCrew || []).some(
+      c => c === normalizedKey || aliases.includes(c)
+    );
+    if (alreadyOnShip) {
+      showToast(`⚠️ [${getCrewTitleArabic(normalizedKey)}] مُعيّن بالفعل على [${targetShip.name}]!`, 'warning');
+      return;
+    }
+
+    const isTimed = isTimedCrewKey(normalizedKey);
+    const currentQty = getCrewInventoryQty(crewInventoryRef.current, normalizedKey);
+    if (isTimed && currentQty <= 0) {
+      showToast(`⚠️ لا تمتلك [${getCrewTitleArabic(normalizedKey)}] في مخزنك! يرجى الشراء أولاً.`, 'warning');
+      return;
+    }
+
+    const updatedInventory = isTimed
+      ? decrementCrewInventory(crewInventoryRef.current, normalizedKey, 1)
+      : crewInventoryRef.current;
+
+    const updatedShips = shipsRef.current.map(s => {
+      if (s.id === targetId && s.exists) {
+        const currentCrew = s.assignedCrew || [];
+        const newCrew = currentCrew.includes(normalizedKey) ? currentCrew : [...currentCrew, normalizedKey];
+        const nextShipExps = isTimed
+          ? { ...(s.crewExpirations || {}), [normalizedKey]: now + CREW_DURATION_MS }
+          : s.crewExpirations;
+        return {
+          ...s,
+          assignedCrew: newCrew,
+          crewExpirations: nextShipExps,
+          crewPower: (s.crewPower || 0) + (currentCrew.includes(normalizedKey) ? 0 : 15),
+          autoFishingPaused: false,
+          expectedFish:
+            normalizedKey === 'guide' && !s.expectedFish
+              ? (s.fishTypes?.[s.fishTypes.length - 1] || 'السردين')
+              : s.expectedFish,
+        };
+      }
+      return s;
+    });
+
+    const updatedServices = {
+      ...crewServicesRef.current,
       [normalizedKey]: true,
       [key]: true,
       ...(normalizedKey === 'cop' ? { police: true } : {}),
       ...(normalizedKey === 'sailor' ? { sailors: true } : {}),
       ...(normalizedKey === 'golden_hunter' ? { gold_fisher: true } : {}),
-    }));
+    };
+
+    const updatedExps = deriveGlobalCrewExpirationsFromShips(updatedShips);
+
+    shipsRef.current = updatedShips;
+    crewServicesRef.current = updatedServices;
+    crewInventoryRef.current = updatedInventory;
+    crewExpirationsRef.current = updatedExps;
+    setShips(updatedShips);
+    setCrewServices(updatedServices);
+    setCrewInventory(updatedInventory);
+    setCrewExpirations(updatedExps);
+
+    const remainingQty = getCrewInventoryQty(updatedInventory, normalizedKey);
+    showToast(
+      `✅ تم تعيين [${getCrewTitleArabic(normalizedKey)}] على [${targetShip.name}] لمدة 24 ساعة (المتبقي بالمخزن: ${remainingQty})!`,
+      'success'
+    );
+
+    const uid = auth.currentUser?.uid;
+    if (uid && !isDeletingAccount.current && !isUserDocBusy(uid)) {
+      runSerializedUserDocOp(uid, () =>
+        upsertUserDoc(
+          uid,
+          {
+            ships: updatedShips.map(s => ({ ...s, moving: false })),
+            crewServices: updatedServices,
+            crewInventory: updatedInventory,
+            crewExpirations: updatedExps,
+            updatedAt: new Date().toISOString(),
+          },
+          { mustExist: true }
+        )
+      ).catch((err) => console.error('[Supabase Crew Assign Sync Error]:', err));
+    }
+  };
+
+  const assignCrewToAllShips = (key: string) => {
+    const normalizedKey = normalizeCrewMemberKey(key);
+    const aliases = getCrewAliases(normalizedKey);
+    const now = Date.now();
+    const existingShips = shipsRef.current.filter(s => s.exists);
+    const unassignedShips = existingShips.filter(
+      s => !(s.assignedCrew || []).some(c => c === normalizedKey || aliases.includes(c))
+    );
+    if (unassignedShips.length === 0) {
+      showToast(`⚠️ [${getCrewTitleArabic(normalizedKey)}] مُعيّن بالفعل على جميع سفن أسطولك!`, 'warning');
+      return;
+    }
+
+    const anyAlreadyAssigned = existingShips.some(
+      s => (s.assignedCrew || []).some(c => c === normalizedKey || aliases.includes(c))
+    );
+    const isTimed = isTimedCrewKey(normalizedKey);
+    let updatedInventory = crewInventoryRef.current;
+
+    if (isTimed && !anyAlreadyAssigned) {
+      const currentQty = getCrewInventoryQty(crewInventoryRef.current, normalizedKey);
+      if (currentQty <= 0) {
+        showToast(`⚠️ لا تمتلك [${getCrewTitleArabic(normalizedKey)}] في مخزنك! يرجى الشراء أولاً.`, 'warning');
+        return;
+      }
+      updatedInventory = decrementCrewInventory(crewInventoryRef.current, normalizedKey, 1);
+    }
+
+    const updatedShips = shipsRef.current.map(s => {
+      if (s.exists) {
+        const currentCrew = s.assignedCrew || [];
+        const alreadyOnShip = currentCrew.some(c => c === normalizedKey || aliases.includes(c));
+        const existingShipExpiry = getShipCrewExpiryTimestamp(s, crewExpirationsRef.current, normalizedKey);
+        const newCrew = alreadyOnShip ? currentCrew : [...currentCrew, normalizedKey];
+        const nextShipExps = isTimed
+          ? {
+              ...(s.crewExpirations || {}),
+              [normalizedKey]: alreadyOnShip && existingShipExpiry > now ? existingShipExpiry : now + CREW_DURATION_MS,
+            }
+          : s.crewExpirations;
+        return {
+          ...s,
+          assignedCrew: newCrew,
+          crewExpirations: nextShipExps,
+          crewPower: (s.crewPower || 0) + (alreadyOnShip ? 0 : 15),
+          autoFishingPaused: false
+        };
+      }
+      return s;
+    });
+
+    const updatedServices = {
+      ...crewServicesRef.current,
+      [normalizedKey]: true,
+      [key]: true,
+      ...(normalizedKey === 'cop' ? { police: true } : {}),
+      ...(normalizedKey === 'sailor' ? { sailors: true } : {}),
+      ...(normalizedKey === 'golden_hunter' ? { gold_fisher: true } : {}),
+    };
+    const updatedExps = deriveGlobalCrewExpirationsFromShips(updatedShips);
+
+    shipsRef.current = updatedShips;
+    crewServicesRef.current = updatedServices;
+    crewInventoryRef.current = updatedInventory;
+    crewExpirationsRef.current = updatedExps;
+    setShips(updatedShips);
+    setCrewServices(updatedServices);
+    setCrewInventory(updatedInventory);
+    setCrewExpirations(updatedExps);
+
+    const remainingQty = getCrewInventoryQty(updatedInventory, normalizedKey);
+    showToast(
+      `✅ تم تعيين [${getCrewTitleArabic(normalizedKey)}] على أسطولك لمدة 24 ساعة (المتبقي بالمخزن: ${remainingQty})!`,
+      'success'
+    );
+
+    const uid = auth.currentUser?.uid;
+    if (uid && !isDeletingAccount.current && !isUserDocBusy(uid)) {
+      runSerializedUserDocOp(uid, () =>
+        upsertUserDoc(
+          uid,
+          {
+            ships: updatedShips.map(s => ({ ...s, moving: false })),
+            crewServices: updatedServices,
+            crewInventory: updatedInventory,
+            crewExpirations: updatedExps,
+            updatedAt: new Date().toISOString(),
+          },
+          { mustExist: true }
+        )
+      ).catch((err) => console.error('[Supabase Crew AssignAll Sync Error]:', err));
+    }
   };
 
   const unassignCrewFromAllShips = (key: string) => {
     const normalizedKey = normalizeCrewMemberKey(key);
-    setShips(prev =>
-      prev.map(s => {
-        const currentCrew = s.assignedCrew || [];
-        return {
-          ...s,
-          assignedCrew: currentCrew.filter(c => c !== normalizedKey && c !== key),
-          crewPower: Math.max(0, (s.crewPower || 0) - (currentCrew.includes(normalizedKey) ? 15 : 0))
-        };
-      })
-    );
+    const aliases = getCrewAliases(normalizedKey);
+    const updatedShips = shipsRef.current.map(s => {
+      const currentCrew = s.assignedCrew || [];
+      const nextExps = { ...(s.crewExpirations || {}) };
+      aliases.forEach((a) => { delete nextExps[a]; });
+      delete nextExps[key];
+      return {
+        ...s,
+        assignedCrew: currentCrew.filter(c => c !== normalizedKey && c !== key && !aliases.includes(c)),
+        crewExpirations: nextExps,
+        crewPower: Math.max(0, (s.crewPower || 0) - (currentCrew.some(c => c === normalizedKey || aliases.includes(c)) ? 15 : 0))
+      };
+    });
 
-    setCrewServices(cs => ({
-      ...cs,
+    const updatedServices = {
+      ...crewServicesRef.current,
       [normalizedKey]: false,
       [key]: false,
+      ...(normalizedKey === 'cop' ? { police: false } : {}),
+      ...(normalizedKey === 'sailor' ? { sailors: false } : {}),
       ...(normalizedKey === 'golden_hunter' ? { gold_fisher: false } : {})
-    }));
+    };
+    const updatedExps = deriveGlobalCrewExpirationsFromShips(updatedShips);
+
+    shipsRef.current = updatedShips;
+    crewServicesRef.current = updatedServices;
+    crewExpirationsRef.current = updatedExps;
+    setShips(updatedShips);
+    setCrewServices(updatedServices);
+    setCrewExpirations(updatedExps);
   };
 
   const unassignCrewFromShip = (key: string, shipId: string) => {
     const normalizedKey = normalizeCrewMemberKey(key);
-    setShips(prev => {
-      const updated = prev.map(s => {
-        if (s.id === shipId) {
-          const currentCrew = s.assignedCrew || [];
-          return {
-            ...s,
-            assignedCrew: currentCrew.filter(c => c !== normalizedKey && c !== key),
-            crewPower: Math.max(0, (s.crewPower || 0) - 15)
-          };
-        }
-        return s;
-      });
-
-      // If removing Golden Hunter, check if any other ship still has it
-      if (normalizedKey === 'golden_hunter') {
-        const stillAssignedElsewhere = updated.some(s => s.assignedCrew?.includes('golden_hunter') || s.assignedCrew?.includes('gold_fisher'));
-        if (!stillAssignedElsewhere) {
-          setCrewServices(cs => ({ ...cs, golden_hunter: false, gold_fisher: false }));
-        }
+    const aliases = getCrewAliases(normalizedKey);
+    const updatedShips = shipsRef.current.map(s => {
+      if (s.id === shipId) {
+        const currentCrew = s.assignedCrew || [];
+        const nextExps = { ...(s.crewExpirations || {}) };
+        aliases.forEach((a) => { delete nextExps[a]; });
+        delete nextExps[key];
+        return {
+          ...s,
+          assignedCrew: currentCrew.filter(c => c !== normalizedKey && c !== key && !aliases.includes(c)),
+          crewExpirations: nextExps,
+          crewPower: Math.max(0, (s.crewPower || 0) - (currentCrew.some(c => c === normalizedKey || aliases.includes(c)) ? 15 : 0))
+        };
       }
-
-      return updated;
+      return s;
     });
+
+    const updatedServices = { ...crewServicesRef.current };
+    const stillAssignedElsewhere = updatedShips.some(s =>
+      (s.assignedCrew || []).some(c => c === normalizedKey || aliases.includes(c))
+    );
+    if (!stillAssignedElsewhere) {
+      updatedServices[normalizedKey] = false;
+      updatedServices[key] = false;
+      if (normalizedKey === 'golden_hunter') updatedServices.gold_fisher = false;
+      if (normalizedKey === 'cop') updatedServices.police = false;
+      if (normalizedKey === 'sailor') updatedServices.sailors = false;
+    }
+    const updatedExps = deriveGlobalCrewExpirationsFromShips(updatedShips);
+
+    shipsRef.current = updatedShips;
+    crewServicesRef.current = updatedServices;
+    crewExpirationsRef.current = updatedExps;
+    setShips(updatedShips);
+    setCrewServices(updatedServices);
+    setCrewExpirations(updatedExps);
   };
 
   const transferCrewToShip = (key: string, fromShipId: string, toShipId: string) => {
-    const normalizedKey = key === 'police' ? 'cop' : key === 'sailors' ? 'sailor' : key === 'gold_fisher' ? 'golden_hunter' : key;
-    const targetShip = ships.find(s => s.id === toShipId);
+    const normalizedKey = normalizeTimedCrewKey(key);
+    const aliases = getCrewAliases(normalizedKey);
+    const now = Date.now();
+    const fromShip = shipsRef.current.find(s => s.id === fromShipId);
+    const existingExpiry = getShipCrewExpiryTimestamp(fromShip, crewExpirationsRef.current, normalizedKey);
+    const targetExpiry = existingExpiry > now ? existingExpiry : now + CREW_DURATION_MS;
+    const targetShip = shipsRef.current.find(s => s.id === toShipId);
     const targetName = targetShip?.name || 'السفينة الجديدة';
+
     const updatedShips = shipsRef.current.map(s => {
       if (s.id === fromShipId) {
         const currentCrew = s.assignedCrew || [];
+        const nextExps = { ...(s.crewExpirations || {}) };
+        aliases.forEach((a) => { delete nextExps[a]; });
         return {
           ...s,
-          assignedCrew: currentCrew.filter(c => c !== normalizedKey && c !== key),
+          assignedCrew: currentCrew.filter(c => c !== normalizedKey && c !== key && !aliases.includes(c)),
+          crewExpirations: nextExps,
           crewPower: Math.max(0, (s.crewPower || 0) - 15)
         };
       }
       if (s.id === toShipId) {
         const currentCrew = s.assignedCrew || [];
         const newCrew = currentCrew.includes(normalizedKey) ? currentCrew : [...currentCrew, normalizedKey];
+        const nextExps = isTimedCrewKey(normalizedKey)
+          ? { ...(s.crewExpirations || {}), [normalizedKey]: targetExpiry }
+          : s.crewExpirations;
         return {
           ...s,
           assignedCrew: newCrew,
-          crewPower: (s.crewPower || 0) + 15
+          crewExpirations: nextExps,
+          crewPower: (s.crewPower || 0) + (currentCrew.includes(normalizedKey) ? 0 : 15)
         };
       }
       return s;
     });
+
+    const updatedExps = deriveGlobalCrewExpirationsFromShips(updatedShips);
     shipsRef.current = updatedShips;
+    crewExpirationsRef.current = updatedExps;
     setShips(updatedShips);
+    setCrewExpirations(updatedExps);
     showToast(`⚓ تم نقل الطاقم بنجاح إلى ظهر سفينة [${targetName}]!`, 'success');
   };
 
@@ -11441,6 +11841,33 @@ export default function App() {
           setCrewServices={setCrewServices}
           crewInventory={crewInventory}
           setCrewInventory={setCrewInventory}
+          crewExpirations={crewExpirations}
+          timerNow={timerNow}
+          onActivateCrewItem={(id) => {
+            const norm = normalizeTimedCrewKey(id);
+            if (norm === 'golden_hunter') {
+              assignCrewToAllShips(norm);
+            } else {
+              const aliases = getCrewAliases(norm);
+              const preferredUnassigned =
+                shipsRef.current.find(
+                  s =>
+                    s.id === currentShipId &&
+                    s.exists &&
+                    !(s.assignedCrew || []).some(c => c === norm || aliases.includes(c))
+                ) ||
+                shipsRef.current.find(
+                  s =>
+                    s.exists &&
+                    !(s.assignedCrew || []).some(c => c === norm || aliases.includes(c))
+                );
+              const targetShip =
+                preferredUnassigned?.id ||
+                currentShipId ||
+                (shipsRef.current.find(s => s.exists)?.id || 's1');
+              assignCrewToShip(norm, targetShip);
+            }
+          }}
           shieldInventory={shieldInventory}
           setShieldInventory={setShieldInventory}
           discoveredFish={discoveredFish}
@@ -11749,6 +12176,8 @@ export default function App() {
           setCrewServices={setCrewServices}
           crewInventory={crewInventory}
           setCrewInventory={setCrewInventory}
+          crewExpirations={crewExpirations}
+          timerNow={timerNow}
           shieldInventory={shieldInventory}
           setShieldInventory={setShieldInventory}
           ships={ships}
@@ -12284,7 +12713,7 @@ export default function App() {
 
                       {/* Buy Button */}
                       <button 
-                        onClick={() => buyWeaponItem('atomicBomb', 'blueGems', 100)}
+                        onClick={() => buyWeaponItem('atomicBomb', 'blueGems', 200)}
                         style={{
                           width: '100%',
                           background: 'linear-gradient(to bottom, #1d4ed8, #1e3a8a)',
@@ -12299,7 +12728,7 @@ export default function App() {
                           marginTop: '8px'
                         }}
                       >
-                        100 جوهرة
+                        200 جوهرة
                       </button>
                       <div style={{
                         width: '100%',
@@ -12592,7 +13021,7 @@ export default function App() {
                       <div style={{ fontSize: '10px', color: '#78350f', marginTop: '4px' }}>لديك: <strong>{weapons.largeRepair || 0}</strong></div>
                     </div>
 
-                    {/* Item 8: مصلح اسطوري */}
+                    {/* Item 8: مصلح يصلح جميع سفن ملوك الأعماق */}
                     <div style={{
                       background: '#eedcb3',
                       border: '2px solid #854d0e',
@@ -12604,7 +13033,7 @@ export default function App() {
                       position: 'relative',
                       boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
                     }}>
-                      <div style={{ color: '#451a03', fontWeight: 'bold', fontSize: '14px', marginBottom: '2px' }}>4 - مصلح اسطوري</div>
+                      <div style={{ color: '#451a03', fontWeight: 'bold', fontSize: '14px', marginBottom: '2px' }}>4 - مصلح يصلح جميع سفن ملوك الأعماق</div>
                       <div style={{ color: '#78350f', fontSize: '10px', marginBottom: '4px' }}>يرفع ويصلح كل السفن دفعة واحدة 100%</div>
                       
                       {/* Legendary Fixer Image with Custom Background */}
@@ -12624,7 +13053,7 @@ export default function App() {
                       }}>
                         <img 
                           src={FIXER_LEGENDARY_ICON} 
-                          alt="مصلح أسطوري" 
+                          alt="مصلح يصلح جميع سفن ملوك الأعماق" 
                           width={64}
                           height={64}
                           loading="eager"
@@ -12657,7 +13086,7 @@ export default function App() {
 
                       {/* Buy Button */}
                       <button 
-                        onClick={() => buyWeaponItem('legendaryRepair', 'blueGems', 60)}
+                        onClick={() => buyWeaponItem('legendaryRepair', 'blueGems', 300)}
                         style={{
                           width: '100%',
                           background: 'linear-gradient(to bottom, #1d4ed8, #1e3a8a)',
@@ -12672,7 +13101,7 @@ export default function App() {
                           marginTop: '8px'
                         }}
                       >
-                        60 جوهرة
+                        300 جوهرة
                       </button>
                       <div style={{ fontSize: '10px', color: '#1e3a8a', marginTop: '4px' }}>لديك: <strong>{weapons.legendaryRepair || 0}</strong></div>
                     </div>
@@ -15567,7 +15996,7 @@ export default function App() {
                     {/* Step 2: Thief Status & Target Cop Status */}
                     {(() => {
                       const hasThief = !!crewServices.thief;
-                      const hasPolice = !!(inspectedPlayer.crewServices?.police || inspectedPlayer.crewServices?.cop);
+                      const hasPolice = isTargetCrewActive(inspectedPlayer, 'cop');
 
                       return (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -15674,7 +16103,7 @@ export default function App() {
                         setSelectedVisitedShip(null);
                         stealCooldownsRef.current[targetUid] = now;
 
-                        const hasPolice = !!(inspectedPlayer.crewServices?.police || inspectedPlayer.crewServices?.cop);
+                        const hasPolice = isTargetCrewActive(inspectedPlayer, 'cop');
 
                         // 2. Hard Counter: If target has Cop, theft is 100% BLOCKED
                         if (hasPolice) {
@@ -15830,7 +16259,7 @@ export default function App() {
                           { key: 'repairer_small', name: 'مصلح صغير', desc: 'يرمم +25% من طاقة السفينة فوراً', power: 25, cost: 5, increment: 5, image: FIXER_SMALL_ICON },
                           { key: 'repairer_medium', name: 'مصلح وسط', desc: 'يرمم +50% من طاقة السفينة فوراً', power: 50, cost: 10, increment: 3, image: FIXER_MEDIUM_ICON },
                           { key: 'repairer_large', name: 'مصلح كبير', desc: 'يصلح سفينة واحدة بالكامل 100%', power: 100, cost: 20, increment: 2, image: FIXER_LARGE_ICON },
-                          { key: 'repairer_legendary', name: 'مصلح أسطوري', desc: 'يرفع ويصلح جميع سفن الأسطول دفعة واحدة 100%', power: 100, cost: 40, increment: 1, image: FIXER_LEGENDARY_ICON }
+                          { key: 'repairer_legendary', name: 'مصلح يصلح جميع سفن ملوك الأعماق', desc: 'يرفع ويصلح جميع سفن الأسطول دفعة واحدة 100%', power: 100, cost: 40, increment: 1, image: FIXER_LEGENDARY_ICON }
                         ].map(rep => {
                           const count = crewServices[rep.key] || 0;
                           return (
@@ -15945,7 +16374,7 @@ export default function App() {
                                             `🤝 أرسل القبطان الشهم @${username} طاقم صيانة أسطورياً وقاموا بصيانة وإصلاح كامل أسطول القبطان @${inspectedPlayer.username} بنسبة 100% بنجاح! 👑🔧`
                                           );
 
-                                          showToast(`👑 تم إرسال المصلح الأسطوري بنجاح! تم صيانة وإصلاح كامل أسطول القبطان @${inspectedPlayer.username} بنسبة 100%! ✨🔧`, 'success');
+                                          showToast(`👑 تم إرسال مصلح يصلح جميع سفن ملوك الأعماق بنجاح! تم صيانة وإصلاح كامل أسطول القبطان @${inspectedPlayer.username} بنسبة 100%! ✨🔧`, 'success');
                                         } catch (e) {
                                           console.error(e);
                                         }
@@ -16220,9 +16649,9 @@ export default function App() {
                     </div>
                     <div style={{ textAlign: 'left', flex: 1, paddingRight: '16px' }}>
                       <div style={{ fontSize: '38px', fontWeight: '900', color: '#4ade80' }}>رسالة التفجير</div>
-                      <div style={{ fontSize: '32px', color: '#86efac', fontWeight: '900', marginTop: '6px' }}>ضرر 20,000 💥 (50 💎)</div>
+                      <div style={{ fontSize: '32px', color: '#86efac', fontWeight: '900', marginTop: '6px' }}>ضرر 45,000 💥 (100 💎)</div>
                       <div style={{ fontSize: '28px', color: '#e2e8f0', lineHeight: '1.45', marginTop: '6px' }}>
-                        إنقاص 20,000 من طاقة جميع سفن الخصم مع بث رسالة وتثبيتها
+                        إنقاص 45,000 من طاقة جميع سفن الخصم مع بث رسالة وتثبيتها
                       </div>
                     </div>
                   </div>
@@ -16276,7 +16705,7 @@ export default function App() {
                     </div>
                     <div style={{ textAlign: 'left', flex: 1, paddingRight: '16px' }}>
                       <div style={{ fontSize: '38px', fontWeight: '900', color: '#fca5a5' }}>قنبلة الموت الأسود</div>
-                      <div style={{ fontSize: '32px', color: '#fca5a5', fontWeight: '900', marginTop: '6px' }}>ضرر 70,000 💥 (150 💎)</div>
+                      <div style={{ fontSize: '32px', color: '#fca5a5', fontWeight: '900', marginTop: '6px' }}>ضرر 70,000 💥 (200 💎)</div>
                       <div style={{ fontSize: '28px', color: '#e2e8f0', lineHeight: '1.45', marginTop: '6px' }}>
                         قنبلة فتاكة تنقص 70,000 من طاقة جميع سفن الأسطول
                       </div>
@@ -16655,7 +17084,7 @@ export default function App() {
                         القبطان: @{postDetonationModal.targetPlayerName}
                       </div>
                       <div style={{ fontSize: '28px', color: '#fca5a5', fontWeight: 'bold' }}>
-                        {postDetonationModal.allDestroyed ? '🔥 تم إحراق الميناء وتدمير الأسطول كاملاً!' : '⚠️ تم إلحاق 20,000 ضرر بأسطوله!'}
+                        {postDetonationModal.allDestroyed ? '🔥 تم إحراق الميناء وتدمير الأسطول كاملاً!' : '⚠️ تم إلحاق 45,000 ضرر بأسطوله!'}
                       </div>
                     </div>
                   </div>
@@ -17342,7 +17771,10 @@ export default function App() {
         unassignCrewFromShip={unassignCrewFromShip}
         unassignCrewFromAllShips={unassignCrewFromAllShips}
         assignCrewToAllShips={assignCrewToAllShips}
+        assignCrewToShip={assignCrewToShip}
         crewInventory={crewInventory}
+        crewExpirations={crewExpirations}
+        timerNow={timerNow}
         onToggleAutoFishing={toggleAutoFishing}
       />
 
@@ -18165,6 +18597,36 @@ export default function App() {
                     })}
                   </div>
                 </div>
+
+                {/* Assigned Crew on This Ship + 24h Remaining Timers */}
+                {detailShip.assignedCrew && detailShip.assignedCrew.length > 0 && (
+                  <div className="bg-[#06101e] border border-cyan-700/60 rounded-2xl p-4 sm:p-5">
+                    <div className="text-[20px] sm:text-[22px] font-black text-emerald-300 mb-3">
+                      👥 الطاقم المُعيّن على {detailShip.name} (ينتهي التعيين بعد 24 ساعة):
+                    </div>
+                    <div className="flex flex-wrap gap-2.5">
+                      {detailShip.assignedCrew.map((rawKey) => {
+                        const norm = normalizeTimedCrewKey(rawKey);
+                        const expiryTs = getShipCrewExpiryTimestamp(detailShip, crewExpirations, norm);
+                        const visual = CREW_VISUAL_MAP[norm];
+                        return (
+                          <div
+                            key={rawKey}
+                            className="flex items-center gap-2.5 bg-[#0c1a30] border border-cyan-500/45 rounded-xl px-3.5 py-2"
+                          >
+                            <span className="text-2xl">{visual?.badgeIcon || '⚓'}</span>
+                            <div>
+                              <div className="text-[16px] font-black text-white">{getCrewTitleArabic(norm)}</div>
+                              <div className="text-[14px] font-extrabold text-sky-300 tabular-nums">
+                                ⏳ {expiryTs > timerNow ? formatCrewRemainingTime(expiryTs, timerNow) : '24 ساعة'}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Ship Management Quick Actions */}
                 <div className="grid grid-cols-2 gap-3.5">

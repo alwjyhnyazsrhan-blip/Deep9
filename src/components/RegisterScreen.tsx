@@ -197,6 +197,7 @@ export default function RegisterScreen({ onSuccess, onNavigateToLogin, onNavigat
               market_expert: 1,
               gold_fisher: 1,
             },
+            crewExpirations: {},
             shieldInventory: {
               shield_4h: 1,
               shield_1d: 0,

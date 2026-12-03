@@ -400,7 +400,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               </div>
             </div>
 
-            {/* CARD 4: مُصْلِح أسطوري (Bottom Left in RTL) */}
+            {/* CARD 4: مصلح يصلح جميع سفن ملوك الأعماق (Bottom Left in RTL) */}
             <div 
               className="rounded-xl p-3 sm:p-3.5 flex items-center justify-between gap-3 min-h-[140px] sm:min-h-[155px]"
               style={{
@@ -413,7 +413,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               <div className="flex-1 flex flex-col justify-between items-start h-full py-1">
                 <div>
                   <h5 className="text-amber-400 font-black text-base sm:text-lg leading-tight">
-                    مُصْلِح أسطوري
+                    مصلح يصلح جميع سفن ملوك الأعماق
                   </h5>
                   <div className="text-cyan-400 font-bold text-xs sm:text-sm mt-0.5">
                     (100% كامل الأسطول)
@@ -439,7 +439,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                 <div className="w-22 h-22 sm:w-26 sm:h-26 flex items-center justify-center overflow-visible">
                   <img 
                     src="/assets/mechanic_legendary_photo.png" 
-                    alt="مُصْلِح أسطوري"
+                    alt="مصلح يصلح جميع سفن ملوك الأعماق"
                     width={96}
                     height={96}
                     loading="eager"

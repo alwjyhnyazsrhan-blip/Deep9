@@ -25,6 +25,7 @@ export interface ShipState {
   defenseLevel?: number;
   transitionDuration?: string;
   assignedCrew?: string[];
+  crewExpirations?: Record<string, number>;
   autoFishingPaused?: boolean;
   expectedFish?: string;
   lastMoveTime?: number;

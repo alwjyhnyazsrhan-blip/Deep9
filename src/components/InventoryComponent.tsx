@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { GOLD_COIN_ICON, WAREHOUSE_BG, WEAPON_SMALL_MISSILE_ICON, WEAPON_MEDIUM_MISSILE_ICON, WEAPON_LARGE_MISSILE_ICON, WEAPON_MEDIA_BOMB_ICON, WEAPON_ATOMIC_BOMB_ICON, SHIP_GUARDIAN_ICON, SHIP_GUARDIAN_BG, FIXER_SMALL_ICON, FIXER_SMALL_BG, FIXER_MEDIUM_ICON, FIXER_MEDIUM_BG, FIXER_LARGE_ICON, FIXER_LARGE_BG, FIXER_LEGENDARY_ICON, FIXER_LEGENDARY_BG, SAILOR_ICON, SAILOR_BG, GOLDEN_HUNTER_ICON, GOLDEN_HUNTER_BG, MARKET_EXPERT_ICON, MARKET_EXPERT_BG, LUCK_PIRATE_ICON, LUCK_PIRATE_BG, SHIP_PILOT_ICON, SHIP_PILOT_BG, SHIP_THIEF_ICON, SHIP_THIEF_BG, WEAPONS_DATA, CREW_SHOP_ITEMS, FLEET_POKEDEX_CATALOG, FleetPokedexFish } from '../data';
+import { formatCrewRemainingTime, getCrewExpiryTimestamp, getCrewInventoryQty, isTimedCrewKey, normalizeTimedCrewKey } from '../utils/crewDuration';
 
 interface InventoryComponentProps {
   gold: number;
@@ -12,6 +13,9 @@ interface InventoryComponentProps {
   setCrewServices: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   crewInventory?: Record<string, number>;
   setCrewInventory?: React.Dispatch<React.SetStateAction<Record<string, number>>>;
+  crewExpirations?: Record<string, number>;
+  timerNow?: number;
+  onActivateCrewItem?: (id: string, name: string) => void;
   shieldInventory?: Record<string, number>;
   setShieldInventory?: React.Dispatch<React.SetStateAction<Record<string, number>>>;
   discoveredFish?: Record<string, number>;
@@ -46,6 +50,9 @@ export default function InventoryComponent({
   setCrewServices,
   crewInventory: propCrewInventory,
   setCrewInventory: propSetCrewInventory,
+  crewExpirations = {},
+  timerNow,
+  onActivateCrewItem,
   shieldInventory: propShieldInventory,
   setShieldInventory: propSetShieldInventory,
   discoveredFish = {},
@@ -122,11 +129,22 @@ export default function InventoryComponent({
   };
 
   const useCrewItem = (id: string, name: string) => {
-    const qty = crewInventory[id] || (id === 'cop' ? crewInventory.police : 0) || (id === 'sailor' ? crewInventory.sailors : 0) || (id === 'gold_fisher' ? crewInventory.golden_hunter : 0) || (id === 'golden_hunter' ? crewInventory.gold_fisher : 0) || 0;
+    const qty = getCrewInventoryQty(crewInventory, id);
     if (qty <= 0) {
       showToast(`⚠️ لا تمتلك [${name}]! يمكن شراؤه من المتجر.`);
       return;
     }
+
+    if (onActivateCrewItem && isTimedCrewKey(id)) {
+      onActivateCrewItem(id, name);
+      return;
+    }
+
+    if (!isTimedCrewKey(id)) {
+      showToast(`🛠️ استخدم [${name}] مباشرة من قائمة السفينة ← إصلاح لإصلاح سفينتك.`);
+      return;
+    }
+
     setCrewInventory(prev => ({
       ...prev,
       [id]: Math.max(0, (prev[id] || 0) - 1),
@@ -148,7 +166,7 @@ export default function InventoryComponent({
       ...(id === 'gold_fisher' ? { golden_hunter: true } : {}),
       ...(id === 'golden_hunter' ? { gold_fisher: true } : {})
     }));
-    showToast(`✅ تم استخدام [${name}] بنجاح وتفعيل خصائصه في أسطولك!`);
+    showToast(`✅ تم استخدام [${name}] بنجاح وتفعيل خصائصه في أسطولك (لمدة 24 ساعة)!`);
   };
 
   const buyOrUseWeapon = async (id: string, name: string, price: number, costType: 'gold' | 'gems' = 'gold') => {
@@ -609,6 +627,9 @@ export default function InventoryComponent({
               <div style={{ fontSize: '20px', fontWeight: '900', color: '#e0e7ff', letterSpacing: '0.5px', textShadow: '0 2px 4px rgba(0,0,0,0.9)' }}>
                 👥 طاقم السفينة والخبراء البحريين (تحديد كمية الاستخدام والشراء 3 أو 4 أو أي عدد)
               </div>
+              <div style={{ fontSize: '14.5px', fontWeight: '800', color: '#fde047', background: 'rgba(0,0,0,0.45)', padding: '4px 12px', borderRadius: '8px', border: '1px solid rgba(250, 204, 21, 0.4)' }}>
+                ⏳ عند تعيين أي طاقم على سفينة يستمر التعيين 24 ساعة فقط ثم ينتهي من على السفينة (ويبقى مملوكاً في مخزنك)
+              </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
                 <span style={{ fontSize: '15px', color: '#c7d2fe', fontWeight: 'bold' }}>⚡ كمية التحديد لأفراد الطاقم:</span>
                 {[1, 3, 4, 5, 10].map(m => (
@@ -745,7 +766,7 @@ export default function InventoryComponent({
               },
               {
                 id: 'fixer_epic',
-                title: 'مصلح أسطوري',
+                title: 'مصلح يصلح جميع سفن ملوك الأعماق',
                 desc: 'يصلح ويرفع كامل طاقة وهيكل جميع سفن الأسطول دفعة واحدة 100% بنقرة واحدة',
                 icon: '👑',
                 image: FIXER_LEGENDARY_ICON,
@@ -779,6 +800,11 @@ export default function InventoryComponent({
               const unitPrice = spec ? spec.price : 100000;
               const costType = (spec ? spec.costType : 'gold') as 'gold' | 'gems';
               const totalCost = unitPrice * selectedCrewQty;
+              const normId = normalizeTimedCrewKey(item.id);
+              const isTimed = isTimedCrewKey(normId);
+              const nowTs = timerNow || Date.now();
+              const expiryTs = isTimed ? getCrewExpiryTimestamp(crewExpirations, normId) : 0;
+              const isTimedActive = isTimed && expiryTs > nowTs;
 
               return (
               <div
@@ -1040,7 +1066,15 @@ export default function InventoryComponent({
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', fontWeight: 'bold' }}>
-                      <span style={{ color: '#38bdf8' }}>💎 نادر</span>
+                      {isTimed ? (
+                        isTimedActive ? (
+                          <span style={{ color: '#38bdf8' }}>⏳ مُعيّن: {formatCrewRemainingTime(expiryTs, nowTs)}</span>
+                        ) : (
+                          <span style={{ color: '#fde047' }}>⏳ التعيين: 24 ساعة</span>
+                        )
+                      ) : (
+                        <span style={{ color: '#38bdf8' }}>🛠️ مصلح فوري</span>
+                      )}
                       <span style={{ color: '#facc15' }}>⚓ طاقم</span>
                     </div>
                   </div>

@@ -124,6 +124,8 @@ export interface FinancialTransactionParams {
   crewServices?: Record<string, any>;
   /** Updated crew inventory stocks */
   crewInventory?: Record<string, number>;
+  /** Updated crew 24-hour expiration timestamps (ms epoch) */
+  crewExpirations?: Record<string, number>;
   /** Updated shield inventory stocks */
   shieldInventory?: Record<string, number>;
   /** Updated fish inventory */
@@ -251,6 +253,7 @@ export const executeFinancialTransaction = async (
             if (params.crew !== undefined) committedFields.crew = params.crew;
             if (params.crewServices !== undefined) committedFields.crewServices = params.crewServices;
             if (params.crewInventory !== undefined) committedFields.crewInventory = params.crewInventory;
+            if (params.crewExpirations !== undefined) committedFields.crewExpirations = params.crewExpirations;
             if (params.shieldInventory !== undefined) committedFields.shieldInventory = params.shieldInventory;
 
             if (params.paymentOrderId) {

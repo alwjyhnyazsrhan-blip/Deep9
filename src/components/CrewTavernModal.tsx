@@ -4,6 +4,7 @@ import { CREW_VISUAL_MAP, sanitizeShipCrew } from './ShipCrewMember';
 import { ShipState } from '../types';
 import { emitToast } from '../services/financialTransaction';
 import { preloadImageBatch } from '../utils/imagePreloader';
+import { formatCrewRemainingTime, getCrewExpiryTimestamp, getCrewInventoryQty, getShipCrewExpiryTimestamp, isTimedCrewKey } from '../utils/crewDuration';
 
 interface CrewTavernModalProps {
   isOpen: boolean;
@@ -30,7 +31,10 @@ interface CrewTavernModalProps {
   unassignCrewFromShip?: (key: string, shipId: string) => void;
   unassignCrewFromAllShips?: (key: string) => void;
   assignCrewToAllShips?: (key: string) => void;
+  assignCrewToShip?: (key: string, shipId: string) => void;
   crewInventory?: Record<string, number>;
+  crewExpirations?: Record<string, number>;
+  timerNow?: number;
   onToggleAutoFishing?: (shipId: string) => void;
 }
 
@@ -49,7 +53,10 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
   unassignCrewFromShip,
   unassignCrewFromAllShips,
   assignCrewToAllShips,
+  assignCrewToShip,
   crewInventory = {},
+  crewExpirations = {},
+  timerNow,
   onToggleAutoFishing,
 }) => {
   const [filterCategory, setFilterCategory] = useState<'all' | 'crew' | 'fixers'>('all');
@@ -526,7 +533,7 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
               مضاعفة كمية الشراء لكافة الطواقم (تحديد كم ماتبي)
             </div>
             <div style={{ fontSize: '18px', fontWeight: '600', color: '#c7d2fe', marginTop: '3px' }}>
-              حدد أي رقم تريده لتوظيف 3 أو 4 أو أكثر دفعة واحدة لكل فرد طاقم
+              حدد أي رقم تريده لتوظيف 3 أو 4 أو أكثر دفعة واحدة لكل فرد طاقم • ⏳ التعيين على السفينة: 24 ساعة فقط
             </div>
           </div>
         </div>
@@ -661,7 +668,16 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
           const isFixer = item.id.startsWith('fixer');
           const assignedToCurrent = isAssignedToCurrentShip(item.id);
           const normId = normalizeCrewId(item.id);
-          const ownedQty = (crewInventory && (crewInventory[item.id] || crewInventory[normId] || (item.id === 'police' ? crewInventory['cop'] : 0) || (item.id === 'sailors' ? crewInventory['sailor'] : 0))) || (assignedToCurrent ? 1 : 0);
+          const ownedQty = getCrewInventoryQty(crewInventory, item.id);
+          const isTimed = isTimedCrewKey(normId);
+          const nowTs = timerNow || Date.now();
+          const shipExpiryTs = isTimed && currentShip && assignedToCurrent
+            ? getShipCrewExpiryTimestamp(currentShip, crewExpirations, normId)
+            : 0;
+          const fleetExpiryTs = isTimed ? getCrewExpiryTimestamp(crewExpirations, normId) : 0;
+          const expiryTs = shipExpiryTs > 0 ? shipExpiryTs : fleetExpiryTs;
+          const isTimedActive = isTimed && assignedToCurrent && shipExpiryTs > nowTs;
+          const isFleetTimedActive = isTimed && fleetExpiryTs > nowTs;
 
           return (
             <div
@@ -877,16 +893,18 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                   {item.desc}
                 </div>
 
-                {/* Stars and rarity */}
+                {/* Stars, rarity & 24h duration */}
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '6px',
                     padding: '6px 12px',
                     marginBottom: '10px',
                     background: 'rgba(0, 0, 0, 0.7)',
-                    border: '1.5px solid rgba(234, 179, 8, 0.4)',
+                    border: isTimedActive ? '1.5px solid rgba(56, 189, 248, 0.65)' : '1.5px solid rgba(234, 179, 8, 0.4)',
                     borderRadius: '10px',
                   }}
                 >
@@ -898,10 +916,20 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                     <span>⭐</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '15.5px', fontWeight: '900' }}>
-                    <span style={{ color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <span>💎</span>
-                      <span>نادر</span>
-                    </span>
+                    {isTimed ? (
+                      isTimedActive ? (
+                        <span style={{ color: '#38bdf8' }}>
+                          ⏳ متبقي على السفينة: {formatCrewRemainingTime(shipExpiryTs, nowTs)}
+                        </span>
+                      ) : (
+                        <span style={{ color: '#fde047' }}>⏳ التعيين: 24 ساعة</span>
+                      )
+                    ) : (
+                      <span style={{ color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span>💎</span>
+                        <span>نادر</span>
+                      </span>
+                    )}
                     <span style={{ color: '#fbbf24' }}>⚓ خاص بالسفينة</span>
                   </div>
                 </div>
@@ -1091,7 +1119,9 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                             }}
                           >
                             <span>🔱 {isGHAssignedAll ? 'مُعيّن على كامل الأسطول' : `مُعيّن على (${ghAssignedCount}/${existingShips.length}) سفن`}</span>
-                            <span style={{ fontSize: '14px', color: '#fef08a', whiteSpace: 'nowrap' }}>24/7 صيد</span>
+                            <span style={{ fontSize: '14px', color: '#fef08a', whiteSpace: 'nowrap' }}>
+                              {(isTimedActive || isFleetTimedActive) ? `⏳ ${formatCrewRemainingTime(isTimedActive ? shipExpiryTs : fleetExpiryTs, nowTs)}` : '⏳ 24 ساعة'}
+                            </span>
                           </div>
 
                           {/* Pause / Resume Button */}
@@ -1173,7 +1203,9 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                               <button
                                 onClick={() => {
                                   handleAssignAll(item.id);
-                                  emitToast('🌐 تم تعيين الصياد الذهبي على كافة سفن الأسطول الثلاث بنجاح!', 'success');
+                                  if (!assignCrewToAllShips) {
+                                    emitToast('🌐 تم تعيين الصياد الذهبي على كافة سفن الأسطول الثلاث بنجاح!', 'success');
+                                  }
                                 }}
                                 style={{
                                   flex: 1,
@@ -1200,6 +1232,30 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                     } else {
                       return (
                         <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          {ownedQty > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleAssignAll(item.id);
+                                if (!assignCrewToAllShips) {
+                                  emitToast('🌐 تم تعيين الصياد الذهبي على سفن الأسطول لمدة 24 ساعة!', 'success');
+                                }
+                              }}
+                              style={{
+                                width: '100%',
+                                background: 'linear-gradient(135deg, #059669, #047857)',
+                                color: '#fff',
+                                border: '1.5px solid #34d399',
+                                borderRadius: '10px',
+                                padding: '10px 12px',
+                                fontSize: '16.5px',
+                                fontWeight: '900',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              🌐 تعيين من المخزون على الأسطول (24 ساعة)
+                            </button>
+                          )}
                           {quantityBox}
                           {buyBtn('توظيف وتعيين')}
                         </div>
@@ -1229,7 +1285,7 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                               justifyContent: 'center',
                             }}
                           >
-                            ✔️ مُعيّن على {currentShip?.name}
+                            ✔️ مُعيّن على {currentShip?.name}{isTimedActive ? ` • ⏳ ${formatCrewRemainingTime(shipExpiryTs, nowTs)}` : ''}
                           </div>
                           <button
                             onClick={() => {
@@ -1302,6 +1358,25 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
 
                   return (
                     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {ownedQty > 0 && isTimed && assignCrewToShip && (
+                        <button
+                          type="button"
+                          onClick={() => assignCrewToShip(normId, selectedShipId)}
+                          style={{
+                            width: '100%',
+                            background: 'linear-gradient(135deg, #16a34a, #15803d)',
+                            color: '#fff',
+                            border: '1.5px solid #4ade80',
+                            borderRadius: '10px',
+                            padding: '10px 12px',
+                            fontSize: '16.5px',
+                            fontWeight: '900',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ✅ تعيين من المخزون على {currentShip?.name || 'السفينة'} (24 ساعة)
+                        </button>
+                      )}
                       {quantityBox}
                       {buyBtn('توظيف وتعيين')}
                     </div>

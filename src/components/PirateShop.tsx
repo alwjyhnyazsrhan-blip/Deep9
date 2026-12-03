@@ -10,6 +10,7 @@ import {
   notifyOfflineBlocked,
 } from '../services/financialTransaction';
 import { preloadImageBatch } from '../utils/imagePreloader';
+import { formatCrewRemainingTime, getCrewExpiryTimestamp, getCrewInventoryQty, getShipCrewExpiryTimestamp, isTimedCrewKey } from '../utils/crewDuration';
 
 import rechargeShellGems from '../assets/images/recharge_shell_gems_1787165355968.jpg';
 import rechargeChestGems from '../assets/images/recharge_chest_gems_1787165366961.jpg';
@@ -44,6 +45,8 @@ interface PirateShopProps {
   buyShopItem: (type: 'ship' | 'net' | 'engine' | 'gold_pack', costGold: number, costGems: number) => void;
   crewInventory?: Record<string, number>;
   setCrewInventory?: React.Dispatch<React.SetStateAction<Record<string, number>>>;
+  crewExpirations?: Record<string, number>;
+  timerNow?: number;
   shieldInventory?: Record<string, number>;
   setShieldInventory?: React.Dispatch<React.SetStateAction<Record<string, number>>>;
   handlePurchase?: (params: {
@@ -220,6 +223,8 @@ export default function PirateShop({
   buyShopItem,
   crewInventory,
   setCrewInventory,
+  crewExpirations = {},
+  timerNow,
   shieldInventory,
   setShieldInventory,
   handlePurchase,
@@ -1509,6 +1514,9 @@ export default function PirateShop({
               <div style={{ fontSize: '27px', fontWeight: '900', color: '#e0e7ff', letterSpacing: '0.2px', textAlign: 'center', lineHeight: 1.35 }}>
                 👥 طاقم السفينة والخبراء البحريين (شراء بالكمية وتوظيف أكثر من فرد 3 أو 4 أو أي عدد)
               </div>
+              <div style={{ fontSize: '20px', fontWeight: '800', color: '#fde047', textAlign: 'center', background: 'rgba(0,0,0,0.45)', padding: '6px 16px', borderRadius: '10px', border: '1px solid rgba(250, 204, 21, 0.45)' }}>
+                ⏳ عند تعيين أي شخصية طاقم على سفينة يستمر التعيين 24 ساعة فقط ثم ينتهي من على السفينة
+              </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', justifyContent: 'center' }}>
                 <span style={{ fontSize: '23px', color: '#c7d2fe', fontWeight: '900' }}>⚡ كمية الشراء لأفراد الطاقم:</span>
                 {[1, 3, 4, 5, 10].map(m => (
@@ -1573,9 +1581,17 @@ export default function PirateShop({
                   : item.id;
                 const assignedShip = ships.find(s => (s.assignedCrew || []).includes(normId) || (s.assignedCrew || []).includes(item.id));
                 const isAssigned = !!assignedShip;
-                const ownedCrewQty = (crewInventory && (crewInventory[item.id] || crewInventory[normId])) || 0;
+                const ownedCrewQty = getCrewInventoryQty(crewInventory, item.id);
                 const selectedCrewQty = crewBuyMultipliers[item.id] || globalCrewMultiplier || 1;
                 const totalCrewCost = item.price * selectedCrewQty;
+                const isTimed = isTimedCrewKey(normId);
+                const nowTs = timerNow || Date.now();
+                const expiryTs = isTimed
+                  ? (assignedShip
+                      ? getShipCrewExpiryTimestamp(assignedShip, crewExpirations, normId)
+                      : getCrewExpiryTimestamp(crewExpirations, normId))
+                  : 0;
+                const isTimedActive = isTimed && isAssigned && expiryTs > nowTs;
 
                 return (
                 <div
@@ -1783,16 +1799,18 @@ export default function PirateShop({
                       {item.desc}
                     </div>
 
-                    {/* Stars, Status, Rarity */}
+                    {/* Stars, Status, Rarity & 24h Timer */}
                     <div
                       style={{
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '8px',
                         padding: '8px 12px',
                         marginBottom: '12px',
                         background: 'rgba(0, 0, 0, 0.72)',
-                        border: '1.5px solid rgba(234, 179, 8, 0.45)',
+                        border: isTimedActive ? '1.5px solid rgba(56, 189, 248, 0.7)' : '1.5px solid rgba(234, 179, 8, 0.45)',
                         borderRadius: '11px',
                       }}
                     >
@@ -1811,6 +1829,26 @@ export default function PirateShop({
                       ) : (
                         <div style={{ color: '#38bdf8', fontSize: '19.5px', fontWeight: '900' }}>
                           ⚓ جاهز للتوظيف
+                        </div>
+                      )}
+
+                      {isTimed && (
+                        <div
+                          style={{
+                            width: '100%',
+                            textAlign: 'center',
+                            padding: '5px 10px',
+                            borderRadius: '8px',
+                            background: isTimedActive ? 'rgba(14, 116, 144, 0.45)' : 'rgba(180, 83, 9, 0.35)',
+                            border: isTimedActive ? '1px solid #38bdf8' : '1px solid rgba(250, 204, 21, 0.45)',
+                            color: isTimedActive ? '#e0f2fe' : '#fde047',
+                            fontSize: '18.5px',
+                            fontWeight: '900',
+                          }}
+                        >
+                          {isTimedActive
+                            ? `⏳ متبقي على ${assignedShip?.name || 'السفينة'}: ${formatCrewRemainingTime(expiryTs, nowTs)}`
+                            : '⏳ التعيين على السفينة لمدة 24 ساعة فقط'}
                         </div>
                       )}
                     </div>
