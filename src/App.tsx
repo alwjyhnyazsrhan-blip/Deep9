@@ -1514,22 +1514,21 @@ export default function App() {
         ...(newHeart <= 0 ? { moving: false, status: 'docked' } : {})
       };
     });
-    const activeUpdated = updated.filter((s: any) => s.exists !== false);
-    const allDestroyed = allShips || (activeUpdated.length > 0 && activeUpdated.every((s: any) => typeof s.heart === 'number' && s.heart <= 0));
+    const nextPortDestroyed = allShips ? true : Boolean(player.portDestroyed);
     const targetKey = getTargetDefenderId(player) || player.id || player.userId;
     if (targetKey && !(auth.currentUser && targetKey === auth.currentUser.uid)) {
       const existingOverlay = recentAttackShipDamageRef.current[targetKey];
       const baselineShipsKey = existingOverlay ? existingOverlay.baselineShipsKey : getShipsSignature(player.ships);
       recentAttackShipDamageRef.current[targetKey] = {
         ships: updated,
-        portDestroyed: allDestroyed,
+        portDestroyed: nextPortDestroyed,
         baselineShipsKey,
         appliedAt: Date.now()
       };
     }
     return {
       ...player,
-      portDestroyed: allDestroyed,
+      portDestroyed: nextPortDestroyed,
       ships: updated
     };
   };
@@ -1651,7 +1650,6 @@ export default function App() {
 
     const flatDamage = 1000;
     let smallUpdatedShips: any[] | null = null;
-    let smallAllDestroyed = false;
     let smallDealtDamage = 0;
 
     if (targetShip && targetDocId) {
@@ -1672,8 +1670,7 @@ export default function App() {
       });
       smallUpdatedShips = computedShips;
 
-      const activeUpdatedShips = computedShips.filter((s: any) => s.exists !== false);
-      smallAllDestroyed = activeUpdatedShips.length > 0 && activeUpdatedShips.every((s: any) => typeof s.heart === 'number' && s.heart <= 0);
+      const targetShipSunk = computedShips[resolvedTargetIdx]?.heart <= 0;
 
       const nowTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
       const newReport = {
@@ -1687,10 +1684,10 @@ export default function App() {
         goldChange: 0,
         time: nowTime,
         date: new Date().toISOString(),
-        title: smallAllDestroyed ? '🚨 تم تدمير أسطولك ومينائك بالكامل!' : '🚀 استهداف سفينتك بصاروخ صغير!',
+        title: targetShipSunk ? '🔥 تم تدمير إحدى سفنك بصاروخ صغير!' : '🚀 استهداف سفينتك بصاروخ صغير!',
         log: [
           `🚀 قام القبطان @${username} باستهداف سفينتك (${targetShip.name || 'سفينة الأسطول'}) بصاروخ صغير ملحقاً ضرر ${smallDealtDamage.toLocaleString()} من الطاقة!`,
-          smallAllDestroyed ? `🔥 دُمرت جميع سفن أسطولك وأصبح الميناء محترقاً ومدمراً بالكامل!` : `⚠️ قم بصيانة وإصلاح أضرار هيكل السفينة فوراً.`
+          targetShipSunk ? `🔥 احترق هيكل السفينة المستهدفة (${targetShip.name || 'سفينة الأسطول'}) وتوقفت عن الإبحار.` : `⚠️ قم بصيانة وإصلاح أضرار هيكل السفينة فوراً.`
         ]
       };
 
@@ -1702,7 +1699,7 @@ export default function App() {
         targetY: targetTop,
         targetName: targetSnapshot.username || '',
         targetEmail: targetSnapshot.email || '',
-        allDestroyed: smallAllDestroyed,
+        allDestroyed: false,
         newReport
       });
     }
@@ -1815,7 +1812,6 @@ export default function App() {
 
     const flatDamage = 5000;
     let medUpdatedShips: any[] | null = null;
-    let medAllDestroyed = false;
     let medDealtDamage = 0;
 
     if (targetShip && targetDocId) {
@@ -1836,8 +1832,7 @@ export default function App() {
       });
       medUpdatedShips = computedShips;
 
-      const activeUpdatedShips = computedShips.filter((s: any) => s.exists !== false);
-      medAllDestroyed = activeUpdatedShips.length > 0 && activeUpdatedShips.every((s: any) => typeof s.heart === 'number' && s.heart <= 0);
+      const targetShipSunk = computedShips[resolvedTargetIdx]?.heart <= 0;
 
       const nowTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
       const newReport = {
@@ -1851,10 +1846,10 @@ export default function App() {
         goldChange: 0,
         time: nowTime,
         date: new Date().toISOString(),
-        title: medAllDestroyed ? '🚨 تم تدمير أسطولك ومينائك بالكامل!' : '🚀 استهداف سفينتك بصاروخ متوسط!',
+        title: targetShipSunk ? '🔥 تم تدمير إحدى سفنك بصاروخ متوسط!' : '🚀 استهداف سفينتك بصاروخ متوسط!',
         log: [
           `🚀 قام القبطان @${username} باستهداف سفينتك (${targetShip.name || 'سفينة الأسطول'}) بصاروخ متوسط ملحقاً ضرر ${medDealtDamage.toLocaleString()} من الطاقة!`,
-          medAllDestroyed ? `🔥 دُمرت جميع سفن أسطولك وأصبح الميناء محترقاً ومدمراً بالكامل!` : `⚠️ قم بصيانة وإصلاح أضرار هيكل السفينة فوراً.`
+          targetShipSunk ? `🔥 احترق هيكل السفينة المستهدفة (${targetShip.name || 'سفينة الأسطول'}) وتوقفت عن الإبحار.` : `⚠️ قم بصيانة وإصلاح أضرار هيكل السفينة فوراً.`
         ]
       };
 
@@ -1866,7 +1861,7 @@ export default function App() {
         targetY: targetTop,
         targetName: targetSnapshot.username || '',
         targetEmail: targetSnapshot.email || '',
-        allDestroyed: medAllDestroyed,
+        allDestroyed: false,
         newReport
       });
     }
@@ -1979,7 +1974,6 @@ export default function App() {
 
     const flatDamage = 10000;
     let largeUpdatedShips: any[] | null = null;
-    let largeAllDestroyed = false;
     let primaryDealtDamage = 0;
 
     if (targetShip && targetDocId) {
@@ -2006,8 +2000,7 @@ export default function App() {
       });
       largeUpdatedShips = computedShips;
 
-      const activeUpdatedShips = computedShips.filter((s: any) => s.exists !== false);
-      largeAllDestroyed = activeUpdatedShips.length > 0 && activeUpdatedShips.every((s: any) => typeof s.heart === 'number' && s.heart <= 0);
+      const targetShipSunk = computedShips[resolvedTargetIdx]?.heart <= 0;
 
       const nowTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
       const newReport = {
@@ -2021,10 +2014,10 @@ export default function App() {
         goldChange: 0,
         time: nowTime,
         date: new Date().toISOString(),
-        title: largeAllDestroyed ? '🚨 تم تدمير أسطولك ومينائك بالكامل!' : '🚀 قصف صاروخي فتاك على سفينتك!',
+        title: targetShipSunk ? '🔥 تم تدمير إحدى سفنك بصاروخ كبير!' : '🚀 قصف صاروخي فتاك على سفينتك!',
         log: [
           `🚀 قصف القبطان @${username} سفينتك (${targetShip.name || 'سفينة الأسطول'}) بصاروخ كبير مدمّر ملحقاً ضرر ${primaryDealtDamage.toLocaleString()} من الطاقة!`,
-          largeAllDestroyed ? `🔥 دُمرت جميع سفن أسطولك بالكامل وأصبح الميناء محترقاً ومدمراً!` : `⚠️ تعرضت السفينة المستهدفة لأضرار جسيمة، توجه للصيانة والإصلاح فوراً.`
+          targetShipSunk ? `🔥 احترق هيكل السفينة المستهدفة (${targetShip.name || 'سفينة الأسطول'}) بالكامل وتوقفت عن الإبحار.` : `⚠️ تعرضت السفينة المستهدفة لأضرار جسيمة، توجه للصيانة والإصلاح فوراً.`
         ]
       };
 
@@ -2036,7 +2029,7 @@ export default function App() {
         targetY: targetTop,
         targetName: targetSnapshot.username || '',
         targetEmail: targetSnapshot.email || '',
-        allDestroyed: largeAllDestroyed,
+        allDestroyed: false,
         newReport
       });
     }
@@ -5422,9 +5415,11 @@ export default function App() {
             shipsChanged = true;
 
             const activeUpdated = workingShips.filter((s: any) => s.exists !== false);
-            const isAllDestroyed = isInstantDestroy || (activeUpdated.length > 0 && activeUpdated.every((s: any) => typeof s.heart === 'number' && s.heart <= 0));
-            workingPortDestroyed = isInstantDestroy ? true : isAllDestroyed;
-            portChanged = true;
+            const isAllDestroyed = isAreaAttack && (isInstantDestroy || (activeUpdated.length > 0 && activeUpdated.every((s: any) => typeof s.heart === 'number' && s.heart <= 0)));
+            if (isAreaAttack && (isInstantDestroy || isAllDestroyed)) {
+              workingPortDestroyed = true;
+              portChanged = true;
+            }
 
             const weaponMetaMap: Record<string, { title: string; icon: string }> = {
               ROCKET_SMALL: { title: 'قصف بصاروخ صغير', icon: '🚀' },
@@ -6005,11 +6000,18 @@ export default function App() {
       let lastAdTitle: string | undefined;
       let hasActiveBombingDestruction = false;
 
+      const myActiveUid = auth.currentUser?.uid || currentUser?.uid || '';
       for (const ev of rawEvents) {
         const createdIso = typeof ev.createdAt === 'string' && ev.createdAt ? ev.createdAt : '';
         const createdMs = createdIso ? new Date(createdIso).getTime() : 0;
-        if (createdMs > 0 && nowMs - createdMs < 60 * 60 * 1000) {
-          if (ev?.type === 'ATOMIC_BOMB' || ev?.type === 'AD_BOMB' || ev?.payload?.allDestroyed) {
+        const isRecentSelfBomb = Boolean(myActiveUid && ev?.attackerId === myActiveUid && createdMs > 0 && nowMs - createdMs < 5000);
+        if (
+          ev?.status === 'PENDING' &&
+          !isRecentSelfBomb &&
+          createdMs > 0 &&
+          nowMs - createdMs < 60 * 60 * 1000
+        ) {
+          if (ev?.type === 'ATOMIC_BOMB' || (ev?.type === 'AD_BOMB' && Boolean(ev?.payload?.allDestroyed))) {
             hasActiveBombingDestruction = true;
           }
         }
@@ -14901,8 +14903,10 @@ export default function App() {
               position: 'relative',
               overflow: 'hidden',
               cursor: 'pointer',
-              animation: isShaking 
-                ? 'shake-viewport-extreme 3.5s cubic-bezier(0.1, 0.8, 0.2, 1) infinite, camera-flash-and-grade 3.0s cubic-bezier(0.1, 0.9, 0.3, 1) forwards' 
+              animation: isShaking
+                ? ((isAtomicBombActive || showAtomicExplosion || showSmokeExplosion)
+                    ? 'shake-viewport-extreme 3.5s cubic-bezier(0.1, 0.8, 0.2, 1) infinite, camera-flash-and-grade 3.0s cubic-bezier(0.1, 0.9, 0.3, 1) forwards'
+                    : 'shake-viewport-extreme 0.65s ease-out infinite')
                 : 'none'
             }}
           >
