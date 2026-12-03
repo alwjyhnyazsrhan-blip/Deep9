@@ -5400,13 +5400,13 @@ export default function App() {
               : (typeof ev.payload?.targetY === 'string' && ev.payload.targetY.includes('%') ? ev.payload.targetY : fallbackPos.t);
 
             workingShips = workingShips.map((s: any) => {
-              const normalized = normalizeShipEnergyToCargo(s, isInstantDestroy);
+              const normalized = normalizeShipEnergyToCargo(s, false);
               const isHit = isAreaAttack || (resolvedTargetShipId ? normalized.id === resolvedTargetShipId : false);
               if (!isHit) return normalized;
 
               const maxH = getShipMaxHeart(normalized);
               const curH = typeof normalized.heart === 'number' ? Math.min(normalized.heart, maxH) : maxH;
-              const newH = isInstantDestroy ? 0 : Math.max(0, curH - dmg);
+              const newH = Math.max(0, curH - dmg);
               return {
                 ...normalized,
                 maxHeart: maxH,
@@ -6014,7 +6014,7 @@ export default function App() {
           createdMs > 0 &&
           nowMs - createdMs < 60 * 60 * 1000
         ) {
-          if (ev?.type === 'ATOMIC_BOMB' || (ev?.type === 'AD_BOMB' && Boolean(ev?.payload?.allDestroyed))) {
+          if ((ev?.type === 'ATOMIC_BOMB' || ev?.type === 'AD_BOMB') && Boolean(ev?.payload?.allDestroyed)) {
             hasActiveBombingDestruction = true;
           }
         }
