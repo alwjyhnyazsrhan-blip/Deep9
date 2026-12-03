@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Anchor } from 'lucide-react';
+import { Anchor, Search, X } from 'lucide-react';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
 
 export function formatCombatPower(val: number): string {
@@ -82,6 +82,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   currentGems = 0,
   leaderboardFilter,
   setLeaderboardFilter,
+  leaderboardSearchQuery,
+  setLeaderboardSearchQuery,
   handleOpenProfile,
   setActiveTab,
 }) => {
@@ -152,7 +154,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       return b.boom - a.boom || b.gold - a.gold;
     });
 
-    return processed;
+    return processed.map((item, idx) => ({
+      ...item,
+      rank: idx + 1,
+    }));
   }, [realPlayers, currentUser, currentGold, currentGems, activeCategory]);
 
   const getMetricValue = (player: any): number => {
@@ -165,6 +170,19 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     if (!val || isNaN(val)) return '0';
     return Math.floor(val).toLocaleString('en-US');
   };
+
+  const normalizedSearch = leaderboardSearchQuery.trim().toLowerCase();
+  const isSearching = normalizedSearch.length > 0;
+
+  const searchResults = useMemo(() => {
+    if (!isSearching) return [];
+    return rankedPlayers.filter((player) => {
+      const nameMatch = (player.username || '').toLowerCase().includes(normalizedSearch);
+      const clanMatch = player.clan && player.clan !== '-' && player.clan.toLowerCase().includes(normalizedSearch);
+      const countryMatch = (player.countryName || '').toLowerCase().includes(normalizedSearch);
+      return nameMatch || clanMatch || countryMatch;
+    });
+  }, [rankedPlayers, isSearching, normalizedSearch]);
 
   const top1 = rankedPlayers[0];
   const top2 = rankedPlayers[1];
@@ -357,7 +375,94 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </p>
         </div>
 
-        {/* 4. TOP 3 DISPLAY */}
+        {/* 3.5 SEARCH BAR */}
+        <div
+          className="w-full rounded-2xl border-2 border-sky-400/35 bg-[#0c182c]/95 px-4 sm:px-5 py-2.5 flex items-center gap-3 shadow-lg focus-within:border-amber-400/80 transition-colors"
+        >
+          <Search className="w-7 h-7 sm:w-8 sm:h-8 text-amber-300 shrink-0" />
+          <input
+            type="text"
+            value={leaderboardSearchQuery}
+            onChange={(e) => setLeaderboardSearchQuery(e.target.value)}
+            placeholder="ابحث عن اسم القبطان أو التحالف..."
+            aria-label="ابحث عن لاعب في قائمة الترتيب"
+            className="w-full bg-transparent text-white placeholder:text-slate-400 text-xl sm:text-2xl font-black focus:outline-none py-1.5"
+          />
+          {isSearching && (
+            <button
+              type="button"
+              onClick={() => setLeaderboardSearchQuery('')}
+              aria-label="مسح البحث"
+              className="p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 transition-colors cursor-pointer shrink-0"
+            >
+              <X className="w-6 h-6" />
+            </button>
+          )}
+        </div>
+
+        {/* 4. TOP 3 DISPLAY OR SEARCH RESULTS */}
+        {isSearching ? (
+          <div className="w-full rounded-3xl border-2 border-amber-400/45 bg-[#0d1728]/95 overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b-2 border-slate-700/65 bg-[#122036]/95 text-xl sm:text-2xl font-black text-amber-300">
+              <span>نتائج البحث ({searchResults.length})</span>
+              <button
+                type="button"
+                onClick={() => setLeaderboardSearchQuery('')}
+                className="text-base sm:text-lg text-sky-300 hover:text-sky-200 font-bold cursor-pointer"
+              >
+                عرض الترتيب الكامل
+              </button>
+            </div>
+            <div className="divide-y-2 divide-slate-800/80">
+              {searchResults.length > 0 ? (
+                searchResults.map((player, idx) => (
+                  <button
+                    key={player.id || idx}
+                    type="button"
+                    onClick={() => {
+                      if (!player.isCurrentUser) handleOpenProfile(player);
+                    }}
+                    className={`w-full flex items-center justify-between gap-5 px-6 py-6 text-right transition-colors duration-150 hover:bg-slate-800/55 active:bg-slate-800/85 cursor-pointer ${
+                      player.isCurrentUser ? 'bg-amber-950/25' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-5 min-w-0 flex-1">
+                      <div className="relative shrink-0">
+                        <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-[#0b1322] border-2 border-amber-400/85 flex items-center justify-center overflow-hidden shadow-lg">
+                          {renderPlayerAvatar(player.avatar, 'text-5xl sm:text-6xl')}
+                        </div>
+                        <span className="absolute -top-3 -right-3 min-w-[40px] h-[40px] px-2 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-black text-lg sm:text-xl flex items-center justify-center border-2 border-amber-100 shadow-md tabular-nums">
+                          {player.rank}
+                        </span>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-3">
+                          <span className={`text-[28px] sm:text-[32px] leading-tight font-black truncate drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] ${player.isCurrentUser ? 'text-amber-300' : 'text-white'}`}>
+                            {player.username}
+                          </span>
+                          <span className="text-2xl sm:text-3xl shrink-0">{player.countryFlag}</span>
+                        </div>
+                        {(player.clan && player.clan !== '-') || player.countryName ? (
+                          <div className="text-lg sm:text-xl text-sky-200/85 font-bold truncate mt-1">
+                            {player.clan && player.clan !== '-' ? player.clan : player.countryName}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  </button>
+                ))
+              ) : (
+                <div className="py-12 px-6 text-center text-xl sm:text-2xl text-slate-300 font-bold">
+                  لا يوجد قبطان يطابق &quot;{leaderboardSearchQuery.trim()}&quot; في الترتيب حالياً.
+                </div>
+              )}
+            </div>
+            <div className="px-5 py-3.5 border-t-2 border-slate-800/80 bg-[#0a1322]/95 text-center text-sm sm:text-base text-slate-300 font-bold">
+              👆 اضغط على أي لاعب لزيارة مينائه
+            </div>
+          </div>
+        ) : (
+        <>
         {rankedPlayers.length > 0 ? (
           activeCategory === 'gold' ? (
             /* GOLD LAYOUT: 3 Stacked Full-Width Cards so huge exact gold numbers fit cleanly & prominently */
@@ -690,6 +795,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             👆 اضغط على أي لاعب لزيارة مينائه
           </div>
         </div>
+        </>
+        )}
 
         {/* 6. BOTTOM RETURN TO HARBOR BUTTON */}
         <div className="w-full pt-1">

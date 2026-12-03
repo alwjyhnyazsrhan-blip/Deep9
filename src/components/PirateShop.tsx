@@ -1134,24 +1134,24 @@ export default function PirateShop({
             <div
               style={{
                 background: 'linear-gradient(90deg, #451a03, #78350f, #451a03)',
-                border: '1.5px solid #f97316',
-                borderRadius: '12px',
-                padding: '12px 16px',
-                marginBottom: '16px',
+                border: '2px solid #f97316',
+                borderRadius: '18px',
+                padding: '20px 24px',
+                marginBottom: '22px',
                 color: '#ffedd5',
                 textAlign: 'center',
-                boxShadow: '0 4px 14px rgba(249, 115, 22, 0.3)',
+                boxShadow: '0 4px 18px rgba(249, 115, 22, 0.38)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '8px',
+                gap: '14px',
                 alignItems: 'center'
               }}
             >
-              <div style={{ fontSize: '15px', fontWeight: '900', color: '#ffedd5', letterSpacing: '0.5px' }}>
+              <div style={{ fontSize: '28px', fontWeight: '900', color: '#ffedd5', letterSpacing: '0.2px', lineHeight: 1.35 }}>
                 🚀 ترسانة الأسلحة والقنابل المدمرة (تكبير العدد وخانة الكمية حسب رغبتك)
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
-                <span style={{ fontSize: '12px', color: '#fde047', fontWeight: 'bold' }}>⚡ كمية الشراء لكافة الأسلحة:</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                <span style={{ fontSize: '23px', color: '#fde047', fontWeight: '900' }}>⚡ كمية الشراء لكافة الأسلحة:</span>
                 {[1, 3, 4, 5, 10, 50, 100].map(m => (
                   <button
                     key={m}
@@ -1163,15 +1163,15 @@ export default function PirateShop({
                       setWeaponBuyMultipliers(updated);
                     }}
                     style={{
-                      padding: '4px 10px',
-                      borderRadius: '8px',
-                      fontSize: '12px',
+                      padding: '10px 18px',
+                      borderRadius: '11px',
+                      fontSize: '22px',
                       fontWeight: '900',
                       cursor: 'pointer',
-                      border: globalWeaponMultiplier === m ? '2px solid #fde047' : '1px solid rgba(255,255,255,0.25)',
+                      border: globalWeaponMultiplier === m ? '2.5px solid #fde047' : '1.5px solid rgba(255,255,255,0.3)',
                       background: globalWeaponMultiplier === m ? 'linear-gradient(to bottom, #d97706, #92400e)' : 'rgba(0,0,0,0.55)',
                       color: globalWeaponMultiplier === m ? '#ffffff' : '#e2e8f0',
-                      boxShadow: globalWeaponMultiplier === m ? '0 0 10px rgba(250, 204, 21, 0.6)' : 'none',
+                      boxShadow: globalWeaponMultiplier === m ? '0 0 14px rgba(250, 204, 21, 0.65)' : 'none',
                       transition: 'all 0.15s ease'
                     }}
                   >
@@ -1180,8 +1180,8 @@ export default function PirateShop({
                 ))}
 
                 {/* خانة كتابة أي كمية تريدها للكل */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', background: 'rgba(0,0,0,0.6)', padding: '3px 8px', borderRadius: '8px', border: '1.5px solid #f97316' }}>
-                  <span style={{ fontSize: '11px', color: '#fdba74', fontWeight: 'bold' }}>✏️ خانة كمية مخصصة:</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', background: 'rgba(0,0,0,0.62)', padding: '8px 14px', borderRadius: '12px', border: '2px solid #f97316' }}>
+                  <span style={{ fontSize: '22px', color: '#fdba74', fontWeight: '900' }}>✏️ خانة كمية مخصصة:</span>
                   <input
                     type="number"
                     min="1"
@@ -1195,14 +1195,14 @@ export default function PirateShop({
                       WEAPONS_DATA.forEach(w => { updated[w.key] = next; });
                       setWeaponBuyMultipliers(updated);
                     }}
-                    style={{ width: '60px', height: '24px', background: '#1c0a03', color: '#facc15', border: '1px solid #f97316', borderRadius: '4px', textAlign: 'center', fontWeight: '900', fontSize: '13px' }}
+                    style={{ width: '104px', height: '46px', background: '#1c0a03', color: '#facc15', border: '2px solid #f97316', borderRadius: '8px', textAlign: 'center', fontWeight: '900', fontSize: '25px' }}
                     title="اكتب أي كمية تريدها هنا"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 md:gap-4">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '20px' }}>
               {WEAPONS_DATA.map(item => {
                 const currentQty = weapons[item.key] || weapons[item.id] || (item.key === 'adBomb' ? weapons.emp_bomb : 0) || (item.key === 'atomicBomb' ? weapons.nuke_bomb : 0) || (item.key === 'smallRocket' ? weapons.small_missile : 0) || (item.key === 'mediumRocket' ? weapons.medium_missile : 0) || (item.key === 'largeRocket' ? weapons.large_missile : 0) || 0;
                 const selectedQty = weaponBuyMultipliers[item.key] || globalWeaponMultiplier || 1;
@@ -1212,17 +1212,17 @@ export default function PirateShop({
                   <div
                     key={item.id}
                     style={{
-                      background: 'linear-gradient(to bottom, rgba(42, 15, 5, 0.88), rgba(20, 6, 2, 0.94))',
+                      background: 'linear-gradient(to bottom, rgba(42, 15, 5, 0.92), rgba(20, 6, 2, 0.97))',
                       backdropFilter: 'blur(8px)',
                       WebkitBackdropFilter: 'blur(8px)',
-                      border: '1.5px solid rgba(249, 115, 22, 0.65)',
-                      borderRadius: '14px',
-                      padding: '14px 12px',
+                      border: '2px solid rgba(249, 115, 22, 0.78)',
+                      borderRadius: '18px',
+                      padding: '20px 20px',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       textAlign: 'center',
-                      boxShadow: '0 4px 16px rgba(0,0,0,0.6)',
+                      boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
                       position: 'relative',
                     }}
                   >
@@ -1230,16 +1230,16 @@ export default function PirateShop({
                     <div
                       style={{
                         position: 'absolute',
-                        top: '8px',
-                        left: '8px',
+                        top: '12px',
+                        left: '12px',
                         background: currentQty > 0 ? 'linear-gradient(135deg, #15803d, #166534)' : 'rgba(239, 68, 68, 0.35)',
                         color: currentQty > 0 ? '#ffffff' : '#fca5a5',
                         border: currentQty > 0 ? '2px solid #4ade80' : '1.5px solid #ef4444',
-                        borderRadius: '8px',
-                        fontSize: '14px',
+                        borderRadius: '11px',
+                        fontSize: '23px',
                         fontWeight: '900',
-                        padding: '3px 9px',
-                        boxShadow: currentQty > 0 ? '0 0 12px rgba(74, 222, 128, 0.7)' : 'none',
+                        padding: '6px 15px',
+                        boxShadow: currentQty > 0 ? '0 0 14px rgba(74, 222, 128, 0.75)' : 'none',
                         zIndex: 10,
                         letterSpacing: '0.5px'
                       }}
@@ -1250,16 +1250,16 @@ export default function PirateShop({
                     <div
                       style={{
                         width: '100%',
-                        height: '96px',
+                        height: '146px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        margin: '4px 0 8px 0',
+                        margin: '4px 0 14px 0',
                         background: item.bgImage
                           ? `url(${item.bgImage}) center/cover no-repeat`
                           : 'radial-gradient(circle, rgba(249, 115, 22, 0.2) 0%, rgba(20, 6, 2, 0.5) 100%)',
-                        borderRadius: '12px',
-                        border: '1px solid rgba(249, 115, 22, 0.3)',
+                        borderRadius: '16px',
+                        border: '1.5px solid rgba(249, 115, 22, 0.4)',
                         overflow: 'hidden',
                         position: 'relative',
                       }}
@@ -1272,18 +1272,18 @@ export default function PirateShop({
                           style={{ 
                             position: 'relative', 
                             zIndex: 2, 
-                            maxHeight: '82px', 
-                            maxWidth: '82px', 
+                            maxHeight: '126px', 
+                            maxWidth: '126px', 
                             objectFit: 'contain', 
-                            filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.8))' 
+                            filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.85))' 
                           }} 
                         />
                       ) : (
-                        <span style={{ position: 'relative', zIndex: 2, fontSize: '46px' }}>{item.icon}</span>
+                        <span style={{ position: 'relative', zIndex: 2, fontSize: '64px' }}>{item.icon}</span>
                       )}
                     </div>
 
-                    <div style={{ fontSize: '15px', fontWeight: 'bold', color: '#fdba74', marginBottom: '2px' }}>
+                    <div style={{ fontSize: '30px', fontWeight: '900', color: '#fdba74', marginBottom: '10px', textShadow: '0 2px 6px rgba(0,0,0,0.85)' }}>
                       {item.name}
                     </div>
 
@@ -1291,23 +1291,23 @@ export default function PirateShop({
                     <div 
                       style={{
                         width: '100%',
-                        fontSize: '12px',
-                        fontWeight: 'bold',
-                        color: currentQty > 0 ? '#86efac' : '#94a3b8',
-                        background: currentQty > 0 ? 'rgba(22, 101, 52, 0.45)' : 'rgba(0,0,0,0.4)',
-                        border: currentQty > 0 ? '1.5px solid rgba(74, 222, 128, 0.5)' : '1px solid rgba(148, 163, 184, 0.2)',
-                        borderRadius: '8px',
-                        padding: '3px 6px',
-                        marginBottom: '6px',
+                        fontSize: '22px',
+                        fontWeight: '900',
+                        color: currentQty > 0 ? '#86efac' : '#cbd5e1',
+                        background: currentQty > 0 ? 'rgba(22, 101, 52, 0.52)' : 'rgba(0,0,0,0.48)',
+                        border: currentQty > 0 ? '2px solid rgba(74, 222, 128, 0.6)' : '1.5px solid rgba(148, 163, 184, 0.3)',
+                        borderRadius: '12px',
+                        padding: '9px 14px',
+                        marginBottom: '10px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: '6px',
-                        boxShadow: currentQty > 0 ? '0 0 8px rgba(74, 222, 128, 0.25)' : 'none'
+                        gap: '10px',
+                        boxShadow: currentQty > 0 ? '0 0 10px rgba(74, 222, 128, 0.28)' : 'none'
                       }}
                     >
                       <span>لديك حالياً:</span>
-                      <strong style={{ fontSize: '15px', color: currentQty > 0 ? '#4ade80' : '#f87171' }}>
+                      <strong style={{ fontSize: '25px', color: currentQty > 0 ? '#4ade80' : '#f87171' }}>
                         {currentQty.toLocaleString()} قذيفة
                       </strong>
                     </div>
@@ -1315,28 +1315,29 @@ export default function PirateShop({
                     {/* Damage Badge */}
                     <div 
                       style={{
-                        fontSize: '12px',
+                        width: '100%',
+                        fontSize: '22px',
                         color: '#fef08a',
-                        fontWeight: 'bold',
-                        background: 'rgba(234, 179, 8, 0.15)',
-                        border: '1px solid rgba(234, 179, 8, 0.4)',
-                        borderRadius: '6px',
-                        padding: '2px 8px',
-                        marginBottom: '6px'
+                        fontWeight: '900',
+                        background: 'rgba(234, 179, 8, 0.2)',
+                        border: '1.5px solid rgba(234, 179, 8, 0.5)',
+                        borderRadius: '11px',
+                        padding: '8px 14px',
+                        marginBottom: '14px'
                       }}
                     >
                       ⚔️ الضرر: {item.damage.toLocaleString()} نقطة
                     </div>
 
                     {/* QUANTITY BOX & CONTROLS (خانة إضافة الكمية حسب رغبتك) */}
-                    <div style={{ width: '100%', marginBottom: '8px', background: 'rgba(0,0,0,0.4)', padding: '6px 4px', borderRadius: '8px', border: '1px solid rgba(249, 115, 22, 0.3)' }}>
-                      <div style={{ fontSize: '11px', color: '#fed7aa', marginBottom: '4px', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ width: '100%', marginBottom: '14px', background: 'rgba(0,0,0,0.52)', padding: '14px 14px', borderRadius: '14px', border: '2px solid rgba(249, 115, 22, 0.45)' }}>
+                      <div style={{ fontSize: '21px', color: '#fed7aa', marginBottom: '10px', fontWeight: '900', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span>🔢 خانة الكمية:</span>
-                        <span style={{ color: '#facc15', fontWeight: '900' }}>{selectedQty}x</span>
+                        <span style={{ color: '#facc15', fontWeight: '900', fontSize: '23px' }}>{selectedQty}x</span>
                       </div>
 
                       {/* Stepper + Direct Input Field */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', marginBottom: '5px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '12px' }}>
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1345,15 +1346,18 @@ export default function PirateShop({
                             setWeaponBuyMultipliers(prev => ({ ...prev, [item.key]: next }));
                           }}
                           style={{
-                            width: '26px',
-                            height: '26px',
-                            borderRadius: '5px',
-                            border: '1px solid rgba(255,255,255,0.3)',
-                            background: 'rgba(239, 68, 68, 0.5)',
+                            width: '50px',
+                            height: '46px',
+                            borderRadius: '9px',
+                            border: '1.5px solid rgba(255,255,255,0.4)',
+                            background: 'rgba(239, 68, 68, 0.72)',
                             color: '#ffffff',
-                            fontSize: '14px',
-                            fontWeight: 'bold',
-                            cursor: 'pointer'
+                            fontSize: '28px',
+                            fontWeight: '900',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
                           }}
                         >
                           -
@@ -1371,16 +1375,16 @@ export default function PirateShop({
                             setWeaponBuyMultipliers(prev => ({ ...prev, [item.key]: next }));
                           }}
                           style={{
-                            width: '65px',
-                            height: '26px',
-                            borderRadius: '5px',
-                            border: '1.5px solid #facc15',
+                            width: '115px',
+                            height: '46px',
+                            borderRadius: '9px',
+                            border: '2px solid #facc15',
                             background: '#0d0401',
                             color: '#facc15',
                             textAlign: 'center',
-                            fontSize: '13px',
+                            fontSize: '25px',
                             fontWeight: '900',
-                            padding: '0 2px'
+                            padding: '0 6px'
                           }}
                           title="أدخل أي كمية تريد شراءها"
                         />
@@ -1393,15 +1397,18 @@ export default function PirateShop({
                             setWeaponBuyMultipliers(prev => ({ ...prev, [item.key]: next }));
                           }}
                           style={{
-                            width: '26px',
-                            height: '26px',
-                            borderRadius: '5px',
-                            border: '1px solid rgba(255,255,255,0.3)',
-                            background: 'rgba(34, 197, 94, 0.5)',
+                            width: '50px',
+                            height: '46px',
+                            borderRadius: '9px',
+                            border: '1.5px solid rgba(255,255,255,0.4)',
+                            background: 'rgba(34, 197, 94, 0.72)',
                             color: '#ffffff',
-                            fontSize: '14px',
-                            fontWeight: 'bold',
-                            cursor: 'pointer'
+                            fontSize: '28px',
+                            fontWeight: '900',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
                           }}
                         >
                           +
@@ -1409,7 +1416,7 @@ export default function PirateShop({
                       </div>
 
                       {/* Quick Presets: 1, 3, 4, 5, 10, 50 */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', flexWrap: 'wrap' }}>
                         {[1, 3, 4, 5, 10, 50].map(multiplier => {
                           const isSelected = selectedQty === multiplier;
                           return (
@@ -1421,13 +1428,13 @@ export default function PirateShop({
                                 setWeaponBuyMultipliers(prev => ({ ...prev, [item.key]: multiplier }));
                               }}
                               style={{
-                                fontSize: '10.5px',
-                                fontWeight: 'bold',
-                                padding: '2px 5px',
-                                borderRadius: '4px',
-                                border: isSelected ? '1.5px solid #facc15' : '1px solid rgba(255, 255, 255, 0.2)',
-                                background: isSelected ? 'linear-gradient(to bottom, #d97706, #92400e)' : 'rgba(0, 0, 0, 0.5)',
-                                color: isSelected ? '#ffffff' : '#d1d5db',
+                                fontSize: '19px',
+                                fontWeight: '900',
+                                padding: '7px 14px',
+                                borderRadius: '8px',
+                                border: isSelected ? '2px solid #facc15' : '1.5px solid rgba(255, 255, 255, 0.25)',
+                                background: isSelected ? 'linear-gradient(to bottom, #d97706, #92400e)' : 'rgba(0, 0, 0, 0.55)',
+                                color: isSelected ? '#ffffff' : '#e2e8f0',
                                 cursor: 'pointer',
                                 transition: 'all 0.15s ease'
                               }}
@@ -1456,17 +1463,18 @@ export default function PirateShop({
                       }}
                       style={{
                         width: '100%',
+                        marginTop: 'auto',
                         background: item.costType === 'gold' 
                           ? 'linear-gradient(to bottom, #d97706, #b45309)'
                           : 'linear-gradient(to bottom, #2563eb, #1d4ed8)',
                         color: '#fff',
-                        border: item.costType === 'gold' ? '1.5px solid #fef08a' : '1.5px solid #93c5fd',
-                        borderRadius: '10px',
-                        padding: '8px 4px',
-                        fontSize: '12px',
-                        fontWeight: 'bold',
+                        border: item.costType === 'gold' ? '2px solid #fef08a' : '2px solid #93c5fd',
+                        borderRadius: '14px',
+                        padding: '15px 14px',
+                        fontSize: '23px',
+                        fontWeight: '900',
                         cursor: 'pointer',
-                        boxShadow: '0 3px 12px rgba(0,0,0,0.5)',
+                        boxShadow: '0 4px 16px rgba(0,0,0,0.6)',
                       }}
                     >
                       {item.costType === 'gold' 
@@ -1488,21 +1496,21 @@ export default function PirateShop({
               style={{
                 background: 'linear-gradient(90deg, #1e1b4b, #312e81, #1e1b4b)',
                 border: '2px solid #818cf8',
-                borderRadius: '14px',
-                padding: '14px 18px',
-                marginBottom: '20px',
+                borderRadius: '18px',
+                padding: '20px 24px',
+                marginBottom: '24px',
                 boxShadow: '0 6px 18px rgba(0,0,0,0.6)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '10px',
+                gap: '14px',
                 alignItems: 'center'
               }}
             >
-              <div style={{ fontSize: '17px', fontWeight: '900', color: '#e0e7ff', letterSpacing: '0.5px' }}>
+              <div style={{ fontSize: '27px', fontWeight: '900', color: '#e0e7ff', letterSpacing: '0.2px', textAlign: 'center', lineHeight: 1.35 }}>
                 👥 طاقم السفينة والخبراء البحريين (شراء بالكمية وتوظيف أكثر من فرد 3 أو 4 أو أي عدد)
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
-                <span style={{ fontSize: '13.5px', color: '#c7d2fe', fontWeight: '900' }}>⚡ كمية الشراء لأفراد الطاقم:</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                <span style={{ fontSize: '23px', color: '#c7d2fe', fontWeight: '900' }}>⚡ كمية الشراء لأفراد الطاقم:</span>
                 {[1, 3, 4, 5, 10].map(m => (
                   <button
                     key={m}
@@ -1514,15 +1522,15 @@ export default function PirateShop({
                       setCrewBuyMultipliers(updated);
                     }}
                     style={{
-                      padding: '5px 12px',
-                      borderRadius: '8px',
-                      fontSize: '13px',
+                      padding: '10px 20px',
+                      borderRadius: '11px',
+                      fontSize: '22px',
                       fontWeight: '900',
                       cursor: 'pointer',
-                      border: globalCrewMultiplier === m ? '2px solid #818cf8' : '1px solid rgba(255,255,255,0.25)',
+                      border: globalCrewMultiplier === m ? '2.5px solid #fde047' : '1.5px solid rgba(255,255,255,0.3)',
                       background: globalCrewMultiplier === m ? 'linear-gradient(to bottom, #4f46e5, #3730a3)' : 'rgba(0,0,0,0.55)',
                       color: globalCrewMultiplier === m ? '#ffffff' : '#c7d2fe',
-                      boxShadow: globalCrewMultiplier === m ? '0 0 12px rgba(129, 140, 248, 0.6)' : 'none',
+                      boxShadow: globalCrewMultiplier === m ? '0 0 14px rgba(129, 140, 248, 0.7)' : 'none',
                       transition: 'all 0.15s ease'
                     }}
                   >
@@ -1531,8 +1539,8 @@ export default function PirateShop({
                 ))}
 
                 {/* خانة كمية مخصصة لأفراد الطاقم */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(0,0,0,0.6)', padding: '4px 10px', borderRadius: '8px', border: '1.5px solid #818cf8' }}>
-                  <span style={{ fontSize: '12.5px', color: '#c7d2fe', fontWeight: '900' }}>✏️ كمية مخصصة:</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', background: 'rgba(0,0,0,0.62)', padding: '8px 14px', borderRadius: '12px', border: '2px solid #818cf8' }}>
+                  <span style={{ fontSize: '22px', color: '#c7d2fe', fontWeight: '900' }}>✏️ كمية مخصصة:</span>
                   <input
                     type="number"
                     min="1"
@@ -1546,14 +1554,14 @@ export default function PirateShop({
                       CREW_SHOP_ITEMS.forEach(c => { updated[c.id] = next; });
                       setCrewBuyMultipliers(updated);
                     }}
-                    style={{ width: '68px', height: '28px', background: '#0f172a', color: '#facc15', border: '1.5px solid #818cf8', borderRadius: '6px', textAlign: 'center', fontWeight: '900', fontSize: '14px' }}
+                    style={{ width: '104px', height: '46px', background: '#0f172a', color: '#facc15', border: '2px solid #818cf8', borderRadius: '8px', textAlign: 'center', fontWeight: '900', fontSize: '25px' }}
                     title="اكتب أي كمية تريد شراءها لأفراد الطاقم"
                   />
                 </div>
               </div>
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', justifyContent: 'center', padding: '10px 0' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '20px', padding: '6px 0' }}>
               {CREW_SHOP_ITEMS.map(item => {
                 const normId = item.id === 'police' ? 'cop' 
                   : item.id === 'sailors' ? 'sailor' 
@@ -1573,13 +1581,11 @@ export default function PirateShop({
                 <div
                   key={item.id}
                   style={{
-                    width: '300px',
-                    height: '515px',
-                    minWidth: '300px',
-                    maxWidth: '300px',
-                    borderRadius: '18px',
-                    border: isAssigned ? '2.5px solid #22c55e' : '2px solid rgba(234, 179, 8, 0.75)',
-                    boxShadow: isAssigned ? '0 0 18px rgba(34, 197, 94, 0.4)' : '0 12px 30px rgba(0,0,0,0.65), 0 0 16px rgba(234, 179, 8, 0.25)',
+                    width: '100%',
+                    minHeight: '690px',
+                    borderRadius: '20px',
+                    border: isAssigned ? '3px solid #22c55e' : '2.5px solid rgba(234, 179, 8, 0.85)',
+                    boxShadow: isAssigned ? '0 0 20px rgba(34, 197, 94, 0.45)' : '0 12px 30px rgba(0,0,0,0.68), 0 0 18px rgba(234, 179, 8, 0.28)',
                     position: 'relative',
                     overflow: 'hidden',
                     background: '#0a1020',
@@ -1594,8 +1600,8 @@ export default function PirateShop({
                       <img
                         src={(item as any).bgImage}
                         alt="خلفية"
-                        width={300}
-                        height={515}
+                        width={480}
+                        height={690}
                         loading="eager"
                         decoding="async"
                         referrerPolicy="no-referrer"
@@ -1604,14 +1610,14 @@ export default function PirateShop({
                           height: '100%',
                           objectFit: 'cover',
                           objectPosition: 'center',
-                          filter: 'brightness(0.92) contrast(1.05)',
+                          filter: 'brightness(0.9) contrast(1.06)',
                         }}
                       />
                       <div
                         style={{
                           position: 'absolute',
                           inset: 0,
-                          background: 'linear-gradient(to bottom, rgba(0,0,0,0.15) 0%, rgba(0,0,0,0.05) 50%, rgba(5, 10, 25, 0.4) 100%)',
+                          background: 'linear-gradient(180deg, rgba(10, 16, 32, 0.2) 0%, rgba(10, 16, 32, 0.65) 55%, rgba(6, 10, 22, 0.96) 100%)',
                         }}
                       />
                     </div>
@@ -1626,52 +1632,86 @@ export default function PirateShop({
                     />
                   )}
 
-                  {/* Character Spotlight Aura */}
+                  {/* Top Badges (ENLARGED QUANTITY BADGE + PRICE) */}
                   <div
                     style={{
-                      position: 'absolute',
-                      top: '20px',
-                      left: '50%',
-                      transform: 'translateX(-50%)',
-                      width: '230px',
-                      height: '230px',
-                      borderRadius: '50%',
-                      background: 'radial-gradient(circle, rgba(250, 204, 21, 0.28) 0%, rgba(56, 189, 248, 0.18) 55%, transparent 75%)',
-                      zIndex: 2,
-                      pointerEvents: 'none',
+                      position: 'relative',
+                      padding: '14px 16px 0 16px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '10px',
+                      zIndex: 10,
                     }}
-                  />
+                  >
+                    {/* ENLARGED OWNED QUANTITY BADGE */}
+                    <div
+                      style={{
+                        background: ownedCrewQty > 0 ? 'linear-gradient(135deg, #15803d, #166534)' : 'rgba(239, 68, 68, 0.45)',
+                        color: ownedCrewQty > 0 ? '#ffffff' : '#fca5a5',
+                        border: ownedCrewQty > 0 ? '2px solid #4ade80' : '1.5px solid #ef4444',
+                        borderRadius: '11px',
+                        fontSize: '21px',
+                        fontWeight: '900',
+                        padding: '6px 14px',
+                        boxShadow: ownedCrewQty > 0 ? '0 0 12px rgba(74, 222, 128, 0.65)' : 'none',
+                        letterSpacing: '0.4px'
+                      }}
+                    >
+                      {ownedCrewQty > 0 ? `${ownedCrewQty}x متوفر` : '0x غير متوفر'}
+                    </div>
 
-                  {/* Character Person Cutout Layer */}
+                    <div
+                      style={{
+                        background: item.costType === 'gold'
+                          ? 'rgba(234, 179, 8, 0.96)'
+                          : 'rgba(56, 189, 248, 0.96)',
+                        color: item.costType === 'gold' ? '#000000' : '#ffffff',
+                        border: item.costType === 'gold'
+                          ? '2px solid #fef08a'
+                          : '2px solid #7dd3fc',
+                        borderRadius: '11px',
+                        fontSize: '21px',
+                        fontWeight: '900',
+                        padding: '6px 14px',
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.65)',
+                        backdropFilter: 'blur(4px)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <span style={{ fontSize: '22px' }}>{item.costType === 'gold' ? '🪙' : '💎'}</span>
+                      <span>{item.costType === 'gold' ? item.price.toLocaleString() : item.price}</span>
+                    </div>
+                  </div>
+
+                  {/* Character Person Cutout Layer (Flow Layout so enlarged bottom controls never overlap character) */}
                   {item.image ? (
                     <div
                       style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: '270px',
+                        position: 'relative',
+                        height: '225px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         zIndex: 3,
-                        padding: '24px 8px 0px 8px',
+                        padding: '10px 12px 4px 12px',
+                        pointerEvents: 'none',
                       }}
                     >
                       <img
                         src={item.image}
                         alt={item.title}
-                        width={260}
-                        height={246}
+                        width={245}
+                        height={210}
                         loading="eager"
                         decoding="async"
                         referrerPolicy="no-referrer"
                         style={{
-                          height: '100%',
-                          width: '100%',
+                          maxHeight: '210px',
+                          maxWidth: '245px',
                           objectFit: 'contain',
-                          transform: 'scale(1.12)',
-                          transformOrigin: 'bottom center',
                           filter: 'drop-shadow(0 14px 22px rgba(0,0,0,0.9)) drop-shadow(0 0 12px rgba(250, 204, 21, 0.45)) contrast(1.08) brightness(1.06)',
                           transition: 'transform 0.3s ease',
                         }}
@@ -1680,15 +1720,12 @@ export default function PirateShop({
                   ) : (
                     <div
                       style={{
-                        position: 'absolute',
-                        top: '20px',
-                        left: 0,
-                        right: 0,
-                        height: '230px',
+                        position: 'relative',
+                        height: '225px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        fontSize: '96px',
+                        fontSize: '104px',
                         filter: 'drop-shadow(0 10px 18px rgba(0,0,0,0.85))',
                         zIndex: 3,
                       }}
@@ -1697,88 +1734,15 @@ export default function PirateShop({
                     </div>
                   )}
 
-                  {/* Top Vignette Gradient Overlay */}
+                  {/* Bottom Panel (Flow Layout with Enlarged, Clear Controls) */}
                   <div
                     style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: '60px',
-                      background: 'linear-gradient(to bottom, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0) 100%)',
-                      zIndex: 2,
-                      pointerEvents: 'none',
-                    }}
-                  />
-
-                  {/* Top Badges (ENLARGED QUANTITY BADGE + PRICE & STATUS) */}
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: '10px',
-                      right: '10px',
-                      left: '10px',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      zIndex: 10,
-                    }}
-                  >
-                    {/* ENLARGED OWNED QUANTITY BADGE */}
-                    <div
-                      style={{
-                        background: ownedCrewQty > 0 ? 'linear-gradient(135deg, #15803d, #166534)' : 'rgba(239, 68, 68, 0.4)',
-                        color: ownedCrewQty > 0 ? '#ffffff' : '#fca5a5',
-                        border: ownedCrewQty > 0 ? '2px solid #4ade80' : '1.5px solid #ef4444',
-                        borderRadius: '8px',
-                        fontSize: '13.5px',
-                        fontWeight: '900',
-                        padding: '4px 10px',
-                        boxShadow: ownedCrewQty > 0 ? '0 0 10px rgba(74, 222, 128, 0.6)' : 'none',
-                        letterSpacing: '0.5px'
-                      }}
-                    >
-                      {ownedCrewQty > 0 ? `${ownedCrewQty}x متوفر` : '0x غير متوفر'}
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <div
-                        style={{
-                          background: item.costType === 'gold'
-                            ? 'rgba(234, 179, 8, 0.95)'
-                            : 'rgba(56, 189, 248, 0.95)',
-                          color: item.costType === 'gold' ? '#000000' : '#ffffff',
-                          border: item.costType === 'gold'
-                            ? '1px solid #fef08a'
-                            : '1px solid #7dd3fc',
-                          borderRadius: '8px',
-                          fontSize: '12.5px',
-                          fontWeight: '900',
-                          padding: '4px 9px',
-                          boxShadow: '0 2px 8px rgba(0,0,0,0.6)',
-                          backdropFilter: 'blur(4px)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '3px',
-                        }}
-                      >
-                        <span>{item.costType === 'gold' ? '🪙' : '💎'}</span>
-                        <span>{item.costType === 'gold' ? item.price.toLocaleString() : item.price}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Bottom Semi-Transparent Text & Controls Overlay */}
-                  <div
-                    style={{
-                      position: 'absolute',
-                      bottom: 0,
-                      left: 0,
-                      right: 0,
-                      background: 'linear-gradient(to top, rgba(6, 10, 22, 0.98) 0%, rgba(6, 10, 22, 0.94) 80%, rgba(6, 10, 22, 0.5) 95%, rgba(6, 10, 22, 0) 100%)',
+                      position: 'relative',
+                      marginTop: 'auto',
+                      background: 'linear-gradient(to top, rgba(6, 10, 22, 0.98) 0%, rgba(6, 10, 22, 0.95) 84%, rgba(6, 10, 22, 0.74) 100%)',
                       backdropFilter: 'blur(8px)',
-                      padding: '12px 14px 12px 14px',
-                      borderTop: '1px solid rgba(250, 204, 21, 0.3)',
+                      padding: '18px 18px 18px 18px',
+                      borderTop: '2px solid rgba(250, 204, 21, 0.38)',
                       display: 'flex',
                       flexDirection: 'column',
                       textAlign: 'right',
@@ -1789,34 +1753,31 @@ export default function PirateShop({
                     {/* Title */}
                     <div
                       style={{
-                        fontSize: '17.5px',
+                        fontSize: '28px',
                         fontWeight: '900',
                         color: '#facc15',
-                        marginBottom: '4px',
-                        textShadow: '0 2px 4px rgba(0,0,0,0.9)',
+                        marginBottom: '8px',
+                        textShadow: '0 2px 5px rgba(0,0,0,0.95)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
+                        gap: '10px',
                       }}
                     >
                       <span>{item.title}</span>
-                      <span style={{ fontSize: '20px' }}>{item.icon}</span>
+                      <span style={{ fontSize: '30px', flexShrink: 0 }}>{item.icon}</span>
                     </div>
 
                     {/* Description */}
                     <div
                       style={{
-                        fontSize: '13px',
+                        fontSize: '21px',
                         color: '#f1f5f9',
-                        lineHeight: '1.4',
-                        marginBottom: '6px',
-                        textShadow: '0 1px 3px rgba(0,0,0,0.8)',
-                        minHeight: '34px',
-                        display: '-webkit-box',
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden',
-                        fontWeight: '600'
+                        lineHeight: '1.5',
+                        marginBottom: '12px',
+                        textShadow: '0 1px 3px rgba(0,0,0,0.85)',
+                        minHeight: '64px',
+                        fontWeight: '700'
                       }}
                     >
                       {item.desc}
@@ -1828,14 +1789,14 @@ export default function PirateShop({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        padding: '4px 8px',
-                        marginBottom: '6px',
-                        background: 'rgba(0, 0, 0, 0.65)',
-                        border: '1px solid rgba(234, 179, 8, 0.35)',
-                        borderRadius: '8px',
+                        padding: '8px 12px',
+                        marginBottom: '12px',
+                        background: 'rgba(0, 0, 0, 0.72)',
+                        border: '1.5px solid rgba(234, 179, 8, 0.45)',
+                        borderRadius: '11px',
                       }}
                     >
-                      <div style={{ display: 'flex', gap: '1px', color: '#fbbf24', fontSize: '12px' }}>
+                      <div style={{ display: 'flex', gap: '3px', color: '#fbbf24', fontSize: '20px' }}>
                         <span>⭐</span>
                         <span>⭐</span>
                         <span>⭐</span>
@@ -1844,25 +1805,25 @@ export default function PirateShop({
                       </div>
 
                       {isAssigned ? (
-                        <div style={{ color: '#4ade80', fontSize: '11.5px', fontWeight: '900' }}>
+                        <div style={{ color: '#4ade80', fontSize: '19.5px', fontWeight: '900' }}>
                           ✔️ مُعيّن على {assignedShip?.name || 'السفينة'}
                         </div>
                       ) : (
-                        <div style={{ color: '#38bdf8', fontSize: '11.5px', fontWeight: '900' }}>
+                        <div style={{ color: '#38bdf8', fontSize: '19.5px', fontWeight: '900' }}>
                           ⚓ جاهز للتوظيف
                         </div>
                       )}
                     </div>
 
                     {/* QUANTITY BOX & CONTROLS */}
-                    <div style={{ width: '100%', marginBottom: '8px', background: 'rgba(0,0,0,0.5)', padding: '6px 6px', borderRadius: '10px', border: '1.5px solid rgba(129, 140, 248, 0.4)' }}>
-                      <div style={{ fontSize: '11.5px', color: '#c7d2fe', marginBottom: '4px', fontWeight: '900', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span>🔢 خانة تحديد الكمية (3 أو 4 أو أكثر):</span>
-                        <span style={{ color: '#facc15', fontWeight: '900', fontSize: '12.5px' }}>{selectedCrewQty}x فرد</span>
+                    <div style={{ width: '100%', marginBottom: '14px', background: 'rgba(0,0,0,0.56)', padding: '12px 14px', borderRadius: '14px', border: '2px solid rgba(129, 140, 248, 0.5)' }}>
+                      <div style={{ fontSize: '20px', color: '#c7d2fe', marginBottom: '10px', fontWeight: '900', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                        <span>🔢 خانة تحديد الكمية:</span>
+                        <span style={{ color: '#facc15', fontWeight: '900', fontSize: '22px' }}>{selectedCrewQty}x فرد</span>
                       </div>
 
                       {/* Stepper + Direct Input Field */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', marginBottom: '5px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '10px' }}>
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1871,15 +1832,18 @@ export default function PirateShop({
                             setCrewBuyMultipliers(prev => ({ ...prev, [item.id]: next }));
                           }}
                           style={{
-                            width: '32px',
-                            height: '28px',
-                            borderRadius: '6px',
-                            border: '1px solid rgba(255,255,255,0.3)',
-                            background: 'rgba(239, 68, 68, 0.6)',
+                            width: '50px',
+                            height: '46px',
+                            borderRadius: '9px',
+                            border: '1.5px solid rgba(255,255,255,0.4)',
+                            background: 'rgba(239, 68, 68, 0.72)',
                             color: '#ffffff',
-                            fontSize: '15px',
+                            fontSize: '28px',
                             fontWeight: '900',
-                            cursor: 'pointer'
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
                           }}
                         >
                           -
@@ -1897,16 +1861,16 @@ export default function PirateShop({
                             setCrewBuyMultipliers(prev => ({ ...prev, [item.id]: next }));
                           }}
                           style={{
-                            width: '66px',
-                            height: '28px',
-                            borderRadius: '6px',
-                            border: '1.5px solid #818cf8',
+                            width: '112px',
+                            height: '46px',
+                            borderRadius: '9px',
+                            border: '2px solid #818cf8',
                             background: '#090d16',
                             color: '#facc15',
                             textAlign: 'center',
-                            fontSize: '14px',
+                            fontSize: '25px',
                             fontWeight: '900',
-                            padding: '0 2px'
+                            padding: '0 6px'
                           }}
                           title="أدخل أي كمية من أفراد الطاقم تريد شراءها"
                         />
@@ -1919,15 +1883,18 @@ export default function PirateShop({
                             setCrewBuyMultipliers(prev => ({ ...prev, [item.id]: next }));
                           }}
                           style={{
-                            width: '32px',
-                            height: '28px',
-                            borderRadius: '6px',
-                            border: '1px solid rgba(255,255,255,0.3)',
-                            background: 'rgba(34, 197, 94, 0.6)',
+                            width: '50px',
+                            height: '46px',
+                            borderRadius: '9px',
+                            border: '1.5px solid rgba(255,255,255,0.4)',
+                            background: 'rgba(34, 197, 94, 0.72)',
                             color: '#ffffff',
-                            fontSize: '15px',
+                            fontSize: '28px',
                             fontWeight: '900',
-                            cursor: 'pointer'
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
                           }}
                         >
                           +
@@ -1935,7 +1902,7 @@ export default function PirateShop({
                       </div>
 
                       {/* Quick Presets: 1, 3, 4, 5, 10 */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', flexWrap: 'wrap' }}>
                         {[1, 3, 4, 5, 10].map(multiplier => {
                           const isSelected = selectedCrewQty === multiplier;
                           return (
@@ -1947,12 +1914,12 @@ export default function PirateShop({
                                 setCrewBuyMultipliers(prev => ({ ...prev, [item.id]: multiplier }));
                               }}
                               style={{
-                                fontSize: '11.5px',
+                                fontSize: '20px',
                                 fontWeight: '900',
-                                padding: '3px 7px',
-                                borderRadius: '6px',
-                                border: isSelected ? '1.5px solid #818cf8' : '1px solid rgba(255, 255, 255, 0.2)',
-                                background: isSelected ? 'linear-gradient(to bottom, #4f46e5, #3730a3)' : 'rgba(0, 0, 0, 0.5)',
+                                padding: '7px 14px',
+                                borderRadius: '8px',
+                                border: isSelected ? '2px solid #facc15' : '1.5px solid rgba(255, 255, 255, 0.25)',
+                                background: isSelected ? 'linear-gradient(to bottom, #4f46e5, #3730a3)' : 'rgba(0, 0, 0, 0.55)',
                                 color: isSelected ? '#ffffff' : '#c7d2fe',
                                 cursor: 'pointer',
                                 transition: 'all 0.15s ease'
@@ -1987,21 +1954,21 @@ export default function PirateShop({
                           ? 'linear-gradient(to bottom, #f59e0b, #d97706)' 
                           : 'linear-gradient(to bottom, #0284c7, #0369a1)',
                         color: '#fff',
-                        border: item.costType === 'gold' ? '1.5px solid #fde68a' : '1.5px solid #bae6fd',
-                        borderRadius: '10px',
-                        padding: '9px 6px',
-                        fontSize: '13.5px',
+                        border: item.costType === 'gold' ? '2px solid #fde68a' : '2px solid #bae6fd',
+                        borderRadius: '14px',
+                        padding: '15px 12px',
+                        fontSize: '22px',
                         fontWeight: '900',
                         cursor: 'pointer',
-                        boxShadow: item.costType === 'gold' ? '0 4px 12px rgba(245, 158, 11, 0.4)' : '0 4px 12px rgba(2, 132, 199, 0.4)',
+                        boxShadow: item.costType === 'gold' ? '0 4px 14px rgba(245, 158, 11, 0.45)' : '0 4px 14px rgba(2, 132, 199, 0.45)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: '6px',
+                        gap: '8px',
                         transition: 'all 0.2s ease',
                       }}
                     >
-                      <span style={{ fontSize: '15px' }}>🛒</span>
+                      <span style={{ fontSize: '24px' }}>🛒</span>
                       <span>
                         {item.costType === 'gold' 
                           ? `شراء وتوظيف (${selectedCrewQty}x) بـ ${totalCrewCost.toLocaleString()} ذهب` 

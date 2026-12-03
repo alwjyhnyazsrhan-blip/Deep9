@@ -262,19 +262,19 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
         className="tab-title"
         style={{
           borderBottom: '2px solid rgba(202, 138, 4, 0.5)',
-          paddingBottom: '14px',
-          marginBottom: '12px',
+          paddingBottom: '16px',
+          marginBottom: '14px',
           flexShrink: 0,
-          gap: '12px',
+          gap: '14px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', textAlign: 'right' }}>
-          <span style={{ fontSize: '38px', lineHeight: 1 }}>👥</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', textAlign: 'right' }}>
+          <span style={{ fontSize: '44px', lineHeight: 1 }}>👥</span>
           <div>
-            <div style={{ fontSize: '30px', fontWeight: '900', color: '#fef08a', textShadow: '0 2px 4px rgba(0,0,0,0.8)', lineHeight: 1.2 }}>
+            <div style={{ fontSize: '35px', fontWeight: '900', color: '#fef08a', textShadow: '0 2px 4px rgba(0,0,0,0.8)', lineHeight: 1.2 }}>
               حانة وتعيين طواقم الأسطول
             </div>
-            <div style={{ fontSize: '17px', fontWeight: '700', color: '#fbbf24', marginTop: '4px' }}>
+            <div style={{ fontSize: '20px', fontWeight: '700', color: '#fbbf24', marginTop: '5px' }}>
               عيّن شخصية الطاقم مباشرة على ظهر السفينة التي تحددها لتعزيز قوتها وصيدها
             </div>
           </div>
@@ -283,8 +283,8 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
           className="close-tab-btn"
           onClick={onClose}
           style={{
-            fontSize: '22px',
-            padding: '10px 22px',
+            fontSize: '25px',
+            padding: '12px 26px',
             whiteSpace: 'nowrap',
             flexShrink: 0,
           }}
@@ -298,14 +298,14 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '10px',
-          padding: '10px 0',
+          gap: '12px',
+          padding: '12px 0',
           borderBottom: '1.5px solid rgba(202, 138, 4, 0.35)',
           overflowX: 'auto',
           flexShrink: 0,
         }}
       >
-        <span style={{ fontSize: '18px', color: '#f1f5f9', fontWeight: '900', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0 }}>
+        <span style={{ fontSize: '21px', color: '#f1f5f9', fontWeight: '900', display: 'flex', alignItems: 'center', gap: '8px', whiteSpace: 'nowrap', flexShrink: 0 }}>
           📍 اختر السفينة لتعيين الطاقم:
         </span>
         {existingShips.map((ship, idx) => {
@@ -322,16 +322,16 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
-                padding: '10px 18px',
-                borderRadius: '10px',
+                gap: '10px',
+                padding: '12px 22px',
+                borderRadius: '12px',
                 background: isSelected
                   ? 'linear-gradient(135deg, #ca8a04 0%, #854d0e 100%)'
                   : 'rgba(30, 41, 59, 0.85)',
                 color: isSelected ? '#fff' : '#e2e8f0',
                 border: isSelected ? '2px solid #facc15' : '1.5px solid #475569',
                 cursor: 'pointer',
-                fontSize: '18px',
+                fontSize: '21px',
                 fontWeight: '900',
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
@@ -339,7 +339,7 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                 transition: 'all 0.2s ease'
               }}
             >
-              <span style={{ fontSize: '21px' }}>🚢</span>
+              <span style={{ fontSize: '24px' }}>🚢</span>
               <span>{ship.name} ({idx + 1})</span>
               {assignedCount > 0 && (
                 <span
@@ -347,8 +347,8 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                     background: '#16a34a',
                     color: '#fff',
                     borderRadius: '12px',
-                    padding: '2px 10px',
-                    fontSize: '15px',
+                    padding: '3px 12px',
+                    fontSize: '17px',
                     fontWeight: '900'
                   }}
                 >
@@ -367,30 +367,30 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
           flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '12px',
+          gap: '14px',
           background: 'linear-gradient(90deg, rgba(202, 138, 4, 0.28) 0%, rgba(120, 53, 15, 0.38) 100%)',
           border: '1.5px solid #ca8a04',
-          borderRadius: '12px',
-          padding: '11px 18px',
-          margin: '10px 0',
+          borderRadius: '14px',
+          padding: '14px 20px',
+          margin: '12px 0',
           flexShrink: 0,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '26px' }}>⚓</span>
-          <span style={{ fontSize: '20px', color: '#fef08a', fontWeight: '900' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '30px' }}>⚓</span>
+          <span style={{ fontSize: '23px', color: '#fef08a', fontWeight: '900' }}>
             السفينة المحددة: <span style={{ color: '#fff', textDecoration: 'underline' }}>{currentShip?.name || 'سفينة'}</span>
           </span>
           {currentShip && (
-            <span style={{ fontSize: '17px', background: currentAssignedCrew.length > 0 ? '#059669' : '#475569', color: '#fff', padding: '4px 12px', borderRadius: '14px', fontWeight: '900' }}>
+            <span style={{ fontSize: '20px', background: currentAssignedCrew.length > 0 ? '#059669' : '#475569', color: '#fff', padding: '5px 14px', borderRadius: '14px', fontWeight: '900' }}>
               قوة الطاقم: 👤 +{currentAssignedCrew.length * 15}
             </span>
           )}
 
           {/* Render miniature crew badges assigned to this ship */}
           {currentAssignedCrew.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: '6px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '16px', color: '#cbd5e1', fontWeight: '700' }}>الطاقم على ظهر السفينة:</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginRight: '6px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '19px', color: '#cbd5e1', fontWeight: '700' }}>الطاقم على ظهر السفينة:</span>
               {currentAssignedCrew.map(cId => {
                 const info = CREW_VISUAL_MAP[cId];
                 if (!info) return null;
@@ -402,12 +402,12 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                       background: info.badgeBg,
                       border: `2px solid ${info.badgeBorder}`,
                       borderRadius: '50%',
-                      width: '34px',
-                      height: '34px',
+                      width: '38px',
+                      height: '38px',
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontSize: '19px'
+                      fontSize: '21px'
                     }}
                   >
                     {info.badgeIcon}
@@ -419,13 +419,13 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
         </div>
 
         {/* Currency balances */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '18px', fontSize: '20px', fontWeight: '900' }}>
-          <span style={{ color: '#facc15', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ fontSize: '22px' }}>🪙</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '20px', fontSize: '23px', fontWeight: '900' }}>
+          <span style={{ color: '#facc15', display: 'flex', alignItems: 'center', gap: '7px' }}>
+            <span style={{ fontSize: '26px' }}>🪙</span>
             <span>{gold.toLocaleString('en-US')} ذهب</span>
           </span>
-          <span style={{ color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ fontSize: '22px' }}>💎</span>
+          <span style={{ color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '7px' }}>
+            <span style={{ fontSize: '26px' }}>💎</span>
             <span>{gems.toLocaleString('en-US')} جوهرة</span>
           </span>
         </div>
@@ -435,10 +435,10 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
       <div
         style={{
           display: 'flex',
-          gap: '10px',
-          marginBottom: '12px',
+          gap: '12px',
+          marginBottom: '14px',
           borderBottom: '1.5px solid rgba(255,255,255,0.12)',
-          paddingBottom: '10px',
+          paddingBottom: '12px',
           overflowX: 'auto',
           flexShrink: 0,
         }}
@@ -446,13 +446,13 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
         <button
           onClick={() => setFilterCategory('all')}
           style={{
-            padding: '11px 20px',
-            borderRadius: '10px',
+            padding: '13px 22px',
+            borderRadius: '12px',
             border: filterCategory === 'all' ? '2px solid #facc15' : '1.5px solid rgba(255,255,255,0.2)',
             background: filterCategory === 'all' ? 'linear-gradient(135deg, #b45309 0%, #78350f 100%)' : 'rgba(30, 24, 18, 0.75)',
             color: filterCategory === 'all' ? '#fef08a' : '#e2e8f0',
             fontWeight: '900',
-            fontSize: '18px',
+            fontSize: '21px',
             cursor: 'pointer',
             boxShadow: filterCategory === 'all' ? '0 0 12px rgba(250, 204, 21, 0.45)' : 'none',
             whiteSpace: 'nowrap',
@@ -465,13 +465,13 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
         <button
           onClick={() => setFilterCategory('crew')}
           style={{
-            padding: '11px 20px',
-            borderRadius: '10px',
+            padding: '13px 22px',
+            borderRadius: '12px',
             border: filterCategory === 'crew' ? '2px solid #facc15' : '1.5px solid rgba(255,255,255,0.2)',
             background: filterCategory === 'crew' ? 'linear-gradient(135deg, #b45309 0%, #78350f 100%)' : 'rgba(30, 24, 18, 0.75)',
             color: filterCategory === 'crew' ? '#fef08a' : '#e2e8f0',
             fontWeight: '900',
-            fontSize: '18px',
+            fontSize: '21px',
             cursor: 'pointer',
             boxShadow: filterCategory === 'crew' ? '0 0 12px rgba(250, 204, 21, 0.45)' : 'none',
             whiteSpace: 'nowrap',
@@ -484,13 +484,13 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
         <button
           onClick={() => setFilterCategory('fixers')}
           style={{
-            padding: '11px 20px',
-            borderRadius: '10px',
+            padding: '13px 22px',
+            borderRadius: '12px',
             border: filterCategory === 'fixers' ? '2px solid #facc15' : '1.5px solid rgba(255,255,255,0.2)',
             background: filterCategory === 'fixers' ? 'linear-gradient(135deg, #b45309 0%, #78350f 100%)' : 'rgba(30, 24, 18, 0.75)',
             color: filterCategory === 'fixers' ? '#fef08a' : '#e2e8f0',
             fontWeight: '900',
-            fontSize: '18px',
+            fontSize: '21px',
             cursor: 'pointer',
             boxShadow: filterCategory === 'fixers' ? '0 0 12px rgba(250, 204, 21, 0.45)' : 'none',
             whiteSpace: 'nowrap',
@@ -505,45 +505,45 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
       <div
         style={{
           width: '100%',
-          margin: '0 auto 14px auto',
+          margin: '0 auto 16px auto',
           background: 'linear-gradient(90deg, #1e1b4b, #312e81, #1e1b4b)',
           border: '2px solid #818cf8',
-          borderRadius: '14px',
-          padding: '12px 18px',
+          borderRadius: '16px',
+          padding: '15px 20px',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '12px',
+          gap: '14px',
           boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
           flexShrink: 0,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <span style={{ fontSize: '28px' }}>👥</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <span style={{ fontSize: '34px' }}>👥</span>
           <div>
-            <div style={{ fontSize: '19px', fontWeight: '900', color: '#e0e7ff' }}>
+            <div style={{ fontSize: '22px', fontWeight: '900', color: '#e0e7ff' }}>
               مضاعفة كمية الشراء لكافة الطواقم (تحديد كم ماتبي)
             </div>
-            <div style={{ fontSize: '15px', fontWeight: '600', color: '#c7d2fe', marginTop: '2px' }}>
+            <div style={{ fontSize: '18px', fontWeight: '600', color: '#c7d2fe', marginTop: '3px' }}>
               حدد أي رقم تريده لتوظيف 3 أو 4 أو أكثر دفعة واحدة لكل فرد طاقم
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(0,0,0,0.45)', padding: '5px 8px', borderRadius: '10px', border: '1.5px solid #6366f1' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(0,0,0,0.45)', padding: '6px 10px', borderRadius: '12px', border: '1.5px solid #6366f1' }}>
             <button
               type="button"
               onClick={() => setGlobalTavernMultiplier(prev => Math.max(1, prev - 1))}
               style={{
-                width: '38px',
-                height: '36px',
-                borderRadius: '7px',
+                width: '44px',
+                height: '42px',
+                borderRadius: '8px',
                 border: 'none',
                 background: '#ef4444',
                 color: '#fff',
-                fontSize: '22px',
+                fontSize: '25px',
                 fontWeight: '900',
                 cursor: 'pointer',
                 display: 'flex',
@@ -563,15 +563,15 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
                 setGlobalTavernMultiplier(isNaN(val) || val < 1 ? 1 : val);
               }}
               style={{
-                width: '82px',
-                height: '36px',
-                borderRadius: '7px',
+                width: '90px',
+                height: '42px',
+                borderRadius: '8px',
                 border: '1.5px solid #818cf8',
                 background: '#0f172a',
                 color: '#facc15',
                 textAlign: 'center',
                 fontWeight: '900',
-                fontSize: '20px',
+                fontSize: '23px',
               }}
               title="أدخل أي كمية تريدها"
             />
@@ -579,13 +579,13 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
               type="button"
               onClick={() => setGlobalTavernMultiplier(prev => prev + 1)}
               style={{
-                width: '38px',
-                height: '36px',
-                borderRadius: '7px',
+                width: '44px',
+                height: '42px',
+                borderRadius: '8px',
                 border: 'none',
                 background: '#22c55e',
                 color: '#fff',
-                fontSize: '22px',
+                fontSize: '25px',
                 fontWeight: '900',
                 cursor: 'pointer',
                 display: 'flex',
@@ -603,13 +603,13 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
               type="button"
               onClick={() => setGlobalTavernMultiplier(mult)}
               style={{
-                padding: '7px 13px',
-                borderRadius: '8px',
+                padding: '9px 15px',
+                borderRadius: '9px',
                 border: globalTavernMultiplier === mult ? '2px solid #facc15' : '1.5px solid rgba(255,255,255,0.25)',
                 background: globalTavernMultiplier === mult ? '#4f46e5' : 'rgba(0,0,0,0.45)',
                 color: '#fff',
                 fontWeight: '900',
-                fontSize: '16px',
+                fontSize: '19px',
                 cursor: 'pointer',
               }}
             >
@@ -627,13 +627,13 @@ export const CrewTavernModal: React.FC<CrewTavernModalProps> = ({
               setTavernCrewMultipliers(prev => ({ ...prev, ...updated }));
             }}
             style={{
-              padding: '9px 18px',
-              borderRadius: '10px',
+              padding: '11px 22px',
+              borderRadius: '11px',
               border: '1.5px solid #fef08a',
               background: 'linear-gradient(135deg, #f59e0b, #d97706)',
               color: '#000',
               fontWeight: '900',
-              fontSize: '17px',
+              fontSize: '20px',
               cursor: 'pointer',
               boxShadow: '0 2px 10px rgba(245, 158, 11, 0.45)',
             }}
