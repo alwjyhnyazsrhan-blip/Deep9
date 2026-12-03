@@ -64,6 +64,14 @@ export const TRIBE_LEVEL_RULES: TribeLevelRule[] = [
   },
 ];
 
+export const TRIBE_PVP_POINTS = {
+  blackDeathNuke: 210,
+  detonationMessage: 135,
+  largeRocket: 10,
+  mediumRocket: 5,
+  smallRocket: 1,
+} as const;
+
 export const TRIBE_POINT_SOURCES: Array<{
   id: string;
   order: string;
@@ -89,7 +97,7 @@ export const TRIBE_POINT_SOURCES: Array<{
     id: 'pvp',
     order: '3-',
     title: 'مهاجمة لاعبين من خارج القبيلة',
-    subtitle: 'الهجوم بالصواريخ والقنابل أو الغارات على قباطنة من خارج قبيلتك يرفع نقاط القبيلة.',
+    subtitle: 'قنبلة الموت الأسود (+210 نقطة)، رسالة التفجير (+135 نقطة)، صاروخ كبير (+10 نقاط)، صاروخ متوسط (+5 نقاط)، صاروخ صغير (+1 نقطة).',
     icon: '⚔️',
   },
 ];

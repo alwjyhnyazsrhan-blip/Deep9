@@ -83,6 +83,7 @@ import {
   getTribeMaxMembers,
   getTribeLevelFromPower,
   createTribeMonster,
+  TRIBE_PVP_POINTS,
 } from './utils/tribeProgression';
 
 import ShipImage, { getAllShipImageUrls, getShipImageUrl } from './components/ShipImage';
@@ -1739,7 +1740,7 @@ export default function App() {
         `🚀 صاروخ صغير! قصف القبطان @${username} سفينة القبطان @${targetSnapshot.username} وألحق بها ضرر ${(smallDealtDamage || flatDamage).toLocaleString()} من الطاقة!`
       );
 
-      const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, 1000, 'قصف بصاروخ صغير');
+      const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, TRIBE_PVP_POINTS.smallRocket, 'قصف بصاروخ صغير');
       showToast(
         `💥 تم إطلاق الصاروخ الصغير وإصابة السفينة بضرر ${(smallDealtDamage || flatDamage).toLocaleString()} من الطاقة${tribePts > 0 ? ` (+${tribePts.toLocaleString()} نقطة قبيلة)` : ''}!`,
         "success"
@@ -1901,7 +1902,7 @@ export default function App() {
         `🚀 صاروخ متوسط! قصف القبطان @${username} سفينة القبطان @${targetSnapshot.username} وألحق بها ضرر ${(medDealtDamage || flatDamage).toLocaleString()} من الطاقة!`
       );
 
-      const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, 2500, 'قصف بصاروخ متوسط');
+      const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, TRIBE_PVP_POINTS.mediumRocket, 'قصف بصاروخ متوسط');
       showToast(
         `💥 تم إطلاق الصاروخ المتوسط وإصابة السفينة بضرر ${(medDealtDamage || flatDamage).toLocaleString()} من الطاقة${tribePts > 0 ? ` (+${tribePts.toLocaleString()} نقطة قبيلة)` : ''}!`,
         "success"
@@ -2069,7 +2070,7 @@ export default function App() {
         `🚀 صاروخ كبير فتاك! قصف القبطان @${username} سفينة القبطان @${targetSnapshot.username} وألحق بها ضرر ${(primaryDealtDamage || flatDamage).toLocaleString()} من الطاقة!`
       );
 
-      const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, 5000, 'قصف بصاروخ كبير');
+      const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, TRIBE_PVP_POINTS.largeRocket, 'قصف بصاروخ كبير');
       showToast(
         `💥 تم إطلاق الصاروخ الكبير وإصابة السفينة المحددة بضرر ${(primaryDealtDamage || flatDamage).toLocaleString()} من الطاقة${tribePts > 0 ? ` (+${tribePts.toLocaleString()} نقطة قبيلة)` : ''}!`,
         "success"
@@ -2305,7 +2306,7 @@ export default function App() {
           : `📡 رسالة التفجير! أطلق القبطان @${username} رسالة التفجير [${trimmedCustom || adTitle}] على أسطول القبطان @${targetSnapshot.username} وأنقص ${flatDamage.toLocaleString()} من طاقة جميع سفنه!`
       );
 
-      const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, 10000, 'إطلاق رسالة التفجير');
+      const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, TRIBE_PVP_POINTS.detonationMessage, 'إطلاق رسالة التفجير');
       if (trimmedCustom) {
         showToast(
           allDestroyed
@@ -2521,7 +2522,7 @@ export default function App() {
         `💣 قنبلة الموت الأسود! أطلق القبطان مباغتاً @${username} قنبلة الموت الأسود الفتاكة على ميناء القبطان @${targetSnapshot.username} ودمر جميع سفن الأسطول والميناء بالكامل!`
       );
 
-      const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, 15000, 'إطلاق قنبلة الموت الأسود');
+      const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, TRIBE_PVP_POINTS.blackDeathNuke, 'إطلاق قنبلة الموت الأسود');
       showToast(
         `💥 تم إطلاق قنبلة الموت الأسود وتدمير أسطول وميناء الخصم بالكامل${tribePts > 0 ? ` (+${tribePts.toLocaleString()} نقطة قبيلة)` : ''}!`,
         "success"
