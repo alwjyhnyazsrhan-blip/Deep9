@@ -2429,30 +2429,32 @@ export default function App() {
       };
     });
 
-    const flatDamage = 99999999;
+    const flatDamage = 70000;
     const baseShips = (targetSnapshot.ships && Array.isArray(targetSnapshot.ships) && targetSnapshot.ships.length > 0)
       ? targetSnapshot.ships
       : getInspectedPlayerShips(targetSnapshot);
 
     const updatedShips = baseShips.map((s: any) => {
-      const normalized = normalizeShipEnergyToCargo(s, true);
+      const normalized = normalizeShipEnergyToCargo(s, targetSnapshot.portDestroyed);
       const maxH = getShipMaxHeart(normalized);
+      const currentHeart = typeof normalized.heart === 'number' ? Math.min(normalized.heart, maxH) : maxH;
+      const newHeart = Math.max(0, currentHeart - flatDamage);
       return {
         ...normalized,
         maxHeart: maxH,
-        heart: 0,
+        heart: newHeart,
         energySyncedToCargo: true,
-        moving: false,
-        status: 'docked'
+        ...(newHeart <= 0 ? { moving: false, status: 'docked' } : {})
       };
     });
 
-    const allDestroyed = true;
+    const activeUpdatedShips = updatedShips.filter((s: any) => s.exists !== false);
+    const allDestroyed = activeUpdatedShips.length > 0 && activeUpdatedShips.every((s: any) => typeof s.heart === 'number' && s.heart <= 0);
 
     if (targetDocId) {
       recentAttackShipDamageRef.current[targetDocId] = {
         ships: updatedShips,
-        portDestroyed: true,
+        portDestroyed: allDestroyed,
         baselineShipsKey: getShipsSignature(targetSnapshot.ships),
         appliedAt: Date.now()
       };
@@ -2470,19 +2472,19 @@ export default function App() {
       goldChange: 0,
       time: nowTime,
       date: new Date().toISOString(),
-      title: '🚨 كارثة الموت الأسود: تم تدمير أسطولك ومينائك بالكامل!',
+      title: allDestroyed ? '🚨 كارثة الموت الأسود: تم تدمير أسطولك ومينائك بالكامل!' : '🚨 قصف قنبلة الموت الأسود على أسطولك!',
       log: [
         `💣 شن القبطان @${username} هجوماً فتاكاً بقنبلة الموت الأسود على مينائك!`,
-        `🔥 دُمرت جميع سفن أسطولك بالكامل وغرقت في المياه وأصبح الميناء محترقاً ومدمراً بالكامل!`,
-        `⚠️ اضغط على زر [إعادة إعمار الميناء وترميم الأسطول] لإصلاح الأضرار واستعادة أسطولك.`
+        allDestroyed ? `🔥 دُمرت جميع سفن أسطولك بالكامل وغرقت في المياه وأصبح الميناء محترقاً ومدمراً بالكامل!` : `⚠️ تعرضت سفن أسطولك لأضرار بالغة، بادر بإصلاحها فوراً.`,
+        ...(allDestroyed ? [`⚠️ اضغط على زر [إعادة إعمار الميناء وترميم الأسطول] لإصلاح الأضرار واستعادة أسطولك.`] : [])
       ]
     };
 
     if (targetDocId) {
       void createHarborEvent(targetDocId, 'ATOMIC_BOMB', {
         damage: flatDamage,
-        allDestroyed: true,
-        portDestroyed: true,
+        allDestroyed,
+        portDestroyed: allDestroyed,
         targetName: targetSnapshot.username || '',
         targetEmail: targetSnapshot.email || '',
         newReport
@@ -2499,7 +2501,7 @@ export default function App() {
           ? {
               ...prev,
               ships: updatedShips,
-              portDestroyed: true
+              portDestroyed: allDestroyed
             }
           : prev
         );
@@ -2509,7 +2511,7 @@ export default function App() {
             return {
               ...p,
               ships: updatedShips,
-              portDestroyed: true
+              portDestroyed: allDestroyed
             };
           }
           return p;
