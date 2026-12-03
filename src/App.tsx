@@ -78,6 +78,7 @@ import { SubmarineUpgradeModal } from './components/SubmarineUpgradeModal';
 import { ShipStatusBars } from './components/ShipStatusBars';
 import TopBarHud from './components/TopBarHud';
 import ProfileAvatarModal, { isImageAvatarValue } from './components/ProfileAvatarModal';
+import RealisticBurnEffect from './components/RealisticBurnEffect';
 // @ts-ignore
 import destroyedPortImg from './assets/images/destroyed_port_1784900250438.jpg';
 
@@ -10863,6 +10864,8 @@ export default function App() {
                 title={portDestroyed ? "بيت السمك (محترق ومدمر)" : `بيت السمك - المستوى ${fishStorageLevel}`}
               >
                 <div className="building-label" style={{ 
+                  position: 'relative',
+                  zIndex: 25,
                   marginBottom: '8px', 
                   background: portDestroyed ? 'rgba(50, 10, 10, 0.95)' : 'rgba(0,0,0,0.85)', 
                   padding: '6px 17px', 
@@ -10915,7 +10918,7 @@ export default function App() {
                   flexShrink: 0,
                   position: 'relative',
                   filter: portDestroyed
-                    ? 'grayscale(0.9) brightness(0.22) contrast(1.5) sepia(0.8) hue-rotate(-20deg) drop-shadow(0 0 16px rgba(239, 68, 68, 0.9))'
+                    ? 'brightness(1.06) contrast(1.12) saturate(1.12) drop-shadow(0 0 18px rgba(249, 115, 22, 0.78))'
                     : 'drop-shadow(0 14px 22px rgba(0,0,0,0.65))',
                   transition: 'transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
                   backfaceVisibility: 'hidden',
@@ -10946,13 +10949,9 @@ export default function App() {
                     }}
                   />
 
-                  {/* Fire and smoke rising from burned fish house */}
+                  {/* Realistic fire, smoke and scorch rising from burned fish house */}
                   {portDestroyed && (
-                    <div style={{ position: 'absolute', inset: 0, zIndex: 12, pointerEvents: 'none' }}>
-                      <span style={{ position: 'absolute', top: '-15px', left: '20%', fontSize: '28px', animation: 'bounce 0.7s infinite alternate' }}>🔥</span>
-                      <span style={{ position: 'absolute', top: '10px', left: '60%', fontSize: '24px', animation: 'pulse 0.6s infinite alternate' }}>🔥</span>
-                      <span style={{ position: 'absolute', top: '-30px', left: '40%', fontSize: '28px', opacity: 0.85, animation: 'pulse 1.8s infinite' }}>💨</span>
-                    </div>
+                    <RealisticBurnEffect variant="building" seed="own-fish-house" />
                   )}
                 </div>
               </div>
@@ -10995,6 +10994,8 @@ export default function App() {
                 title={portDestroyed ? "بيت السفن (محترق ومدمر)" : "بيت السفن"}
               >
                 <div className="building-label" style={{ 
+                  position: 'relative',
+                  zIndex: 25,
                   marginBottom: '8px', 
                   background: portDestroyed ? 'rgba(50, 10, 10, 0.95)' : 'rgba(0,0,0,0.85)', 
                   padding: '7px 17px', 
@@ -11028,7 +11029,7 @@ export default function App() {
                   flexShrink: 0,
                   position: 'relative',
                   filter: portDestroyed
-                    ? 'grayscale(0.9) brightness(0.22) contrast(1.5) sepia(0.8) hue-rotate(-20deg) drop-shadow(0 0 16px rgba(239, 68, 68, 0.9))'
+                    ? 'brightness(1.06) contrast(1.12) saturate(1.12) drop-shadow(0 0 18px rgba(249, 115, 22, 0.78))'
                     : 'drop-shadow(0 12px 20px rgba(0,0,0,0.5))',
                   transition: 'transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
                   backfaceVisibility: 'hidden',
@@ -11062,13 +11063,9 @@ export default function App() {
                     }}
                   />
 
-                  {/* Fire and smoke rising from burned ship tower */}
+                  {/* Realistic fire, smoke and scorch rising from burned ship tower */}
                   {portDestroyed && (
-                    <div style={{ position: 'absolute', inset: 0, zIndex: 12, pointerEvents: 'none' }}>
-                      <span style={{ position: 'absolute', top: '-12px', left: '20%', fontSize: '28px', animation: 'pulse 0.7s infinite alternate' }}>🔥</span>
-                      <span style={{ position: 'absolute', top: '15px', left: '55%', fontSize: '24px', animation: 'bounce 0.6s infinite alternate' }}>🔥</span>
-                      <span style={{ position: 'absolute', top: '-32px', left: '35%', fontSize: '28px', opacity: 0.85, animation: 'pulse 1.8s infinite' }}>💨</span>
-                    </div>
+                    <RealisticBurnEffect variant="building" seed="own-ship-tower" />
                   )}
                 </div>
               </div>
@@ -11107,11 +11104,11 @@ export default function App() {
                         left: renderShipLeft,
                         top: renderShipTop,
                         filter: isShipDestroyed 
-                          ? 'brightness(1.1) contrast(1.25) drop-shadow(0 0 16px rgba(239,68,68,0.85))' 
+                          ? 'brightness(1.06) contrast(1.12) saturate(1.08) drop-shadow(0 0 14px rgba(249, 115, 22, 0.72))' 
                           : mapAuraFilter,
                         transition: `left ${ship.transitionDuration || '2s'} ease-in-out, top ${ship.transitionDuration || '2s'} ease-in-out, transform 0.25s ease-in-out`,
                         willChange: 'left, top, transform',
-                        transform: `scaleX(${ship.scaleX}) ${isShipDestroyed ? getDestroyedShipStyles(ship.id).transform : ''} translateZ(0)`,
+                        transform: `scaleX(${ship.scaleX}) translateZ(0)`,
                         backfaceVisibility: 'hidden',
                         WebkitBackfaceVisibility: 'hidden'
                       }}
@@ -11126,8 +11123,8 @@ export default function App() {
                           position: 'relative',
                           width: '100%',
                           height: '100%',
-                          filter: isShipDestroyed ? 'brightness(1.15) contrast(1.2)' : 'none',
-                          transition: 'filter 1.2s ease'
+                          filter: isShipDestroyed ? 'brightness(1.06) contrast(1.1)' : 'none',
+                          transition: 'filter 0.6s ease'
                         }}>
                           <ShipImage level={typeof ship.level === 'number' ? ship.level : 0} width={280} plain={true} fill={true} />
                           
@@ -11232,7 +11229,7 @@ export default function App() {
                             </div>
                           )}
                           
-                          {/* Fire & Smoke overlay for destroyed local ship */}
+                          {/* Realistic Fire, Smoke & Hull Scratches overlay for destroyed local ship */}
                           {isShipDestroyed && (
                             <div style={{
                               position: 'absolute',
@@ -11240,34 +11237,11 @@ export default function App() {
                               zIndex: 15,
                               pointerEvents: 'none'
                             }}>
-                              {/* Dynamic Flames */}
-                              {getDestroyedShipStyles(ship.id).flames.map((f, i) => (
-                                <span
-                                  key={i}
-                                  style={{
-                                    position: 'absolute',
-                                    top: f.top,
-                                    left: f.left,
-                                    fontSize: f.size,
-                                    animation: f.anim,
-                                    filter: 'drop-shadow(0 0 5px #f97316)',
-                                    lineHeight: 1
-                                  }}
-                                >
-                                  🔥
-                                </span>
-                              ))}
-                              {/* Rising smoke */}
-                              <span style={{
-                                position: 'absolute',
-                                top: '-15px',
-                                left: '45%',
-                                fontSize: '24px',
-                                opacity: 0.7,
-                                animation: 'pulse 2s infinite'
-                              }}>
-                                💨
-                              </span>
+                              <RealisticBurnEffect
+                                variant="ship"
+                                flipX={ship.scaleX < 0}
+                                seed={`own-${ship.id}`}
+                              />
                               {/* Status Label Badge & Repair Button */}
                               <div 
                                 onClick={(e) => {
@@ -14494,6 +14468,8 @@ export default function App() {
               title="بيت السمك"
             >
               <div style={{
+                position: 'relative',
+                zIndex: 25,
                 marginBottom: '6px',
                 background: inspectedPlayer.portDestroyed ? 'rgba(50, 10, 10, 0.95)' : 'rgba(0,0,0,0.85)',
                 padding: '4px 10px',
@@ -14520,7 +14496,7 @@ export default function App() {
                 flexShrink: 0,
                 position: 'relative',
                 filter: inspectedPlayer.portDestroyed 
-                  ? 'grayscale(0.9) brightness(0.24) contrast(1.5) sepia(0.8) hue-rotate(-20deg) drop-shadow(0 0 14px rgba(239,68,68,0.85))'
+                  ? 'brightness(1.06) contrast(1.12) saturate(1.12) drop-shadow(0 0 16px rgba(249,115,22,0.78))'
                   : 'drop-shadow(0 14px 22px rgba(0,0,0,0.65))',
                 transition: 'transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
                 display: 'flex',
@@ -14548,11 +14524,7 @@ export default function App() {
                 />
 
                 {inspectedPlayer.portDestroyed && (
-                  <div style={{ position: 'absolute', inset: 0, zIndex: 12, pointerEvents: 'none' }}>
-                    <span style={{ position: 'absolute', top: '-12px', left: '20%', fontSize: '26px', animation: 'bounce 0.7s infinite alternate' }}>🔥</span>
-                    <span style={{ position: 'absolute', top: '12px', left: '58%', fontSize: '22px', animation: 'pulse 0.6s infinite alternate' }}>🔥</span>
-                    <span style={{ position: 'absolute', top: '-28px', left: '40%', fontSize: '26px', opacity: 0.85, animation: 'pulse 1.8s infinite' }}>💨</span>
-                  </div>
+                  <RealisticBurnEffect variant="building" seed={`visited-fish-${inspectedPlayer.userId || 'p'}`} />
                 )}
               </div>
             </div>
@@ -14601,6 +14573,8 @@ export default function App() {
               title="بيت السفن"
             >
               <div style={{
+                position: 'relative',
+                zIndex: 25,
                 marginBottom: '6px',
                 background: inspectedPlayer.portDestroyed ? 'rgba(50, 10, 10, 0.95)' : 'rgba(0,0,0,0.85)',
                 padding: '4px 10px',
@@ -14624,7 +14598,7 @@ export default function App() {
                 flexShrink: 0,
                 position: 'relative',
                 filter: inspectedPlayer.portDestroyed
-                  ? 'grayscale(0.9) brightness(0.24) contrast(1.5) sepia(0.8) hue-rotate(-20deg) drop-shadow(0 0 14px rgba(239,68,68,0.85))'
+                  ? 'brightness(1.06) contrast(1.12) saturate(1.12) drop-shadow(0 0 16px rgba(249,115,22,0.78))'
                   : 'drop-shadow(0 12px 20px rgba(0,0,0,0.5))',
                 transition: 'transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
                 display: 'flex',
@@ -14651,11 +14625,7 @@ export default function App() {
                 />
 
                 {inspectedPlayer.portDestroyed && (
-                  <div style={{ position: 'absolute', inset: 0, zIndex: 12, pointerEvents: 'none' }}>
-                    <span style={{ position: 'absolute', top: '-12px', left: '22%', fontSize: '26px', animation: 'pulse 0.7s infinite alternate' }}>🔥</span>
-                    <span style={{ position: 'absolute', top: '14px', left: '56%', fontSize: '22px', animation: 'bounce 0.6s infinite alternate' }}>🔥</span>
-                    <span style={{ position: 'absolute', top: '-30px', left: '36%', fontSize: '26px', opacity: 0.85, animation: 'pulse 1.8s infinite' }}>💨</span>
-                  </div>
+                  <RealisticBurnEffect variant="building" seed={`visited-tower-${inspectedPlayer.userId || 'p'}`} />
                 )}
               </div>
             </div>
@@ -14722,11 +14692,11 @@ export default function App() {
                       position: 'absolute',
                       left: shipLeft,
                       top: shipTop,
-                      transform: `scaleX(${shipScaleX}) ${isShipDestroyed ? 'rotate(12deg) translateY(24px)' : ''}`,
+                      transform: `scaleX(${shipScaleX}) translateZ(0)`,
                       zIndex: 12,
                       cursor: 'pointer',
                       filter: isShipDestroyed 
-                        ? 'grayscale(0.85) brightness(0.22) contrast(1.4) sepia(0.5) hue-rotate(-15deg) drop-shadow(0 0 10px rgba(239,68,68,0.85))' 
+                        ? 'brightness(1.06) contrast(1.12) saturate(1.08) drop-shadow(0 0 14px rgba(249, 115, 22, 0.72))' 
                         : shipAuraFilter,
                       transition: `left ${ship.transitionDuration || '2s'} ease-in-out, top ${ship.transitionDuration || '2s'} ease-in-out, transform 0.5s ease-in-out`,
                     }}
@@ -14796,29 +14766,42 @@ export default function App() {
                         position: 'relative',
                         width: '100%',
                         height: '100%',
-                        filter: isShipDestroyed ? 'brightness(1.15) contrast(1.2)' : 'none',
-                        transition: 'filter 1.2s ease'
+                        filter: isShipDestroyed ? 'brightness(1.06) contrast(1.1)' : 'none',
+                        transition: 'filter 0.6s ease'
                       }}>
                         <ShipImage level={shipLevel} width={280} plain={true} fill={true} />
                         
-                        {/* Burning smoke & fire for wrecked ships */}
+                        {/* Realistic fire, smoke & hull scratches for destroyed visited ship */}
                         {isShipDestroyed && (
                           <div style={{
                             position: 'absolute',
                             inset: 0,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            flexDirection: 'column',
-                            gap: '2px',
-                            zIndex: 10,
+                            zIndex: 15,
                             pointerEvents: 'none'
                           }}>
-                            <div style={{ display: 'flex', gap: '6px', fontSize: '24px', filter: 'drop-shadow(0 0 8px #ef4444)' }}>
-                              <span style={{ animation: 'bounce 0.7s infinite alternate' }}>🔥</span>
-                              <span style={{ animation: 'pulse 0.9s infinite alternate' }}>💨</span>
-                            </div>
-                            <span style={{ fontSize: '10px', fontWeight: '900', color: '#fca5a5', background: 'rgba(3, 7, 18, 0.92)', padding: '1px 6px', borderRadius: '4px', border: '1px solid #ef4444' }}>محترقة ⚠️</span>
+                            <RealisticBurnEffect
+                              variant="ship"
+                              flipX={shipScaleX < 0}
+                              seed={`visited-${ship.id || index}`}
+                            />
+                            <span style={{
+                              position: 'absolute',
+                              bottom: '-10px',
+                              left: '50%',
+                              transform: `translateX(-50%) scaleX(${shipScaleX < 0 ? -1 : 1})`,
+                              fontSize: '10px',
+                              fontWeight: '900',
+                              color: '#fca5a5',
+                              background: 'rgba(3, 7, 18, 0.92)',
+                              padding: '1px 7px',
+                              borderRadius: '6px',
+                              border: '1px solid #ef4444',
+                              whiteSpace: 'nowrap',
+                              zIndex: 35,
+                              boxShadow: '0 3px 10px rgba(239,68,68,0.6)'
+                            }}>
+                              محترقة ⚠️
+                            </span>
                           </div>
                         )}
                       </div>
@@ -14837,7 +14820,7 @@ export default function App() {
                         color: '#fef08a',
                         fontWeight: 'bold',
                         whiteSpace: 'nowrap',
-                        zIndex: 6,
+                        zIndex: 25,
                         boxShadow: '0 4px 10px rgba(0,0,0,0.6)'
                       }}>
                         {ship.name || shipSpec.name}
