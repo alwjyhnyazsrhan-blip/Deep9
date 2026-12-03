@@ -31,7 +31,11 @@ export function isTransientRealtimeError(err: unknown, status?: string): boolean
     return true;
   }
   return (
+    lower.includes('heartbeat') ||
+    lower.includes('timeout') ||
     lower.includes('socket closed') ||
+    lower.includes('closed') ||
+    lower.includes('aborted') ||
     lower.includes('1006') ||
     lower.includes('1001') ||
     lower.includes('1000') ||

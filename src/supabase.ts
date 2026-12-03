@@ -10,8 +10,8 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     detectSessionInUrl: false,
   },
   realtime: {
-    heartbeatIntervalMs: 15000,
-    timeout: 20000,
+    heartbeatIntervalMs: 25000,
+    timeout: 30000,
     reconnectAfterMs: (tries: number) => {
       const delays = [1000, 2000, 5000, 10000];
       return delays[tries - 1] ?? 15000;

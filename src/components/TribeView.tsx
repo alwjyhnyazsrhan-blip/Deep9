@@ -11,6 +11,27 @@ import {
 } from '../services/supabaseDb';
 import { TribeJoinRequest, TribeInvitation } from '../types';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
+import {
+  MAX_TRIBE_LEVEL,
+  TRIBE_LEVEL_RULES,
+  TRIBE_POINT_SOURCES,
+  getTribeMaxMembers,
+  getTribeLevelTarget,
+  getTribeLevelFromPower,
+  createTribeMonster,
+  normalizeTribeMonster,
+  TribeMonsterState,
+  TribeMonsterAttackLog,
+} from '../utils/tribeProgression';
+
+export {
+  MAX_TRIBE_LEVEL,
+  TRIBE_LEVEL_RULES,
+  TRIBE_POINT_SOURCES,
+  getTribeMaxMembers,
+  getTribeLevelTarget,
+  getTribeLevelFromPower,
+};
 
 export interface TribeLevelSpec {
   level: number;
@@ -19,134 +40,26 @@ export interface TribeLevelSpec {
   tag: string;
   points: number;
   dailyPoints: number;
+  maxMembers: number;
   icon: string;
   accentColor: string;
   bonusDesc: string;
   costToUnlock: number;
 }
 
-export const TRIBE_DEPTHS: TribeLevelSpec[] = [
-  {
-    level: 1,
-    numberAr: '١',
-    name: 'بوابة الأعماق',
-    tag: 'مبتدئ',
-    points: 10,
-    dailyPoints: 10,
-    icon: '⚓',
-    accentColor: '#ca8a04',
-    bonusDesc: 'فتح أبواب المحيط وزيادة سعة شباك الصيد بنسبة +5% لكافة الأعضاء.',
-    costToUnlock: 50000,
-  },
-  {
-    level: 2,
-    numberAr: '٢',
-    name: 'موج هادئ',
-    tag: 'سهل',
-    points: 20,
-    dailyPoints: 20,
-    icon: '🌊',
-    accentColor: '#38bdf8',
-    bonusDesc: 'استقرار التيارات الساحلية وتخفيض زمن عودة السفن بنسبة 10%.',
-    costToUnlock: 120000,
-  },
-  {
-    level: 3,
-    numberAr: '٣',
-    name: 'صياد الشعاب',
-    tag: 'سهل متقدم',
-    points: 30,
-    dailyPoints: 30,
-    icon: '🐟',
-    accentColor: '#a855f7',
-    bonusDesc: 'زيادة فرص صيد الأسماك النادرة والمرجانية بنسبة +15%.',
-    costToUnlock: 250000,
-  },
-  {
-    level: 4,
-    numberAr: '٤',
-    name: 'حارس الخليج',
-    tag: 'متوسط',
-    points: 40,
-    dailyPoints: 40,
-    icon: '🛡️',
-    accentColor: '#6366f1',
-    bonusDesc: 'درع جماعي يحمي موانئ أعضاء التحالف من الغارات بنسبة 15%.',
-    costToUnlock: 450000,
-  },
-  {
-    level: 5,
-    numberAr: '٥',
-    name: 'سيد التيارات',
-    tag: 'متوسط متقدم',
-    points: 50,
-    dailyPoints: 50,
-    icon: '💎',
-    accentColor: '#06b6d4',
-    bonusDesc: 'مضاعفة أرباح بيع اللؤلؤ والمجوهرات المستخرجة من القاع.',
-    costToUnlock: 750000,
-  },
-  {
-    level: 6,
-    numberAr: '٦',
-    name: 'مستكشف الخنادق',
-    tag: 'صعب',
-    points: 60,
-    dailyPoints: 60,
-    icon: '🧭',
-    accentColor: '#8b5cf6',
-    bonusDesc: 'كشف خنادق المحيط السحيق وزيادة رصيد خبرة التحالف اليومي.',
-    costToUnlock: 1200000,
-  },
-  {
-    level: 7,
-    numberAr: '٧',
-    name: 'محارب الظلمات',
-    tag: 'صعب جداً',
-    points: 70,
-    dailyPoints: 70,
-    icon: '⚔️',
-    accentColor: '#4f46e5',
-    bonusDesc: 'زيادة قوة هجوم المدافع والطوربيدات بنسبة +20% في المعارك البحرية.',
-    costToUnlock: 1800000,
-  },
-  {
-    level: 8,
-    numberAr: '٨',
-    name: 'قاهر الأعاصير',
-    tag: 'صعب فائق',
-    points: 80,
-    dailyPoints: 80,
-    icon: '🌪️',
-    accentColor: '#0ea5e9',
-    bonusDesc: 'حصانة كاملة ضد العواصف البحرية وتضاعف مكافآت الصناديق الغارقة.',
-    costToUnlock: 2600000,
-  },
-  {
-    level: 9,
-    numberAr: '٩',
-    name: 'حوت الأساطير',
-    tag: 'أسطوري',
-    points: 90,
-    dailyPoints: 90,
-    icon: '🐉',
-    accentColor: '#f59e0b',
-    bonusDesc: 'استدعاء حوت الأساطير لجلب كنوز عملاقة يومية لكافة الأعضاء.',
-    costToUnlock: 3600000,
-  },
-  {
-    level: 10,
-    numberAr: '١٠',
-    name: 'عرش ملوك الأعماق',
-    tag: 'ملكي أقصى',
-    points: 100,
-    dailyPoints: 100,
-    icon: '👑',
-    accentColor: '#eab308',
-    bonusDesc: 'التاج والسيادة المطلقة: مضاعفة نقاط القبيلة وتبرعاتها بالكامل!',
-    costToUnlock: 5000000,
-  },
-];
+export const TRIBE_DEPTHS: TribeLevelSpec[] = TRIBE_LEVEL_RULES.map((rule) => ({
+  level: rule.level,
+  numberAr: rule.numberAr,
+  name: rule.title,
+  tag: `الأعضاء ${rule.maxMembers}`,
+  points: rule.pointsRequired,
+  dailyPoints: rule.pointsRequired,
+  maxMembers: rule.maxMembers,
+  icon: rule.icon,
+  accentColor: rule.accentColor,
+  bonusDesc: rule.bonusDesc,
+  costToUnlock: rule.pointsRequired,
+}));
 
 export const toArabicDigits = (val: number | string): string => {
   const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
@@ -261,16 +174,6 @@ const EnvelopeInviteIcon: React.FC = () => (
   </svg>
 );
 const CREATE_TRIBE_COST = 10_000_000;
-
-export const getTribeMaxMembers = (level: number = 1): number => {
-  const safeLvl = Math.max(1, Number(level) || 1);
-  return 6 + (safeLvl - 1) * 2;
-};
-
-export const getTribeLevelTarget = (level: number = 1): number => {
-  const safeLvl = Math.max(1, Number(level) || 1);
-  return 10000 * Math.pow(2, safeLvl - 1);
-};
 
 const TRIBE_EMBLEM_OPTIONS: Array<{ id: string; label: string }> = [
   { id: '⚔️', label: 'السيوف المتقاطعة' },
@@ -962,10 +865,14 @@ interface TribeViewProps {
   onAcceptTribeInvite?: (inv: TribeInvitation) => Promise<void> | void;
   onDeclineTribeInvite?: (inv: TribeInvitation) => Promise<void> | void;
   onSendTribeInvite?: (player: any, tribe: any) => Promise<void> | void;
+  ships?: any[];
+  weapons?: Record<string, number>;
+  setWeapons?: React.Dispatch<React.SetStateAction<Record<string, number>>>;
+  playerExp?: number;
 }
 
 type TribeScreenMode = 'menu' | 'create' | 'join' | 'invitations' | 'manage' | 'donations' | 'levels';
-type TribeManageTab = 'info' | 'members' | 'requests' | 'message';
+type TribeManageTab = 'info' | 'monster' | 'members' | 'requests' | 'message';
 
 export default function TribeView({
   onClose,
@@ -992,6 +899,10 @@ export default function TribeView({
   onAcceptTribeInvite,
   onDeclineTribeInvite,
   onSendTribeInvite,
+  ships = [],
+  weapons = {},
+  setWeapons,
+  playerExp = 0,
 }: TribeViewProps) {
   const hasJoinedTribe = Boolean(tribeId && tribeId.trim().length > 0);
   const [screenMode, setScreenMode] = useState<TribeScreenMode>(() => (hasJoinedTribe ? 'manage' : 'menu'));
@@ -1015,6 +926,10 @@ export default function TribeView({
   const [tribeMessageInput, setTribeMessageInput] = useState('');
   const [isChatInputFocused, setIsChatInputFocused] = useState(false);
   const [tribeAnnouncements, setTribeAnnouncements] = useState<Array<{ id: string; sender: string; text: string; time: string }>>([]);
+  const [monsterCooldownUntil, setMonsterCooldownUntil] = useState<number>(0);
+  const [monsterCooldownSec, setMonsterCooldownSec] = useState<number>(0);
+  const [isMonsterHitAnimating, setIsMonsterHitAnimating] = useState<boolean>(false);
+  const [lastMonsterHitText, setLastMonsterHitText] = useState<string>('');
 
   useEffect(() => {
     if (!tribeId) {
@@ -1110,6 +1025,20 @@ export default function TribeView({
     }
   }, [hasJoinedTribe, screenMode]);
 
+  useEffect(() => {
+    if (!monsterCooldownUntil || monsterCooldownUntil <= Date.now()) {
+      setMonsterCooldownSec(0);
+      return;
+    }
+    const updateTick = () => {
+      const rem = Math.max(0, Math.ceil((monsterCooldownUntil - Date.now()) / 1000));
+      setMonsterCooldownSec(rem);
+    };
+    updateTick();
+    const timer = window.setInterval(updateTick, 500);
+    return () => window.clearInterval(timer);
+  }, [monsterCooldownUntil]);
+
   // Ensure default official tribe exists in Supabase directory if missing (runs once per mount / user change)
   const hasSeededOfficialRef = useRef(false);
   useEffect(() => {
@@ -1125,15 +1054,17 @@ export default function TribeView({
     const officialTribe = {
       id: 'official_depth_kings',
       name: 'ملوك الأعماق',
-      description: 'سجل قبيلة واحدة • عشرة أعماق — من بوابة الأعماق إلى العرش',
+      description: 'قبيلة ملوك الأعماق الرسمية • تعاونوا لصيد وحش القبيلة ورفع القوة',
       emblem: '👑',
       leaderId: 'official',
       leaderName: 'ملوك الأعماق',
-      level: 10,
+      level: 1,
       power: 550,
       donations: 550,
       membersCount: 1,
+      maxMembers: getTribeMaxMembers(1),
       members: [],
+      monster: createTribeMonster(1, 0),
       lastUpdated: realCreatedAt,
       createdAt: realCreatedAt,
     };
@@ -1171,11 +1102,12 @@ export default function TribeView({
       leaderId: currentUser?.uid || 'captain',
       leaderName: resolveRealUsername(username, currentUser?.displayName, extractEmailUsername(currentUser?.email)),
       level: 1,
-      power: 10,
+      power: 0,
       donations: 0,
       membersCount: 1,
-      maxMembers: 6,
+      maxMembers: getTribeMaxMembers(1),
       members: currentUser?.uid ? [currentUser.uid] : [],
+      monster: createTribeMonster(1, 0),
       lastUpdated: new Date().toISOString(),
     };
   }, [hasJoinedTribe, tribeId, tribes, tribeName, currentUser?.uid, username]);
@@ -1195,7 +1127,8 @@ export default function TribeView({
     }
   }, [currentTribe?.id, currentTribe?.statement, currentTribe?.name]);
 
-  const currentTribeLevel = Math.max(1, Number(currentTribe?.level) || 1);
+  const currentTribePower = Math.max(0, Number(currentTribe?.power) || 0);
+  const currentTribeLevel = getTribeLevelFromPower(currentTribePower);
   const currentTribeMaxMembers = getTribeMaxMembers(currentTribeLevel);
   const currentTribeMembersCount = Math.max(
     1,
@@ -1203,6 +1136,10 @@ export default function TribeView({
   );
   const currentTribeTarget = getTribeLevelTarget(currentTribeLevel);
   const currentTribeDonations = Math.max(0, Number(currentTribe?.donations) || 0);
+  const currentTribeMonster: TribeMonsterState = useMemo(
+    () => normalizeTribeMonster(currentTribe?.monster),
+    [currentTribe?.monster]
+  );
   const currentTribeRank = useMemo(() => {
     if (!currentTribe || tribes.length === 0) return 50;
     const sorted = [...tribes].sort((a, b) => (b.power || 0) - (a.power || 0));
@@ -1212,20 +1149,8 @@ export default function TribeView({
 
   const invitationsCount = incomingTribeInvitations.filter((i) => i.status === 'PENDING').length;
 
-  const totalBalancePoints = useMemo(() => {
-    if (!currentTribe) return 0;
-    if (typeof currentTribe.power === 'number' && currentTribe.power > 0) {
-      return currentTribe.power;
-    }
-    const lvl = currentTribe.level || 1;
-    return TRIBE_DEPTHS.filter((d) => d.level <= lvl).reduce((sum, d) => sum + d.points, 0);
-  }, [currentTribe]);
-
-  const totalDailyAddition = useMemo(() => {
-    if (!currentTribe) return 10;
-    const lvl = currentTribe.level || 1;
-    return TRIBE_DEPTHS.filter((d) => d.level <= lvl).reduce((sum, d) => sum + d.dailyPoints, 0);
-  }, [currentTribe]);
+  const totalBalancePoints = currentTribePower;
+  const totalDailyAddition = currentTribeTarget;
 
   const realTribeDonors = useMemo(() => {
     if (!currentTribe) return [];
@@ -1373,6 +1298,7 @@ export default function TribeView({
   };
 
   const handleRealDonate = async (amount: number) => {
+    if (amount <= 0) return;
     if (gold < amount) {
       if (showToast) showToast('⚠️ الذهب غير كافٍ لإتمام التبرع!', 'error');
       return;
@@ -1386,13 +1312,11 @@ export default function TribeView({
     setGold((prev) => Math.max(0, prev - amount));
     setMyTribeDonations((prev) => prev + amount);
 
+    const prevPower = Math.max(0, Number(currentTribe.power) || 0);
     const nextDonations = (currentTribe.donations || 0) + amount;
-    const nextPower = (currentTribe.power || 0) + amount;
-    const curLvl = Math.max(1, Number(currentTribe.level) || 1);
-    let nextLevel = curLvl;
-    while (nextLevel < 10 && nextDonations >= getTribeLevelTarget(nextLevel)) {
-      nextLevel += 1;
-    }
+    const nextPower = prevPower + amount;
+    const curLvl = getTribeLevelFromPower(prevPower);
+    const nextLevel = getTribeLevelFromPower(nextPower);
     const nextMaxMembers = getTribeMaxMembers(nextLevel);
     const nowIso = new Date().toISOString();
 
@@ -1446,11 +1370,14 @@ export default function TribeView({
     if (showToast) {
       if (nextLevel > curLvl) {
         showToast(
-          `🎉 تم التبرع بـ ${amount.toLocaleString('en-US')} 🪙 وارتقت القبيلة إلى المستوى ${nextLevel} (السعة: ${nextMaxMembers} أعضاء)!`,
+          `🎉 تم التبرع بـ ${amount.toLocaleString('en-US')} 🪙 (+${amount.toLocaleString('en-US')} نقطة قوة) وارتقت القبيلة إلى المستوى ${nextLevel} (السعة: ${nextMaxMembers} أعضاء)!`,
           'success'
         );
       } else {
-        showToast(`🎉 تم التبرع بمبلغ ${amount.toLocaleString('en-US')} 🪙 لخزينة القبيلة بنجاح!`, 'success');
+        showToast(
+          `🎉 تم التبرع بـ ${amount.toLocaleString('en-US')} 🪙 وإضافة +${amount.toLocaleString('en-US')} نقطة لقوة القبيلة!`,
+          'success'
+        );
       }
     }
 
@@ -1458,7 +1385,204 @@ export default function TribeView({
       sendChatMessage(
         'نظام القبيلة 🛡️',
         '🪙',
-        `تبرع القبطان @${username} بمبلغ ${amount.toLocaleString('en-US')} 🪙 لصالح قبيلة [${currentTribe.name}]!`
+        `تبرع القبطان @${username} بمبلغ ${amount.toLocaleString('en-US')} 🪙 لصالح قبيلة [${currentTribe.name}] (+${amount.toLocaleString('en-US')} نقطة قبيلة)!`
+      );
+    }
+  };
+
+  const fleetMonsterStrikeDamage = useMemo(() => {
+    const activeShipsCount = Math.max(1, ships.filter((s: any) => s?.exists !== false).length);
+    const totalShipPower = ships
+      .filter((s: any) => s?.exists !== false)
+      .reduce((sum: number, s: any) => sum + Math.max(10, Number(s?.power || 0) + Number(s?.level || 1) * 15), 0);
+    const playerLvl = Math.max(1, Math.floor(Math.sqrt(playerExp || 0) / 10) + 1);
+    return Math.max(3500, Math.round(totalShipPower * 20 + activeShipsCount * 650 + playerLvl * 150));
+  }, [ships, playerExp]);
+
+  const handleAttackTribeMonster = async (attackMode: 'fleet' | 'smallRocket' | 'mediumRocket' | 'largeRocket') => {
+    if (!currentTribe?.id) return;
+
+    let damage = fleetMonsterStrikeDamage;
+    let weaponLabel = 'هجوم الأسطول ⚓';
+    let weaponField: 'smallRocket' | 'mediumRocket' | 'largeRocket' | null = null;
+    let legacyWeaponField: string | null = null;
+
+    if (attackMode === 'fleet') {
+      const now = Date.now();
+      if (monsterCooldownUntil > now) {
+        const remSec = Math.max(1, Math.ceil((monsterCooldownUntil - now) / 1000));
+        if (showToast) showToast(`⏳ انتظر ${remSec} ثوانٍ قبل هجمة الأسطول التالية على وحش القبيلة!`, 'info');
+        return;
+      }
+      setMonsterCooldownUntil(now + 5000);
+    } else if (attackMode === 'smallRocket') {
+      const qty = weapons.smallRocket ?? weapons.small_missile ?? 0;
+      if (qty < 1) {
+        if (showToast) showToast('⚠️ لا تمتلك صاروخاً صغيراً في مخزن الأسلحة!', 'error');
+        return;
+      }
+      damage = 6000;
+      weaponLabel = 'صاروخ صغير 🚀';
+      weaponField = 'smallRocket';
+      legacyWeaponField = 'small_missile';
+    } else if (attackMode === 'mediumRocket') {
+      const qty = weapons.mediumRocket ?? weapons.medium_missile ?? 0;
+      if (qty < 1) {
+        if (showToast) showToast('⚠️ لا تمتلك صاروخاً متوسطاً في مخزن الأسلحة!', 'error');
+        return;
+      }
+      damage = 14000;
+      weaponLabel = 'صاروخ متوسط 🚀';
+      weaponField = 'mediumRocket';
+      legacyWeaponField = 'medium_missile';
+    } else if (attackMode === 'largeRocket') {
+      const qty = weapons.largeRocket ?? weapons.large_missile ?? 0;
+      if (qty < 1) {
+        if (showToast) showToast('⚠️ لا تمتلك صاروخاً كبيراً في مخزن الأسلحة!', 'error');
+        return;
+      }
+      damage = 28000;
+      weaponLabel = 'صاروخ كبير 💥';
+      weaponField = 'largeRocket';
+      legacyWeaponField = 'large_missile';
+    }
+
+    if (weaponField && setWeapons) {
+      setWeapons((prev) => {
+        const curQty = prev[weaponField!] !== undefined ? prev[weaponField!] : (legacyWeaponField ? (prev[legacyWeaponField] ?? 0) : 0);
+        const nextQty = Math.max(0, curQty - 1);
+        return {
+          ...prev,
+          [weaponField!]: nextQty,
+          ...(legacyWeaponField && prev[legacyWeaponField] !== undefined ? { [legacyWeaponField]: nextQty } : {}),
+        };
+      });
+    }
+
+    const monster = normalizeTribeMonster(currentTribe.monster);
+    const actualDamage = Math.min(monster.hp, damage);
+    const remainingHp = Math.max(0, monster.hp - actualDamage);
+    const isKill = remainingHp <= 0;
+    const killBonusPoints = isKill ? 10_000 * monster.level : 0;
+    const goldReward = isKill ? 25_000 * monster.level : 0;
+    const pointsEarned = actualDamage + killBonusPoints;
+
+    const nowIso = new Date().toISOString();
+    const nowTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const attackerDisplay = resolveRealUsername(username, currentUser?.displayName, extractEmailUsername(currentUser?.email)) || 'قبطان';
+
+    const logEntry: TribeMonsterAttackLog = {
+      id: `mhit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      attackerId: currentUser?.uid || 'captain',
+      attackerName: attackerDisplay,
+      damage: actualDamage,
+      pointsEarned,
+      weaponLabel,
+      isKill,
+      time: nowTime,
+    };
+
+    const updatedLogs = [logEntry, ...(monster.attackLog || [])].slice(0, 15);
+    const nextMonster: TribeMonsterState = isKill
+      ? {
+          ...createTribeMonster(monster.level + 1, monster.defeatsCount + 1),
+          lastAttackAt: nowIso,
+          lastAttackerName: attackerDisplay,
+          lastDamage: actualDamage,
+          attackLog: updatedLogs,
+        }
+      : {
+          ...monster,
+          hp: remainingHp,
+          lastAttackAt: nowIso,
+          lastAttackerName: attackerDisplay,
+          lastDamage: actualDamage,
+          attackLog: updatedLogs,
+        };
+
+    const prevPower = Math.max(0, Number(currentTribe.power) || 0);
+    const nextPower = prevPower + pointsEarned;
+    const prevLevel = getTribeLevelFromPower(prevPower);
+    const nextLevel = getTribeLevelFromPower(nextPower);
+    const nextMaxMembers = getTribeMaxMembers(nextLevel);
+
+    setIsMonsterHitAnimating(true);
+    setLastMonsterHitText(
+      isKill
+        ? `💀 ضربة قاضية! -${actualDamage.toLocaleString('en-US')} • +${pointsEarned.toLocaleString('en-US')} نقطة قبيلة`
+        : `💥 -${actualDamage.toLocaleString('en-US')} طاقة • +${pointsEarned.toLocaleString('en-US')} نقطة قبيلة`
+    );
+    window.setTimeout(() => setIsMonsterHitAnimating(false), 550);
+
+    if (goldReward > 0) {
+      setGold((prev) => prev + goldReward);
+    }
+
+    if (setTribes) {
+      setTribes((prev) =>
+        prev.map((t) =>
+          t.id === currentTribe.id
+            ? {
+                ...t,
+                power: nextPower,
+                level: nextLevel,
+                maxMembers: nextMaxMembers,
+                monster: nextMonster,
+                lastUpdated: nowIso,
+              }
+            : t
+        )
+      );
+    }
+
+    if (goldReward > 0 && currentUser?.uid) {
+      upsertUserDoc(currentUser.uid, {}, { increments: { gold: goldReward } }).catch((err) => {
+        console.error('[Supabase Tribe Monster Gold Reward Error]:', err);
+      });
+    }
+
+    try {
+      await updateTribeDoc(
+        currentTribe.id,
+        {
+          level: nextLevel,
+          maxMembers: nextMaxMembers,
+          monster: nextMonster,
+          lastUpdated: nowIso,
+        },
+        {
+          power: pointsEarned,
+        }
+      );
+    } catch (err) {
+      console.error('[Supabase Tribe Monster Attack Error]:', err);
+    }
+
+    if (showToast) {
+      if (isKill) {
+        showToast(
+          `🏆 قضيت على [${monster.name}]! ربحت ${goldReward.toLocaleString('en-US')} 🪙 وحصلت القبيلة على +${pointsEarned.toLocaleString('en-US')} نقطة قوة!`,
+          'success'
+        );
+      } else {
+        showToast(
+          `⚔️ أصبت وحش القبيلة بضرر ${actualDamage.toLocaleString('en-US')} (+${pointsEarned.toLocaleString('en-US')} نقطة للقبيلة)!`,
+          'success'
+        );
+      }
+    }
+
+    if (isKill && sendChatMessage) {
+      sendChatMessage(
+        'وحش القبيلة 🐙',
+        monster.icon,
+        `🏆 أسقط القبطان @${attackerDisplay} وحش قبيلة [${currentTribe.name}] (${monster.name} مستوى ${monster.level}) وأضاف +${pointsEarned.toLocaleString('en-US')} نقطة لقوة القبيلة!`
+      );
+    } else if (nextLevel > prevLevel && sendChatMessage) {
+      sendChatMessage(
+        'نظام القبيلة 🛡️',
+        '👑',
+        `🎉 ارتقت قبيلة [${currentTribe.name}] إلى المستوى ${nextLevel} وأصبحت السعة ${nextMaxMembers} أعضاء!`
       );
     }
   };
@@ -1493,11 +1617,12 @@ export default function TribeView({
       leaderId: currentUser?.uid || 'captain_' + Date.now(),
       leaderName: resolveRealUsername(username, currentUser?.displayName, extractEmailUsername(currentUser?.email)),
       level: 1,
-      power: 10,
+      power: 0,
       donations: 0,
       membersCount: 1,
-      maxMembers: 6,
+      maxMembers: getTribeMaxMembers(1),
       members: [currentUser?.uid || 'captain_' + Date.now()],
+      monster: createTribeMonster(1, 0),
       lastUpdated: realCreatedAt,
       createdAt: realCreatedAt,
     };
@@ -1618,7 +1743,8 @@ export default function TribeView({
       return;
     }
 
-    const targetMaxMembers = getTribeMaxMembers(targetTribe.level || 1);
+    const targetLevel = getTribeLevelFromPower(targetTribe.power || 0);
+    const targetMaxMembers = getTribeMaxMembers(targetLevel);
     const targetMembersCount =
       Number(targetTribe.membersCount) || (Array.isArray(targetTribe.members) ? targetTribe.members.length : 0);
     if (targetMembersCount >= targetMaxMembers) {
@@ -2336,11 +2462,13 @@ export default function TribeView({
               >
                 {manageTab === 'members'
                   ? 'تحالف الاعضاء'
+                  : manageTab === 'monster'
+                  ? 'وحش القبيلة'
                   : manageTab === 'requests'
                   ? 'قبول الأعضاء'
                   : manageTab === 'message'
                   ? 'شات القبيلة'
-                  : 'بيانات ملوك الأعماق'}
+                  : 'بيانات القبيلة'}
               </h1>
               <GoldenAnchorBadge />
             </div>
@@ -2365,16 +2493,17 @@ export default function TribeView({
                 style={{
                   width: '100%',
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                  gap: '8px',
+                  gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+                  gap: '7px',
                   boxSizing: 'border-box',
                   flexShrink: 0,
                 }}
               >
                 {(
                   [
-                    { id: 'info', label: 'بيانات ملوك الأعماق' },
-                    { id: 'members', label: 'تحالف الاعضاء' },
+                    { id: 'info', label: 'بيانات القبيلة' },
+                    { id: 'monster', label: '🐙 وحش القبيلة' },
+                    { id: 'members', label: 'الأعضاء' },
                     { id: 'requests', label: 'قبول الأعضاء', count: incomingTribeJoinRequests.length },
                     { id: 'message', label: 'شات القبيلة' },
                   ] as Array<{ id: TribeManageTab; label: string; count?: number }>
@@ -2387,19 +2516,21 @@ export default function TribeView({
                       onClick={() => setManageTab(tab.id)}
                       style={{
                         position: 'relative',
-                        height: '66px',
-                        padding: '0 6px',
+                        height: '64px',
+                        padding: '0 4px',
                         borderRadius: '8px',
                         border: isActive ? '2.5px solid #f7c95c' : '2px solid #c99940',
                         background: isActive
                           ? 'linear-gradient(180deg, #986b22 0%, #634210 55%, #3d2607 100%)'
+                          : tab.id === 'monster'
+                          ? 'linear-gradient(180deg, #4c1d95 0%, #2e1065 55%, #1e0a45 100%)'
                           : 'linear-gradient(180deg, #163766 0%, #0b1e3b 55%, #061226 100%)',
                         boxShadow: isActive
                           ? '0 0 14px rgba(245, 158, 11, 0.4), inset 0 2px 0 rgba(254, 240, 138, 0.4)'
                           : '0 4px 10px rgba(0, 0, 0, 0.7), inset 0 1.5px 0 rgba(147, 197, 253, 0.25)',
                         color: isActive ? '#fef08a' : '#f3ebd8',
                         fontFamily: 'inherit',
-                        fontSize: 'clamp(14px, 2vw, 21px)',
+                        fontSize: 'clamp(12px, 1.85vw, 18px)',
                         fontWeight: '900',
                         cursor: 'pointer',
                         whiteSpace: 'nowrap',
@@ -2418,10 +2549,10 @@ export default function TribeView({
                             color: '#ffffff',
                             border: '2px solid #fef08a',
                             borderRadius: '9999px',
-                            minWidth: '24px',
-                            height: '24px',
+                            minWidth: '22px',
+                            height: '22px',
                             padding: '0 5px',
-                            fontSize: '14px',
+                            fontSize: '13px',
                             fontWeight: '900',
                             display: 'flex',
                             alignItems: 'center',
@@ -2827,34 +2958,7 @@ export default function TribeView({
                     </div>
                   )}
 
-                  {/* Row 3: المستوى | 🏆 الترتيب | ⭐ الأعضاء */}
-                  <div
-                    style={{
-                      position: 'relative',
-                      zIndex: 1,
-                      width: '100%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'flex-start',
-                      gap: '16px',
-                      flexWrap: 'wrap',
-                      fontSize: '29px',
-                      fontWeight: '900',
-                      color: '#ffffff',
-                      fontVariantNumeric: 'tabular-nums',
-                      textShadow: '0 2px 5px rgba(0,0,0,0.95)',
-                    }}
-                  >
-                    <span>المستوى: {currentTribeLevel}</span>
-                    <span aria-hidden="true" style={{ color: 'rgba(255,255,255,0.45)', fontWeight: '400' }}>|</span>
-                    <span>🏆 الترتيب: {currentTribeRank}</span>
-                    <span aria-hidden="true" style={{ color: 'rgba(255,255,255,0.45)', fontWeight: '400' }}>|</span>
-                    <span>
-                      ⭐ الأعضاء: {currentTribeMembersCount}/{currentTribeMaxMembers}
-                    </span>
-                  </div>
-
-                  {/* Row 4: البرج + Stacked Gold Coins + Royal Blue Diamond Button "تبرع" */}
+                  {/* Row 3: المستوى + جدول المستويات | 🏆 الترتيب | ⭐ الأعضاء */}
                   <div
                     style={{
                       position: 'relative',
@@ -2865,73 +2969,174 @@ export default function TribeView({
                       justifyContent: 'space-between',
                       gap: '14px',
                       flexWrap: 'wrap',
+                      fontSize: '27px',
+                      fontWeight: '900',
+                      color: '#ffffff',
+                      fontVariantNumeric: 'tabular-nums',
+                      textShadow: '0 2px 5px rgba(0,0,0,0.95)',
                     }}
                   >
-                    <span
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                      <span>المستوى: {currentTribeLevel}/{MAX_TRIBE_LEVEL}</span>
+                      <span aria-hidden="true" style={{ color: 'rgba(255,255,255,0.45)', fontWeight: '400' }}>|</span>
+                      <span>🏆 الترتيب: {currentTribeRank}</span>
+                      <span aria-hidden="true" style={{ color: 'rgba(255,255,255,0.45)', fontWeight: '400' }}>|</span>
+                      <span>
+                        ⭐ الأعضاء: {currentTribeMembersCount}/{currentTribeMaxMembers}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setScreenMode('levels')}
                       style={{
-                        fontSize: '30px',
+                        padding: '8px 18px',
+                        borderRadius: '10px',
+                        border: '2px solid #facc15',
+                        background: 'linear-gradient(180deg, #a16207 0%, #713f12 100%)',
+                        color: '#fef08a',
+                        fontFamily: 'inherit',
+                        fontSize: '20px',
                         fontWeight: '900',
-                        color: '#ffffff',
-                        fontVariantNumeric: 'tabular-nums',
-                        textShadow: '0 2px 5px rgba(0,0,0,0.95)',
+                        cursor: 'pointer',
+                        boxShadow: '0 4px 12px rgba(0,0,0,0.55)',
                       }}
                     >
-                      البرج: {currentTribeDonations}/{currentTribeTarget}
-                    </span>
+                      📊 مستويات القبيلة
+                    </button>
+                  </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <StackedGoldCoinsIcon />
-                      <button
-                        type="button"
-                        onClick={() => setScreenMode('donations')}
+                  {/* Row 4: قوة القبيلة + Progress Bar + تبرع & وحش القبيلة */}
+                  <div
+                    style={{
+                      position: 'relative',
+                      zIndex: 1,
+                      width: '100%',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '12px',
+                      padding: '14px 18px',
+                      borderRadius: '12px',
+                      background: 'rgba(5, 22, 54, 0.78)',
+                      border: '2px solid rgba(231, 185, 82, 0.6)',
+                      boxSizing: 'border-box',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '14px',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <span
+                          style={{
+                            fontSize: '28px',
+                            fontWeight: '900',
+                            color: '#fde047',
+                            fontVariantNumeric: 'tabular-nums',
+                            textShadow: '0 2px 5px rgba(0,0,0,0.95)',
+                          }}
+                        >
+                          قوة القبيلة: {currentTribePower.toLocaleString('en-US')} / {currentTribeTarget.toLocaleString('en-US')}
+                        </span>
+                        <span style={{ fontSize: '18px', fontWeight: '800', color: '#bae6fd' }}>
+                          السعة الحالية: {currentTribeMaxMembers} أعضاء {currentTribeLevel < MAX_TRIBE_LEVEL ? `• المستوى القادم (${currentTribeLevel + 1}) يتيح ${getTribeMaxMembers(currentTribeLevel + 1)} أعضاء` : '• وصلت القبيلة للحد الأقصى للمستوى'}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                        <StackedGoldCoinsIcon />
+                        <button
+                          type="button"
+                          onClick={() => setScreenMode('donations')}
+                          style={{
+                            position: 'relative',
+                            minWidth: '155px',
+                            height: '58px',
+                            padding: '0 24px',
+                            borderRadius: '10px',
+                            border: '2.5px solid #93c5fd',
+                            background: 'linear-gradient(180deg, #2789ec 0%, #1056b0 52%, #083475 100%)',
+                            boxShadow:
+                              '0 8px 18px rgba(0,0,0,0.8), 0 0 16px rgba(56, 189, 248, 0.4), inset 0 2px 0 rgba(219, 234, 254, 0.55)',
+                            color: '#ffffff',
+                            fontFamily: 'inherit',
+                            fontSize: '24px',
+                            fontWeight: '900',
+                            cursor: 'pointer',
+                            textShadow: '0 2px 4px rgba(0,0,0,0.75)',
+                          }}
+                        >
+                          تبرع 🪙
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setManageTab('monster')}
+                          style={{
+                            minWidth: '175px',
+                            height: '58px',
+                            padding: '0 22px',
+                            borderRadius: '10px',
+                            border: '2.5px solid #c084fc',
+                            background: 'linear-gradient(180deg, #7e22ce 0%, #581c87 55%, #3b0764 100%)',
+                            boxShadow: '0 8px 18px rgba(0,0,0,0.8), 0 0 14px rgba(168, 85, 247, 0.45)',
+                            color: '#f5d0fe',
+                            fontFamily: 'inherit',
+                            fontSize: '23px',
+                            fontWeight: '900',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          🐙 وحش القبيلة
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div
+                      style={{
+                        width: '100%',
+                        height: '14px',
+                        borderRadius: '999px',
+                        background: 'rgba(15, 23, 42, 0.9)',
+                        border: '1.5px solid #93c5fd',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div
                         style={{
-                          position: 'relative',
-                          minWidth: '195px',
-                          height: '66px',
-                          padding: '0 34px',
-                          borderRadius: '10px',
-                          border: '2.5px solid #93c5fd',
-                          background: 'linear-gradient(180deg, #2789ec 0%, #1056b0 52%, #083475 100%)',
-                          boxShadow:
-                            '0 8px 18px rgba(0,0,0,0.8), 0 0 16px rgba(56, 189, 248, 0.4), inset 0 2px 0 rgba(219, 234, 254, 0.55)',
-                          color: '#ffffff',
-                          fontFamily: 'inherit',
-                          fontSize: '28px',
-                          fontWeight: '900',
-                          cursor: 'pointer',
-                          textShadow: '0 2px 4px rgba(0,0,0,0.75)',
+                          width: `${Math.min(100, Math.max(2, (currentTribePower / Math.max(1, currentTribeTarget)) * 100))}%`,
+                          height: '100%',
+                          borderRadius: '999px',
+                          background: 'linear-gradient(90deg, #f59e0b 0%, #fde047 60%, #4ade80 100%)',
+                          transition: 'width 0.35s ease',
                         }}
-                      >
-                        <span
-                          aria-hidden="true"
-                          style={{
-                            position: 'absolute',
-                            right: '-8px',
-                            top: '50%',
-                            transform: 'translateY(-50%) rotate(45deg)',
-                            width: '14px',
-                            height: '14px',
-                            background: '#67e8f9',
-                            border: '2px solid #e0f2fe',
-                            boxShadow: '0 0 8px rgba(103, 232, 249, 0.9)',
-                          }}
-                        />
-                        <span
-                          aria-hidden="true"
-                          style={{
-                            position: 'absolute',
-                            left: '-8px',
-                            top: '50%',
-                            transform: 'translateY(-50%) rotate(45deg)',
-                            width: '14px',
-                            height: '14px',
-                            background: '#67e8f9',
-                            border: '2px solid #e0f2fe',
-                            boxShadow: '0 0 8px rgba(103, 232, 249, 0.9)',
-                          }}
-                        />
-                        تبرع
-                      </button>
+                      />
+                    </div>
+
+                    {/* Compact 3 Point Sources Notice */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        flexWrap: 'wrap',
+                        fontSize: '17px',
+                        fontWeight: '800',
+                        color: '#e2e8f0',
+                        paddingTop: '4px',
+                      }}
+                    >
+                      <span style={{ color: '#fcd34d' }}>يتم احتساب نقاط القبيلة من:</span>
+                      <span>1- مهاجمة وحش القبيلة 🐙</span>
+                      <span>2- تبرع بذهب للقبيلة 🪙</span>
+                      <span>3- مهاجمة لاعبين من خارج القبيلة ⚔️</span>
                     </div>
                   </div>
 
@@ -3045,6 +3250,262 @@ export default function TribeView({
                   </div>
                 </div>
               )}
+
+            {/* Sub-Tab: وحش القبيلة */}
+            {manageTab === 'monster' && (
+              <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                {/* Boss Arena Card */}
+                <div
+                  style={{
+                    position: 'relative',
+                    width: '100%',
+                    padding: '22px 24px',
+                    borderRadius: '14px',
+                    border: '3px solid #a855f7',
+                    background:
+                      'radial-gradient(circle at 50% 25%, rgba(168, 85, 247, 0.25) 0%, rgba(15, 23, 42, 0.94) 72%)',
+                    boxShadow: '0 14px 32px rgba(0, 0, 0, 0.8), 0 0 24px rgba(168, 85, 247, 0.25)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '16px',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                      <div
+                        style={{
+                          width: '86px',
+                          height: '86px',
+                          borderRadius: '18px',
+                          border: '2.5px solid #e879f9',
+                          background: 'linear-gradient(180deg, #3b0764 0%, #1e1b4b 100%)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '52px',
+                          transform: isMonsterHitAnimating ? 'scale(0.9) rotate(-6deg)' : 'scale(1)',
+                          transition: 'transform 0.16s ease',
+                          boxShadow: isMonsterHitAnimating
+                            ? '0 0 26px rgba(239, 68, 68, 0.9)'
+                            : '0 6px 16px rgba(0,0,0,0.7)',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {currentTribeMonster.icon}
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '29px', fontWeight: '900', color: '#f5d0fe' }}>
+                          {currentTribeMonster.name}
+                        </div>
+                        <div style={{ fontSize: '20px', fontWeight: '800', color: '#bae6fd', marginTop: '4px' }}>
+                          وحش المستوى {currentTribeMonster.level} • هُزم {currentTribeMonster.defeatsCount} مرات
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        padding: '10px 18px',
+                        borderRadius: '10px',
+                        background: 'rgba(15, 23, 42, 0.85)',
+                        border: '2px solid #facc15',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <div style={{ fontSize: '16px', fontWeight: '800', color: '#fde047' }}>مكافأة القضاء على الوحش</div>
+                      <div style={{ fontSize: '20px', fontWeight: '900', color: '#86efac' }}>
+                        +{(10_000 * currentTribeMonster.level).toLocaleString('en-US')} نقطة قبيلة • +{(25_000 * currentTribeMonster.level).toLocaleString('en-US')} 🪙
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Monster HP Bar */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '22px', fontWeight: '900' }}>
+                      <span style={{ color: '#fca5a5' }}>❤️ طاقة الوحش:</span>
+                      <span style={{ color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
+                        {currentTribeMonster.hp.toLocaleString('en-US')} / {currentTribeMonster.maxHp.toLocaleString('en-US')}
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        width: '100%',
+                        height: '22px',
+                        borderRadius: '999px',
+                        background: '#090d16',
+                        border: '2px solid #f87171',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${Math.min(100, Math.max(2, (currentTribeMonster.hp / Math.max(1, currentTribeMonster.maxHp)) * 100))}%`,
+                          height: '100%',
+                          borderRadius: '999px',
+                          background: 'linear-gradient(90deg, #dc2626 0%, #f97316 55%, #facc15 100%)',
+                          transition: 'width 0.3s ease',
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {lastMonsterHitText && (
+                    <div
+                      style={{
+                        padding: '10px 16px',
+                        borderRadius: '10px',
+                        background: 'rgba(22, 163, 74, 0.22)',
+                        border: '1.5px solid #4ade80',
+                        color: '#dcfce7',
+                        fontSize: '20px',
+                        fontWeight: '900',
+                        textAlign: 'center',
+                      }}
+                    >
+                      {lastMonsterHitText}
+                    </div>
+                  )}
+
+                  {/* Primary Fleet Attack Button */}
+                  <button
+                    type="button"
+                    onClick={() => handleAttackTribeMonster('fleet')}
+                    disabled={monsterCooldownSec > 0}
+                    style={{
+                      width: '100%',
+                      height: '78px',
+                      borderRadius: '12px',
+                      border: '3px solid #fca5a5',
+                      background:
+                        monsterCooldownSec > 0
+                          ? 'linear-gradient(180deg, #334155 0%, #1e293b 100%)'
+                          : 'linear-gradient(180deg, #dc2626 0%, #991b1b 55%, #7f1d1d 100%)',
+                      boxShadow: monsterCooldownSec > 0 ? 'none' : '0 8px 20px rgba(220, 38, 38, 0.5)',
+                      color: '#ffffff',
+                      fontFamily: 'inherit',
+                      fontSize: '26px',
+                      fontWeight: '900',
+                      cursor: monsterCooldownSec > 0 ? 'not-allowed' : 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '12px',
+                    }}
+                  >
+                    {monsterCooldownSec > 0 ? (
+                      <span>⏳ جاهز خلال {monsterCooldownSec} ثوانٍ...</span>
+                    ) : (
+                      <span>⚔️ مهاجمة وحش القبيلة بالأسطول (+{fleetMonsterStrikeDamage.toLocaleString('en-US')} نقطة قبيلة)</span>
+                    )}
+                  </button>
+
+                  {/* Optional Rocket Strikes */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px' }}>
+                    {(
+                      [
+                        {
+                          mode: 'smallRocket' as const,
+                          label: 'صاروخ صغير 🚀',
+                          dmg: 6000,
+                          qty: weapons.smallRocket ?? weapons.small_missile ?? 0,
+                        },
+                        {
+                          mode: 'mediumRocket' as const,
+                          label: 'صاروخ متوسط 🚀',
+                          dmg: 14000,
+                          qty: weapons.mediumRocket ?? weapons.medium_missile ?? 0,
+                        },
+                        {
+                          mode: 'largeRocket' as const,
+                          label: 'صاروخ كبير 💥',
+                          dmg: 28000,
+                          qty: weapons.largeRocket ?? weapons.large_missile ?? 0,
+                        },
+                      ]
+                    ).map((opt) => (
+                      <button
+                        key={opt.mode}
+                        type="button"
+                        onClick={() => handleAttackTribeMonster(opt.mode)}
+                        disabled={opt.qty < 1}
+                        style={{
+                          padding: '12px 10px',
+                          borderRadius: '10px',
+                          border: opt.qty > 0 ? '2px solid #facc15' : '1.5px solid #475569',
+                          background: opt.qty > 0
+                            ? 'linear-gradient(180deg, #b45309 0%, #78350f 100%)'
+                            : 'rgba(15, 23, 42, 0.65)',
+                          color: opt.qty > 0 ? '#fef08a' : '#94a3b8',
+                          fontFamily: 'inherit',
+                          cursor: opt.qty > 0 ? 'pointer' : 'not-allowed',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <span style={{ fontSize: '18px', fontWeight: '900' }}>{opt.label}</span>
+                        <span style={{ fontSize: '16px', fontWeight: '800' }}>+{opt.dmg.toLocaleString('en-US')} نقطة</span>
+                        <span style={{ fontSize: '15px', fontWeight: '700', color: opt.qty > 0 ? '#86efac' : '#f87171' }}>
+                          المملوك: {opt.qty}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Recent Monster Attack Log */}
+                <div
+                  style={{
+                    width: '100%',
+                    padding: '18px 20px',
+                    borderRadius: '14px',
+                    background: 'rgba(8, 22, 50, 0.9)',
+                    border: '2px solid #7f613b',
+                    boxSizing: 'border-box',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={{ fontSize: '23px', fontWeight: '900', color: '#fde047' }}>
+                    📜 سجل هجمات أعضاء القبيلة على الوحش
+                  </div>
+                  {!currentTribeMonster.attackLog || currentTribeMonster.attackLog.length === 0 ? (
+                    <div style={{ fontSize: '19px', color: '#cbd5e1', fontWeight: '700' }}>
+                      لم يهاجم أي عضو وحش القبيلة بعد. كن أول المهاجمين واربح نقاط قوة للقبيلة!
+                    </div>
+                  ) : (
+                    currentTribeMonster.attackLog.slice(0, 8).map((entry) => (
+                      <div
+                        key={entry.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          flexWrap: 'wrap',
+                          padding: '10px 14px',
+                          borderRadius: '10px',
+                          background: entry.isKill ? 'rgba(202, 138, 4, 0.2)' : 'rgba(15, 23, 42, 0.75)',
+                          border: entry.isKill ? '1.5px solid #facc15' : '1px solid rgba(148, 163, 184, 0.25)',
+                          fontSize: '18px',
+                          fontWeight: '800',
+                        }}
+                      >
+                        <span style={{ color: '#ffffff' }}>
+                          {entry.isKill ? '🏆 ' : ''}@{entry.attackerName} • <span style={{ color: '#93c5fd' }}>{entry.weaponLabel}</span>
+                        </span>
+                        <span style={{ color: '#86efac' }}>
+                          ضرر {entry.damage.toLocaleString('en-US')} (+{entry.pointsEarned.toLocaleString('en-US')} نقطة) • {entry.time}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Sub-Tab 2: أعضاء */}
             {manageTab === 'members' && (
@@ -4297,6 +4758,8 @@ export default function TribeView({
                   const isPendingRequest = !isMember && outgoingTribeJoinRequests.some(
                     (r) => r.tribeId === t.id && r.status === 'PENDING'
                   );
+                  const tLevel = getTribeLevelFromPower(t.power || 0);
+                  const tMaxMembers = getTribeMaxMembers(tLevel);
                   return (
                     <div
                       key={t.id}
@@ -4319,7 +4782,7 @@ export default function TribeView({
                         <div style={{ fontSize: '22px', color: '#e2e8f0', fontWeight: '700' }}>
                           {resolveRealUsername(t.leaderName) || (t.leaderId === 'official' ? t.leaderName : '')
                             ? `القائد: @${resolveRealUsername(t.leaderName) || t.leaderName} • `
-                            : ''}الأعضاء: {(t.membersCount || t.members?.length || 1)}/{getTribeMaxMembers(t.level || 1)} • القوة: {toArabicDigits(t.power || 0)}
+                            : ''}المستوى: {tLevel} • الأعضاء: {(t.membersCount || t.members?.length || 1)}/{tMaxMembers} • القوة: {Number(t.power || 0).toLocaleString('en-US')}
                         </div>
                       </div>
 
@@ -4517,12 +4980,21 @@ export default function TribeView({
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                <span style={{ fontSize: '24px', fontWeight: '800', color: '#bae6fd' }}>
+                  قوة القبيلة الحالية: {currentTribePower.toLocaleString('en-US')} / {currentTribeTarget.toLocaleString('en-US')} (المستوى {currentTribeLevel})
+                </span>
+                <span style={{ fontSize: '24px', fontWeight: '900', color: '#86efac' }}>
+                  كل ١ ذهب = +١ نقطة قبيلة
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
                 <span style={{ fontSize: '26px', fontWeight: '800', color: '#f2d382' }}>رصيدك من الذهب:</span>
                 <span style={{ fontSize: '30px', fontWeight: '900', color: '#ffffff' }}>{gold.toLocaleString('en-US')} 🪙</span>
               </div>
 
               <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                {[100, 500, 2000, 10000, 50000].map((amt) => (
+                {[500, 2000, 10000, 50000, 100000].map((amt) => (
                   <button
                     type="button"
                     key={amt}
@@ -4536,12 +5008,12 @@ export default function TribeView({
                       background: 'linear-gradient(180deg, #ca8a04 0%, #854d0e 100%)',
                       color: '#fef08a',
                       fontFamily: 'inherit',
-                      fontSize: '24px',
+                      fontSize: '22px',
                       fontWeight: '900',
                       cursor: 'pointer',
                     }}
                   >
-                    +{toArabicDigits(amt)} 🪙
+                    +{amt.toLocaleString('en-US')} 🪙
                   </button>
                 ))}
               </div>
@@ -4655,20 +5127,29 @@ export default function TribeView({
 
         {/* ===================== VIEW 7: LEVELS ===================== */}
         {screenMode === 'levels' && (
-          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            {/* Current Tribe Status Summary Banner */}
             <div
               style={{
                 background: 'linear-gradient(180deg, #ecd8b4 0%, #cfa971 100%)',
-                border: '2.5px solid #967245',
+                border: '3px solid #967245',
                 borderRadius: '12px',
                 padding: '18px 24px',
                 color: '#2b1c0c',
                 fontSize: '24px',
-                fontWeight: '800',
+                fontWeight: '900',
                 textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
               }}
             >
-              رصيد المستويات: {toArabicDigits(totalBalancePoints)} نقطة • الإضافة اليومية: {toArabicDigits(totalDailyAddition)} نقطة
+              <div>
+                المستوى الحالي: {currentTribeLevel} • قوة القبيلة: {currentTribePower.toLocaleString('en-US')} / {currentTribeTarget.toLocaleString('en-US')}
+              </div>
+              <div style={{ fontSize: '21px', color: '#4c3217' }}>
+                سعة الأعضاء الحالية: {currentTribeMembersCount} / {currentTribeMaxMembers} أعضاء
+              </div>
             </div>
 
             <input
@@ -4684,51 +5165,111 @@ export default function TribeView({
                 background: '#0f141e',
                 color: '#ffffff',
                 fontFamily: 'inherit',
-                fontSize: '25px',
+                fontSize: '24px',
                 fontWeight: '700',
                 boxSizing: 'border-box',
                 outline: 'none',
               }}
             />
 
-            {filteredLevels.map((lvl) => {
-              const isExpanded = !!expandedLevels[lvl.level];
-              return (
-                <div
-                  key={lvl.level}
-                  onClick={() => toggleLevelExpand(lvl.level)}
-                  style={{
-                    background: 'linear-gradient(180deg, #1d2430 0%, #11161f 100%)',
-                    border: '2.5px solid #7f613b',
-                    borderRadius: '14px',
-                    padding: '18px 22px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                      <span style={{ fontSize: '34px' }}>{lvl.icon}</span>
-                      <div>
-                        <div style={{ fontSize: '28px', fontWeight: '900', color: '#f2d382' }}>{lvl.name}</div>
-                        <div style={{ fontSize: '21px', color: '#cbd5e1', fontWeight: '700' }}>{lvl.tag}</div>
+            {/* Exact 5-Level Progression Table Cards */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {filteredLevels.map((lvl) => {
+                const isExpanded = !!expandedLevels[lvl.level];
+                const isCurrentLevel = currentTribeLevel === lvl.level;
+                const isCompleted = currentTribePower >= lvl.points;
+                return (
+                  <div
+                    key={lvl.level}
+                    onClick={() => toggleLevelExpand(lvl.level)}
+                    style={{
+                      background: isCurrentLevel
+                        ? 'linear-gradient(180deg, #1d3557 0%, #0f1e36 100%)'
+                        : 'linear-gradient(180deg, #1d2430 0%, #11161f 100%)',
+                      border: isCurrentLevel
+                        ? '3px solid #facc15'
+                        : isCompleted
+                        ? '2.5px solid #4ade80'
+                        : '2.5px solid #7f613b',
+                      borderRadius: '14px',
+                      padding: '18px 22px',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                        <span style={{ fontSize: '36px' }}>{lvl.icon}</span>
+                        <div>
+                          <div style={{ fontSize: '27px', fontWeight: '900', color: '#f2d382' }}>
+                            {lvl.name} {isCurrentLevel ? '• (المستوى الحالي)' : isCompleted ? '✓' : ''}
+                          </div>
+                          <div style={{ fontSize: '22px', color: '#7dd3fc', fontWeight: '800' }}>
+                            الأعضاء {lvl.maxMembers}
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ textAlign: 'left' }}>
+                        <div style={{ fontSize: '28px', fontWeight: '900', color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
+                          {lvl.points.toLocaleString('en-US')}
+                        </div>
+                        <div style={{ fontSize: '18px', color: isCompleted ? '#86efac' : '#cbd5e1', fontWeight: '800' }}>
+                          نقطة قوة القبيلة
+                        </div>
                       </div>
                     </div>
-                    <div style={{ textAlign: 'left' }}>
-                      <div style={{ fontSize: '28px', fontWeight: '900', color: '#ffffff' }}>{toArabicDigits(lvl.points)} نقطة</div>
-                      <div style={{ fontSize: '20px', color: '#86efac', fontWeight: '800' }}>+{toArabicDigits(lvl.dailyPoints)} يومياً</div>
+                    {isExpanded && (
+                      <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '10px', fontSize: '21px', color: '#f1f5f9', lineHeight: 1.6 }}>
+                        {lvl.bonusDesc}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* How Tribe Points Are Calculated Card */}
+            <div
+              style={{
+                background: 'linear-gradient(180deg, #162238 0%, #0b1322 100%)',
+                border: '2.5px solid #e7b952',
+                borderRadius: '14px',
+                padding: '20px 24px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+              }}
+            >
+              <div style={{ fontSize: '28px', fontWeight: '900', color: '#fde047' }}>
+                يتم احتساب نقاط القبيلة
+              </div>
+              {TRIBE_POINT_SOURCES.map((src) => (
+                <div
+                  key={src.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '12px',
+                    padding: '12px 14px',
+                    borderRadius: '10px',
+                    background: 'rgba(15, 23, 42, 0.78)',
+                    border: '1.5px solid rgba(231, 185, 82, 0.45)',
+                  }}
+                >
+                  <span style={{ fontSize: '28px', lineHeight: 1.2 }}>{src.icon}</span>
+                  <div>
+                    <div style={{ fontSize: '23px', fontWeight: '900', color: '#ffffff' }}>
+                      {src.order} {src.title}
+                    </div>
+                    <div style={{ fontSize: '18px', fontWeight: '700', color: '#cbd5e1', marginTop: '3px' }}>
+                      {src.subtitle}
                     </div>
                   </div>
-                  {isExpanded && (
-                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '10px', fontSize: '23px', color: '#f1f5f9', lineHeight: 1.6 }}>
-                      {lvl.bonusDesc}
-                    </div>
-                  )}
                 </div>
-              );
-            })}
+              ))}
+            </div>
 
             <button
               type="button"
