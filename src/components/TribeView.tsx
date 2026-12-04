@@ -10,6 +10,7 @@ import {
   isTransientRealtimeError,
   recordTribeMonsterContributionInDb,
 } from '../services/supabaseDb';
+import { runSerializedUserDocOp } from '../services/financialTransaction';
 import {
   WEAPON_ATOMIC_BOMB_ICON,
   WEAPON_LARGE_MISSILE_ICON,
@@ -1533,7 +1534,7 @@ export default function TribeView({
       }
       setMonsterCooldownUntil(now + 5000);
     } else if (attackMode === 'smallRocket') {
-      const qty = weapons.smallRocket ?? weapons.small_missile ?? 0;
+      const qty = weapons.smallRocket || weapons.small_missile || 0;
       if (qty < 1) {
         if (showToast) showToast('⚠️ لا تمتلك صاروخاً صغيراً في مخزن الأسلحة!', 'error');
         return;
@@ -1542,7 +1543,7 @@ export default function TribeView({
       weaponField = 'smallRocket';
       legacyWeaponField = 'small_missile';
     } else if (attackMode === 'mediumRocket') {
-      const qty = weapons.mediumRocket ?? weapons.medium_missile ?? 0;
+      const qty = weapons.mediumRocket || weapons.medium_missile || 0;
       if (qty < 1) {
         if (showToast) showToast('⚠️ لا تمتلك صاروخاً متوسطاً في مخزن الأسلحة!', 'error');
         return;
@@ -1551,7 +1552,7 @@ export default function TribeView({
       weaponField = 'mediumRocket';
       legacyWeaponField = 'medium_missile';
     } else if (attackMode === 'largeRocket') {
-      const qty = weapons.largeRocket ?? weapons.large_missile ?? 0;
+      const qty = weapons.largeRocket || weapons.large_missile || 0;
       if (qty < 1) {
         if (showToast) showToast('⚠️ لا تمتلك صاروخاً كبيراً في مخزن الأسلحة!', 'error');
         return;
@@ -1560,7 +1561,7 @@ export default function TribeView({
       weaponField = 'largeRocket';
       legacyWeaponField = 'large_missile';
     } else if (attackMode === 'adBomb') {
-      const qty = weapons.adBomb ?? weapons.emp_bomb ?? 0;
+      const qty = weapons.adBomb || weapons.emp_bomb || 0;
       if (qty < 1) {
         if (showToast) showToast('⚠️ لا تمتلك رسالة تفجير في مخزن الأسلحة!', 'error');
         return;
@@ -1569,7 +1570,7 @@ export default function TribeView({
       weaponField = 'adBomb';
       legacyWeaponField = 'emp_bomb';
     } else if (attackMode === 'atomicBomb') {
-      const qty = weapons.atomicBomb ?? weapons.nuke_bomb ?? 0;
+      const qty = weapons.atomicBomb || weapons.nuke_bomb || 0;
       if (qty < 1) {
         if (showToast) showToast('⚠️ لا تمتلك قنبلة الموت الأسود (الذرية) في مخزن الأسلحة!', 'error');
         return;
@@ -1579,21 +1580,16 @@ export default function TribeView({
       legacyWeaponField = 'nuke_bomb';
     }
 
+    let nextWeaponsSnapshot: Record<string, number> | null = null;
     if (weaponField && setWeapons) {
-      setWeapons((prev) => {
-        const curQty =
-          prev[weaponField!] !== undefined
-            ? prev[weaponField!]
-            : legacyWeaponField
-            ? (prev[legacyWeaponField] ?? 0)
-            : 0;
-        const nextQty = Math.max(0, curQty - 1);
-        return {
-          ...prev,
-          [weaponField!]: nextQty,
-          ...(legacyWeaponField && prev[legacyWeaponField] !== undefined ? { [legacyWeaponField]: nextQty } : {}),
-        };
-      });
+      const curQty = weapons[weaponField] || (legacyWeaponField ? weapons[legacyWeaponField] || 0 : 0);
+      const nextQty = Math.max(0, curQty - 1);
+      nextWeaponsSnapshot = {
+        ...weapons,
+        [weaponField]: nextQty,
+        ...(legacyWeaponField && weapons[legacyWeaponField] !== undefined ? { [legacyWeaponField]: nextQty } : {}),
+      };
+      setWeapons(nextWeaponsSnapshot);
     }
 
     const monster = normalizeTribeMonster(currentTribe.monster);
@@ -1647,13 +1643,17 @@ export default function TribeView({
     }
 
     if (currentUser?.uid) {
+      const uid = currentUser.uid;
       const userIncrements: Record<string, number> = {
         tribeDonations: pointsEarned,
       };
       if (goldReward > 0) {
         userIncrements.gold = goldReward;
       }
-      upsertUserDoc(currentUser.uid, {}, { increments: userIncrements }).catch((err) => {
+      const userPatch = nextWeaponsSnapshot ? { weapons: nextWeaponsSnapshot } : {};
+      void runSerializedUserDocOp(uid, () =>
+        upsertUserDoc(uid, userPatch, { increments: userIncrements })
+      ).catch((err) => {
         console.error('[Supabase Tribe Monster User Contribution Error]:', err);
       });
     }
@@ -3541,7 +3541,7 @@ export default function TribeView({
                           icon: WEAPON_SMALL_MISSILE_ICON,
                           dmg: 1000,
                           pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.smallRocket,
-                          qty: weapons.smallRocket ?? weapons.small_missile ?? 0,
+                          qty: weapons.smallRocket || weapons.small_missile || 0,
                           accent: '#fb923c',
                         },
                         {
@@ -3550,7 +3550,7 @@ export default function TribeView({
                           icon: WEAPON_MEDIUM_MISSILE_ICON,
                           dmg: 5000,
                           pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.mediumRocket,
-                          qty: weapons.mediumRocket ?? weapons.medium_missile ?? 0,
+                          qty: weapons.mediumRocket || weapons.medium_missile || 0,
                           accent: '#fde047',
                         },
                         {
@@ -3559,7 +3559,7 @@ export default function TribeView({
                           icon: WEAPON_LARGE_MISSILE_ICON,
                           dmg: 10000,
                           pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.largeRocket,
-                          qty: weapons.largeRocket ?? weapons.large_missile ?? 0,
+                          qty: weapons.largeRocket || weapons.large_missile || 0,
                           accent: '#38bdf8',
                         },
                         {
@@ -3568,7 +3568,7 @@ export default function TribeView({
                           icon: WEAPON_MEDIA_BOMB_ICON,
                           dmg: 45000,
                           pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.adBomb,
-                          qty: weapons.adBomb ?? weapons.emp_bomb ?? 0,
+                          qty: weapons.adBomb || weapons.emp_bomb || 0,
                           accent: '#4ade80',
                         },
                         {
@@ -3577,7 +3577,7 @@ export default function TribeView({
                           icon: WEAPON_ATOMIC_BOMB_ICON,
                           dmg: 70000,
                           pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.atomicBomb,
-                          qty: weapons.atomicBomb ?? weapons.nuke_bomb ?? 0,
+                          qty: weapons.atomicBomb || weapons.nuke_bomb || 0,
                           accent: '#f87171',
                         },
                       ]

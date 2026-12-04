@@ -154,6 +154,11 @@ export interface UseDeepSeaMonsterBattleParams {
   onAllShipsDestroyed: () => void;
   showToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
   tribeId?: string;
+  onWeaponConsumed?: (info: {
+    weaponKey: MonsterWeaponKey;
+    legacyKey: string;
+    nextWeapons: Record<string, number>;
+  }) => void;
   onMonsterWeaponContribution?: (info: {
     weaponKey: MonsterWeaponKey;
     weaponName: string;
@@ -162,6 +167,19 @@ export interface UseDeepSeaMonsterBattleParams {
     isKill: boolean;
   }) => void;
 }
+
+export const getMonsterWeaponQty = (
+  weapons: Record<string, number> | undefined | null,
+  key: MonsterWeaponKey,
+  legacyKey: string
+): number => {
+  if (!weapons) return 0;
+  const primary = Number(weapons[key]);
+  const legacy = Number(weapons[legacyKey]);
+  if (Number.isFinite(primary) && primary > 0) return primary;
+  if (Number.isFinite(legacy) && legacy > 0) return legacy;
+  return Number.isFinite(primary) ? Math.max(0, primary) : Number.isFinite(legacy) ? Math.max(0, legacy) : 0;
+};
 
 const parsePercent = (val: string | number | undefined, fallback: number): number => {
   if (typeof val === 'number' && !Number.isNaN(val)) return val;
@@ -186,6 +204,7 @@ export function useDeepSeaMonsterBattle({
   onAllShipsDestroyed,
   showToast,
   tribeId,
+  onWeaponConsumed,
   onMonsterWeaponContribution,
 }: UseDeepSeaMonsterBattleParams) {
   // Snapshot the active encounter level ONLY when the battle opens so defeating
@@ -206,6 +225,7 @@ export function useDeepSeaMonsterBattle({
   const [weaponEffects, setWeaponEffects] = useState<MonsterWeaponVisualEffect[]>([]);
   const [lastRewards, setLastRewards] = useState<MonsterRewards | null>(null);
   const [sessionTribePoints, setSessionTribePoints] = useState<number>(0);
+  const [playerAttackCount, setPlayerAttackCount] = useState<number>(0);
 
   const prevIsOpenRef = useRef<boolean>(false);
   const encounterLevelRef = useRef<number>(monsterLevel);
@@ -215,16 +235,25 @@ export function useDeepSeaMonsterBattle({
   const strikeIndexRef = useRef<number>(0);
   const attackLockRef = useRef<number>(0);
   const holdMoveUntilRef = useRef<number>(0);
+  const playerAttackCountRef = useRef<number>(0);
   const pendingTimersRef = useRef<number[]>([]);
   const effectSeqRef = useRef<number>(1);
   const tribeIdRef = useRef<string>(tribeId || '');
   tribeIdRef.current = tribeId || '';
+  const weaponsRef = useRef<Record<string, number>>(weapons || {});
+  useEffect(() => {
+    weaponsRef.current = weapons || {};
+  }, [weapons]);
   const onMonsterDefeatedRef = useRef(onMonsterDefeated);
   onMonsterDefeatedRef.current = onMonsterDefeated;
   const onAllShipsDestroyedRef = useRef(onAllShipsDestroyed);
   onAllShipsDestroyedRef.current = onAllShipsDestroyed;
+  const onWeaponConsumedRef = useRef(onWeaponConsumed);
+  onWeaponConsumedRef.current = onWeaponConsumed;
   const onMonsterWeaponContributionRef = useRef(onMonsterWeaponContribution);
   onMonsterWeaponContributionRef.current = onMonsterWeaponContribution;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   // Preload & process all 4 transparent character poses so hand-attack frame transitions have 0ms lag
   useEffect(() => {
@@ -265,6 +294,8 @@ export function useDeepSeaMonsterBattle({
       setIsMonsterShaking(false);
       setShowOutcomeModal(false);
       setSessionTribePoints(0);
+      playerAttackCountRef.current = 0;
+      setPlayerAttackCount(0);
       return;
     }
 
@@ -292,6 +323,8 @@ export function useDeepSeaMonsterBattle({
       setWeaponEffects([]);
       setLastRewards(null);
       setSessionTribePoints(0);
+      playerAttackCountRef.current = 0;
+      setPlayerAttackCount(0);
       strikeIndexRef.current = 0;
       holdMoveUntilRef.current = 0;
 
@@ -305,9 +338,9 @@ export function useDeepSeaMonsterBattle({
     }
   }, [isOpen, monsterLevel, clearAllScheduledTimers]);
 
-  // Real-time in-harbor walking + wind-up + hand-claw strike loop (runs ONLY while battleOutcome === 'active')
+  // Real-time in-harbor walking + wind-up + hand-claw strike loop (starts ONLY after player lands 2 attacks!)
   useEffect(() => {
-    if (!isOpen || portDestroyed || battleOutcome !== 'active') return;
+    if (!isOpen || portDestroyed || battleOutcome !== 'active' || playerAttackCount < 2) return;
 
     let cancelled = false;
     let cycleTimeoutId: number | null = null;
@@ -344,8 +377,6 @@ export function useDeepSeaMonsterBattle({
       if (activeIndices.length === 0) {
         battleOutcomeRef.current = 'defeat';
         setBattleOutcome('defeat');
-        setMonsterAction('idle');
-        setShowOutcomeModal(true);
         onAllShipsDestroyedRef.current();
         return;
       }
@@ -466,10 +497,6 @@ export function useDeepSeaMonsterBattle({
           if (!anyRemainingAlive) {
             battleOutcomeRef.current = 'defeat';
             setBattleOutcome('defeat');
-            setMonsterAction('idle');
-            scheduleTimer(() => {
-              if (!cancelled) setShowOutcomeModal(true);
-            }, 950);
             onAllShipsDestroyedRef.current();
             return;
           }
@@ -506,13 +533,39 @@ export function useDeepSeaMonsterBattle({
       }
     };
 
-    cycleTimeoutId = window.setTimeout(runCycle, 650);
+    cycleTimeoutId = window.setTimeout(runCycle, 350);
 
     return () => {
       cancelled = true;
       if (cycleTimeoutId !== null) window.clearTimeout(cycleTimeoutId);
     };
-  }, [isOpen, portDestroyed, battleOutcome, ownHarborLayout, shipsRef, setShips, scheduleTimer]);
+  }, [isOpen, portDestroyed, battleOutcome, playerAttackCount, ownHarborLayout, shipsRef, setShips, scheduleTimer]);
+
+  // If the monster destroys all of the player's ships, sink and vanish from the harbor cleanly
+  useEffect(() => {
+    if (!isOpen || battleOutcome !== 'defeat') return;
+
+    const sinkTimer = window.setTimeout(() => {
+      setMonsterAction('dying');
+      setMonsterStrike(null);
+      playWaterPlungeSound();
+      const pos = monsterPosRef.current;
+      window.dispatchEvent(
+        new CustomEvent('spawn-pirate-particles', {
+          detail: { x: pos.x, y: pos.y + 4, type: 'water-splash', count: 34 },
+        })
+      );
+    }, 380);
+
+    const closeTimer = window.setTimeout(() => {
+      onCloseRef.current();
+    }, 1500);
+
+    return () => {
+      window.clearTimeout(sinkTimer);
+      window.clearTimeout(closeTimer);
+    };
+  }, [isOpen, battleOutcome]);
 
   const applyWeaponDamageToMonster = useCallback(
     (weapon: MonsterWeaponOption) => {
@@ -553,6 +606,10 @@ export function useDeepSeaMonsterBattle({
       monsterHpRef.current = nextHp;
       setMonsterHp(nextHp);
 
+      const nextAttackCount = playerAttackCountRef.current + 1;
+      playerAttackCountRef.current = nextAttackCount;
+      setPlayerAttackCount(nextAttackCount);
+
       const isKill = nextHp <= 0;
       if ((tribeIdRef.current || '').trim()) {
         const pts = MONSTER_WEAPON_CONTRIBUTION_POINTS[weapon.key] || 0;
@@ -583,8 +640,8 @@ export function useDeepSeaMonsterBattle({
 
         const defeatedLvl = encounterLevelRef.current;
         const rewards: MonsterRewards = {
-          gold: 150_000 * defeatedLvl,
-          gems: 25 * defeatedLvl,
+          gold: 0,
+          gems: 0,
           exp: 500 * defeatedLvl,
         };
         setLastRewards(rewards);
@@ -605,22 +662,26 @@ export function useDeepSeaMonsterBattle({
       if (now - attackLockRef.current < 180) return;
       attackLockRef.current = now;
 
-      const currentQty =
-        weapons[weapon.key] !== undefined ? weapons[weapon.key] : (weapons[weapon.legacyKey] ?? 0);
+      const liveWeapons = weaponsRef.current || {};
+      const currentQty = getMonsterWeaponQty(liveWeapons, weapon.key, weapon.legacyKey);
 
       if (currentQty <= 0) {
         showToast(`❌ لا تملك ${weapon.name} في مخزنك! يمكنك شراؤه من المتجر.`, 'error');
         return;
       }
 
-      setWeapons((prev) => {
-        const liveQty = prev[weapon.key] !== undefined ? prev[weapon.key] : (prev[weapon.legacyKey] ?? 0);
-        const nextQty = Math.max(0, liveQty - 1);
-        return {
-          ...prev,
-          [weapon.key]: nextQty,
-          ...(prev[weapon.legacyKey] !== undefined ? { [weapon.legacyKey]: nextQty } : {}),
-        };
+      const nextQty = Math.max(0, currentQty - 1);
+      const nextWeapons: Record<string, number> = {
+        ...liveWeapons,
+        [weapon.key]: nextQty,
+        ...(liveWeapons[weapon.legacyKey] !== undefined ? { [weapon.legacyKey]: nextQty } : {}),
+      };
+      weaponsRef.current = nextWeapons;
+      setWeapons(nextWeapons);
+      onWeaponConsumedRef.current?.({
+        weaponKey: weapon.key,
+        legacyKey: weapon.legacyKey,
+        nextWeapons,
       });
 
       holdMoveUntilRef.current = Math.max(holdMoveUntilRef.current, now + weapon.flightMs + 260);
@@ -676,7 +737,7 @@ export function useDeepSeaMonsterBattle({
         playAtomicBombDropSound();
       }
     },
-    [weapons, setWeapons, showToast, scheduleTimer, applyWeaponDamageToMonster]
+    [setWeapons, showToast, scheduleTimer, applyWeaponDamageToMonster]
   );
 
   const handleDetonateWeaponEffect = useCallback(
@@ -722,6 +783,7 @@ export function useDeepSeaMonsterBattle({
     weapons,
     hasTribe: Boolean((tribeId || '').trim()),
     sessionTribePoints,
+    playerAttackCount,
     handleFireWeapon,
     handleDetonateWeaponEffect,
     handleRemoveWeaponEffect,
@@ -1202,6 +1264,7 @@ interface DeepSeaMonsterHudProps {
   onFireWeapon: (weapon: MonsterWeaponOption) => void;
   hasTribe?: boolean;
   sessionTribePoints?: number;
+  playerAttackCount?: number;
 }
 
 export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
@@ -1219,6 +1282,7 @@ export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
   onFireWeapon,
   hasTribe = false,
   sessionTribePoints = 0,
+  playerAttackCount = 0,
 }) => {
   if (!isOpen) return null;
 
@@ -1291,7 +1355,9 @@ export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
                 {battleOutcome === 'victory'
                   ? '🏆 انتصار ساحق! تم القضاء على وحش الأعماق ومات في الأعماق!'
                   : battleOutcome === 'defeat'
-                  ? '💀 تحطمت جميع السفن تحت هجمات وحش الأعماق!'
+                  ? '💀 تحطمت جميع السفن — يختفي وحش الأعماق في البحر!'
+                  : playerAttackCount < 2
+                  ? `🛡️ وحش الأعماق لا يهاجم السفن بعد — هاجمه هجمتين (${playerAttackCount}/2) ليبدأ الهجوم!`
                   : monsterStrike
                   ? `🌊 يضرب الوحش [${monsterStrike.shipName}] بيديه (-${monsterStrike.damage.toLocaleString('en-US')})!`
                   : '⚔️ يتقدم الوحش أمام سفنك ويهاجمها — اقصفه بالأسلحة من الأسفل!'}
@@ -1406,7 +1472,7 @@ export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
             }}
           >
             {MONSTER_WEAPON_OPTIONS.map((w) => {
-              const qty = weapons[w.key] !== undefined ? weapons[w.key] : (weapons[w.legacyKey] ?? 0);
+              const qty = getMonsterWeaponQty(weapons, w.key, w.legacyKey);
               const isDisabled = qty <= 0;
               const tribePts = MONSTER_WEAPON_CONTRIBUTION_POINTS[w.key] || 0;
               return (
@@ -1518,9 +1584,9 @@ export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
                 <div style={{ fontSize: '30px', fontWeight: '900', color: '#fde047' }}>
                   🏆 تم القضاء على وحش الأعماق (المستوى {monsterLevel})!
                 </div>
-                {lastRewards && (
+                {lastRewards && lastRewards.exp > 0 && (
                   <div style={{ fontSize: '20px', fontWeight: '900', color: '#86efac' }}>
-                    المكافآت: +{lastRewards.gold.toLocaleString('en-US')} 🪙 ذهب • +{lastRewards.gems.toLocaleString('en-US')} 💎 جوهرة • +{lastRewards.exp.toLocaleString('en-US')} XP
+                    نقاط الخبرة: +{lastRewards.exp.toLocaleString('en-US')} XP
                   </div>
                 )}
                 <button

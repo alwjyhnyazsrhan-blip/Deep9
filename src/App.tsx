@@ -3427,6 +3427,23 @@ export default function App() {
     portDestroyed,
     tribeId,
     showToast,
+    onWeaponConsumed: ({ nextWeapons }) => {
+      weaponsRef.current = nextWeapons;
+      if (lastDbData.current) {
+        lastDbData.current = {
+          ...lastDbData.current,
+          weapons: nextWeapons,
+        };
+      }
+      const uid = auth.currentUser?.uid;
+      if (uid && isLoadedFromFirebase.current && !isDeletingAccount.current && !isSessionTerminated.current) {
+        void runSerializedUserDocOp(uid, () =>
+          upsertUserDoc(uid, { weapons: nextWeapons }, { mustExist: true })
+        ).catch((err) => {
+          console.error('[Supabase DeepSeaMonster Weapon Consume Save Error]:', err);
+        });
+      }
+    },
     onMonsterWeaponContribution: ({ weaponKey, weaponName, damage, pointsEarned, isKill }) => {
       const activeTribeId = (tribeIdRef.current || '').trim();
       const attackerUid = auth.currentUser?.uid || '';
@@ -3500,32 +3517,26 @@ export default function App() {
         });
     },
     onMonsterDefeated: (defeatedLvl, rewards) => {
-      const nextGold = goldRef.current + rewards.gold;
-      const nextGems = gemsRef.current + rewards.gems;
-      goldRef.current = nextGold;
-      gemsRef.current = nextGems;
-      setGold(nextGold);
-      setGems(nextGems);
-      setExp((prev) => prev + rewards.exp);
+      if (rewards.exp > 0) {
+        setExp((prev) => prev + rewards.exp);
+      }
       setSeaMonsterLevel(defeatedLvl + 1);
 
       showToast(
-        `🏆 قضيت على وحش الأعماق (المستوى ${defeatedLvl})! ربحت +${rewards.gold.toLocaleString('en-US')} 🪙 ذهب و +${rewards.gems.toLocaleString('en-US')} 💎 جوهرة!`,
+        `🏆 قضيت على وحش الأعماق (المستوى ${defeatedLvl})!`,
         'success'
       );
       sendSecureChatMessage(
         'وحش الأعماق 🌊',
         '🏆',
-        `🏆 أسقط القبطان @${username} وحش الأعماق الأسطوري (المستوى ${defeatedLvl}) بأسلحته البحرية وحصد غنائم المعركة!`
+        `🏆 أسقط القبطان @${username} وحش الأعماق الأسطوري (المستوى ${defeatedLvl}) بأسلحته البحرية!`
       );
 
-      if (auth.currentUser) {
+      if (auth.currentUser && rewards.exp > 0) {
         const uid = auth.currentUser.uid;
         void runSerializedUserDocOp(uid, () =>
           upsertUserDoc(uid, {}, {
             increments: {
-              gold: rewards.gold,
-              gems: rewards.gems,
               exp: rewards.exp,
             },
           })
@@ -3535,7 +3546,7 @@ export default function App() {
       }
     },
     onAllShipsDestroyed: () => {
-      showToast('💀 دمر وحش الأعماق جميع سفن أسطولك! عد للميناء لإصلاحها.', 'error');
+      showToast('💀 دمر وحش الأعماق جميع سفن أسطولك واختفى! عد للميناء لإصلاحها.', 'error');
     },
   });
 
@@ -19105,6 +19116,7 @@ export default function App() {
         onFireWeapon={seaMonsterBattle.handleFireWeapon}
         hasTribe={seaMonsterBattle.hasTribe}
         sessionTribePoints={seaMonsterBattle.sessionTribePoints}
+        playerAttackCount={seaMonsterBattle.playerAttackCount}
       />
 
       <ProfileAvatarModal
