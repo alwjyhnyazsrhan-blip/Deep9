@@ -1402,8 +1402,6 @@ export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
                   ? '🏆 انتصار ساحق! تم القضاء على وحش الأعماق ومات في الأعماق!'
                   : battleOutcome === 'defeat'
                   ? '💀 تحطمت جميع السفن — يختفي وحش الأعماق في البحر!'
-                  : playerAttackCount < 2
-                  ? `🛡️ وحش الأعماق لا يهاجم السفن بعد — هاجمه هجمتين (${playerAttackCount}/2) ليبدأ الهجوم!`
                   : monsterStrike
                   ? `🌊 يضرب الوحش [${monsterStrike.shipName}] بيديه (-${monsterStrike.damage.toLocaleString('en-US')})!`
                   : '⚔️ يتقدم الوحش أمام سفنك ويهاجمها — اقصفه بالأسلحة من الأسفل!'}
