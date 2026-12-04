@@ -788,6 +788,7 @@ export default function App() {
 
   // --- Active Tab ---
   const [activeTab, setActiveTab] = useState<'harbor' | 'battle' | 'shop' | 'tribes' | 'chat' | 'leaderboard' | 'reports' | 'settings' | 'inventory' | 'warehouse' | 'friends'>('harbor');
+  const [openTribeMonsterOnEntry, setOpenTribeMonsterOnEntry] = useState<boolean>(false);
   const [inventoryInitialTab, setInventoryInitialTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>('crew');
   const [inventoryTabTrigger, setInventoryTabTrigger] = useState<number>(0);
   const [inventoryOnlyPokedex, setInventoryOnlyPokedex] = useState<boolean>(false);
@@ -2948,6 +2949,7 @@ export default function App() {
       '/assets/icon_storage_backpack.png',
       '/assets/icon_chat_bubble.png',
       '/assets/icon_settings_wheel.png',
+      '/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg',
       getHarborImageUrl(shipTowerLevel || 1),
       getHarborImageUrl(Math.min(35, (shipTowerLevel || 1) + 1)),
       getFishHouseImageUrl(fishStorageLevel || 1),
@@ -13616,7 +13618,11 @@ export default function App() {
       {/* ----------------- TRIBES TAB (القبائل والتحالفات - ملوك الأعماق) ----------------- */}
       {activeTab === 'tribes' && (
         <TribeView
-          onClose={() => setActiveTab('harbor')}
+          onClose={() => {
+            setOpenTribeMonsterOnEntry(false);
+            setActiveTab('harbor');
+          }}
+          initialManageTab={openTribeMonsterOnEntry ? 'monster' : 'info'}
           tribeId={tribeId}
           setTribeId={setTribeId}
           tribeName={tribeName}
@@ -18863,6 +18869,63 @@ export default function App() {
         onOpenChat={() => setActiveTab('chat')}
       />
 
+      {/* Floating Bottom-Right Sea Monster ("وحش الأعماق") Shortcut Icon on Own Harbor */}
+      {activeTab === 'harbor' &&
+        !inspectedPlayerShipVisit &&
+        !portDestroyed &&
+        !isAtomicBombActive &&
+        !showAtomicExplosion && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!tribeId) {
+                setOpenTribeMonsterOnEntry(false);
+                setActiveTab('tribes');
+                showToast('🐙 انضم إلى قبيلة أو أنشئ قبيلتك أولاً لمواجهة وحش الأعماق!', 'info');
+                return;
+              }
+              setOpenTribeMonsterOnEntry(true);
+              setActiveTab('tribes');
+            }}
+            title="وحش الأعماق"
+            aria-label="وحش الأعماق"
+            className="transition-transform duration-200 hover:scale-105 active:scale-95"
+            style={{
+              position: 'fixed',
+              right: '24px',
+              bottom: 'calc(var(--bottom-nav-height) + 22px)',
+              width: '176px',
+              height: '176px',
+              padding: 0,
+              borderRadius: '50%',
+              border: '3px solid rgba(250, 204, 21, 0.95)',
+              background: '#061a38',
+              boxShadow: '0 10px 26px rgba(0, 0, 0, 0.85), 0 0 22px rgba(56, 189, 248, 0.45)',
+              overflow: 'hidden',
+              cursor: 'pointer',
+              zIndex: 15,
+              display: 'block',
+            }}
+          >
+            <img
+              src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
+              alt="وحش الأعماق"
+              width={176}
+              height={176}
+              loading="eager"
+              decoding="async"
+              draggable={false}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                display: 'block',
+                pointerEvents: 'none',
+              }}
+            />
+          </button>
+        )}
+
       <ProfileAvatarModal
         isOpen={showProfileAvatarModal}
         currentAvatar={avatar}
@@ -19167,7 +19230,10 @@ export default function App() {
         {/* 1. تحالف الأعماق (Alliance / Tribe) */}
         <div 
           className={`nav-item nav-item-clan ${activeTab === 'tribes' ? 'active' : ''}`} 
-          onClick={() => setActiveTab('tribes')} 
+          onClick={() => {
+            setOpenTribeMonsterOnEntry(false);
+            setActiveTab('tribes');
+          }} 
           title="تحالف الأعماق"
         >
           <img 

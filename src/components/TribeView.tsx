@@ -869,6 +869,7 @@ interface TribeViewProps {
   weapons?: Record<string, number>;
   setWeapons?: React.Dispatch<React.SetStateAction<Record<string, number>>>;
   playerExp?: number;
+  initialManageTab?: TribeManageTab;
 }
 
 type TribeScreenMode = 'menu' | 'create' | 'join' | 'invitations' | 'manage' | 'donations' | 'levels';
@@ -903,10 +904,11 @@ export default function TribeView({
   weapons = {},
   setWeapons,
   playerExp = 0,
+  initialManageTab = 'info',
 }: TribeViewProps) {
   const hasJoinedTribe = Boolean(tribeId && tribeId.trim().length > 0);
   const [screenMode, setScreenMode] = useState<TribeScreenMode>(() => (hasJoinedTribe ? 'manage' : 'menu'));
-  const [manageTab, setManageTab] = useState<TribeManageTab>('info');
+  const [manageTab, setManageTab] = useState<TribeManageTab>(() => initialManageTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [tribeSearchQuery, setTribeSearchQuery] = useState('');
   const [inviteSearchQuery, setInviteSearchQuery] = useState('');
@@ -1024,6 +1026,13 @@ export default function TribeView({
       setScreenMode('menu');
     }
   }, [hasJoinedTribe, screenMode]);
+
+  useEffect(() => {
+    if (hasJoinedTribe && initialManageTab === 'monster') {
+      setScreenMode('manage');
+      setManageTab('monster');
+    }
+  }, [hasJoinedTribe, initialManageTab]);
 
   useEffect(() => {
     if (!monsterCooldownUntil || monsterCooldownUntil <= Date.now()) {
@@ -3296,24 +3305,35 @@ export default function TribeView({
                     <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                       <div
                         style={{
-                          width: '86px',
-                          height: '86px',
-                          borderRadius: '18px',
-                          border: '2.5px solid #e879f9',
-                          background: 'linear-gradient(180deg, #3b0764 0%, #1e1b4b 100%)',
+                          width: '92px',
+                          height: '92px',
+                          borderRadius: '50%',
+                          border: '2.5px solid #facc15',
+                          background: 'linear-gradient(180deg, #0c4a6e 0%, #082f49 100%)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontSize: '52px',
+                          overflow: 'hidden',
                           transform: isMonsterHitAnimating ? 'scale(0.9) rotate(-6deg)' : 'scale(1)',
                           transition: 'transform 0.16s ease',
                           boxShadow: isMonsterHitAnimating
                             ? '0 0 26px rgba(239, 68, 68, 0.9)'
-                            : '0 6px 16px rgba(0,0,0,0.7)',
+                            : '0 6px 18px rgba(0,0,0,0.8), 0 0 14px rgba(56, 189, 248, 0.35)',
                           flexShrink: 0,
                         }}
                       >
-                        {currentTribeMonster.icon}
+                        <img
+                          src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
+                          alt="وحش الأعماق"
+                          width={92}
+                          height={92}
+                          style={{
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'cover',
+                            display: 'block',
+                          }}
+                        />
                       </div>
                       <div>
                         <div style={{ fontSize: '29px', fontWeight: '900', color: '#f5d0fe' }}>
