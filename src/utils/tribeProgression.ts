@@ -198,11 +198,7 @@ export interface TribeMonsterState {
 }
 
 const MONSTER_ROSTER: Array<{ name: string; icon: string }> = [
-  { name: 'كراكن الأعماق المظلمة', icon: '🐙' },
-  { name: 'أفعى الخنادق السحيقة', icon: '🐍' },
-  { name: 'قرش البحار المدرع', icon: '🦈' },
-  { name: 'تنين المحيط الأسطوري', icon: '🐉' },
-  { name: 'حبار العواصف العملاق', icon: '🦑' },
+  { name: 'وحش الأعماق', icon: '🐙' },
 ];
 
 const emptyWeaponCounts = (): TribeMonsterWeaponCounts => ({
@@ -279,8 +275,8 @@ export const normalizeTribeMonster = (rawMonster: any): TribeMonsterState => {
   const hp = Math.max(0, Math.min(maxHp, typeof rawMonster.hp === 'number' ? rawMonster.hp : maxHp));
   return {
     level: lvl,
-    name: rawMonster.name || template.name,
-    icon: rawMonster.icon || template.icon,
+    name: template.name,
+    icon: template.icon,
     hp: hp === 0 ? maxHp : hp,
     maxHp,
     defeatsCount: Math.max(0, Number(rawMonster.defeatsCount) || 0),

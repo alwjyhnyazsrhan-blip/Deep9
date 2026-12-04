@@ -166,6 +166,8 @@ export interface UseDeepSeaMonsterBattleParams {
     pointsEarned: number;
     isKill: boolean;
   }) => void;
+  onMonsterStrike?: (strike: MonsterShipStrikeState) => void;
+  sharedMonster?: { level: number; hp: number; maxHp: number } | null;
 }
 
 export const getMonsterWeaponQty = (
@@ -206,6 +208,8 @@ export function useDeepSeaMonsterBattle({
   tribeId,
   onWeaponConsumed,
   onMonsterWeaponContribution,
+  onMonsterStrike,
+  sharedMonster = null,
 }: UseDeepSeaMonsterBattleParams) {
   // Snapshot the active encounter level ONLY when the battle opens so defeating
   // the monster and incrementing monsterLevel in parent never respawns a new boss mid-victory.
@@ -252,6 +256,8 @@ export function useDeepSeaMonsterBattle({
   onWeaponConsumedRef.current = onWeaponConsumed;
   const onMonsterWeaponContributionRef = useRef(onMonsterWeaponContribution);
   onMonsterWeaponContributionRef.current = onMonsterWeaponContribution;
+  const onMonsterStrikeRef = useRef(onMonsterStrike);
+  onMonsterStrikeRef.current = onMonsterStrike;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -301,11 +307,11 @@ export function useDeepSeaMonsterBattle({
 
     if (!wasOpen && isOpen) {
       clearAllScheduledTimers();
-      const activeLevel = monsterLevel;
+      const activeLevel = sharedMonster ? sharedMonster.level : monsterLevel;
       encounterLevelRef.current = activeLevel;
       setEncounterLevel(activeLevel);
 
-      const nextMax = 1_100_000;
+      const nextMax = sharedMonster && sharedMonster.hp > 0 ? Math.min(1_100_000, sharedMonster.hp) : 1_100_000;
       monsterHpRef.current = nextMax;
       setMonsterHp(nextMax);
       battleOutcomeRef.current = 'active';
@@ -336,7 +342,45 @@ export function useDeepSeaMonsterBattle({
         })
       );
     }
-  }, [isOpen, monsterLevel, clearAllScheduledTimers]);
+  }, [isOpen, monsterLevel, sharedMonster, clearAllScheduledTimers]);
+
+  // Keep open Harbor Deep Sea Monster HP/level synchronized with shared Tribe Monster state
+  useEffect(() => {
+    if (!isOpen || !sharedMonster || battleOutcome !== 'active' || battleOutcomeRef.current !== 'active') return;
+
+    if (sharedMonster.level > encounterLevelRef.current) {
+      battleOutcomeRef.current = 'victory';
+      setBattleOutcome('victory');
+      monsterHpRef.current = 0;
+      setMonsterHp(0);
+      setMonsterAction('dying');
+      setMonsterStrike(null);
+      playWaterPlungeSound();
+      const pos = monsterPosRef.current;
+      window.dispatchEvent(
+        new CustomEvent('spawn-pirate-particles', {
+          detail: { x: pos.x, y: pos.y + 4, type: 'water-splash', count: 36 },
+        })
+      );
+      const defeatedLvl = encounterLevelRef.current;
+      const rewards: MonsterRewards = {
+        gold: 0,
+        gems: 0,
+        exp: 500 * defeatedLvl,
+      };
+      setLastRewards(rewards);
+      onMonsterDefeatedRef.current(defeatedLvl, rewards);
+      scheduleTimer(() => {
+        setShowOutcomeModal(true);
+      }, 1250);
+      return;
+    }
+
+    if (sharedMonster.level === encounterLevelRef.current && sharedMonster.hp < monsterHpRef.current) {
+      monsterHpRef.current = sharedMonster.hp;
+      setMonsterHp(sharedMonster.hp);
+    }
+  }, [isOpen, battleOutcome, sharedMonster, scheduleTimer]);
 
   // Real-time in-harbor walking + wind-up + hand-claw strike loop (starts ONLY after player lands 2 attacks!)
   useEffect(() => {
@@ -449,8 +493,7 @@ export function useDeepSeaMonsterBattle({
           const freshBow = getShipBowCoords(normTarget);
           setMonsterFacing(freshBow.bowX <= monsterPosRef.current.x ? -1 : 1);
           // Phase 2: Aggressive two-handed claw slam directly onto the ship's bow!
-          setMonsterAction('strike');
-          setMonsterStrike({
+          const strikePayload: MonsterShipStrikeState = {
             id: Date.now(),
             shipId: normTarget.id || expectedShipId,
             shipName: normTarget.name || `سفينة #${liveIdx + 1}`,
@@ -458,7 +501,10 @@ export function useDeepSeaMonsterBattle({
             shipY: freshBow.hullY,
             damage: strikeDamage,
             shipDestroyed,
-          });
+          };
+          setMonsterAction('strike');
+          setMonsterStrike(strikePayload);
+          onMonsterStrikeRef.current?.(strikePayload);
 
           playMediumRocketExplosionSound();
 

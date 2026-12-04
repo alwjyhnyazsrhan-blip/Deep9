@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { supabase, OperationType, handleSupabaseError } from './supabase';
 import {
   generateUuid,
@@ -84,6 +84,7 @@ import {
   getTribeMaxMembers,
   getTribeLevelFromPower,
   createTribeMonster,
+  normalizeTribeMonster,
   applyMonsterAttackToState,
   TRIBE_PVP_POINTS,
 } from './utils/tribeProgression';
@@ -1607,6 +1608,259 @@ export default function App() {
     });
 
     return pointsEarned;
+  };
+
+  const lastMonsterTribeNoticeAtRef = useRef<number>(0);
+
+  const triggerMonsterTribeCounterattack = (params: {
+    monsterLevel: number;
+    monsterName?: string;
+    damage?: number;
+    source: 'harbor' | 'tribe';
+    includeSelfInHarbor?: boolean;
+  }) => {
+    const activeTribeId = (tribeIdRef.current || '').trim();
+    if (!activeTribeId) return;
+
+    const activeTribe = tribesRef.current.find((t) => t.id === activeTribeId);
+    const activeUser = auth.currentUser || currentUser;
+    const currentUid = activeUser?.uid || '';
+    if (!currentUid) return;
+
+    const selfIdSet = new Set([currentUid, ...myAliasUids].filter(Boolean));
+    const safeDamage = Math.max(1000, Number(params.damage) || 10_000);
+    const resolvedMonsterName = params.monsterName || 'وحش الأعماق';
+    const actorName = getEffectiveUsername() || username || 'قبطان';
+    const nowTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const nowIso = new Date().toISOString();
+
+    // Damage the local player's own active ship when triggered from Tribe Monster arena
+    if (params.includeSelfInHarbor) {
+      const liveShips = Array.isArray(shipsRef.current) ? [...shipsRef.current] : [];
+      const firstLivingIdx = liveShips.findIndex((s: any) => {
+        if (s?.exists === false) return false;
+        const norm = normalizeShipEnergyToCargo(s, false);
+        const maxH = getShipMaxHeart(norm);
+        const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
+        return curH > 0;
+      });
+
+      if (firstLivingIdx >= 0) {
+        let hitShipName = 'سفينة الأسطول';
+        let shipDestroyed = false;
+        const updatedSelfShips = liveShips.map((s: any, idx: number) => {
+          const norm = normalizeShipEnergyToCargo(s, false);
+          if (idx !== firstLivingIdx) return norm;
+          hitShipName = norm.name || hitShipName;
+          const maxH = getShipMaxHeart(norm);
+          const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
+          const newH = Math.max(0, curH - safeDamage);
+          shipDestroyed = newH <= 0;
+          return {
+            ...norm,
+            maxHeart: maxH,
+            heart: newH,
+            energySyncedToCargo: true,
+            ...(shipDestroyed ? { moving: false, status: 'docked' as const } : {}),
+          };
+        });
+
+        shipsRef.current = updatedSelfShips;
+        setShips(updatedSelfShips);
+
+        const selfReportId = `monster_tribe_self_${Date.now()}`;
+        const selfReport = {
+          id: selfReportId,
+          opponent: 'وحش الأعماق 🌊',
+          opponentName: 'وحش الأعماق 🌊',
+          opponentAvatar: '🐙',
+          type: 'defense' as const,
+          result: 'defeat' as const,
+          isVictory: false,
+          goldChange: 0,
+          time: nowTime,
+          date: nowIso,
+          title: shipDestroyed
+            ? '🐙🔥 أغرق وحش القبيلة إحدى سفنك بهجوم انتقامي!'
+            : '🐙 هجوم انتقامي من وحش الأعماق على جميع أعضاء القبيلة!',
+          log: [
+            `🐙 هاجم ${resolvedMonsterName} جميع أعضاء قبيلة [${activeTribe?.name || tribeName || 'القبيلة'}] رداً على هجوم القبيلة!`,
+            `💥 أصاب الوحش سفينتك (${hitShipName}) وألحق بها ضرر ${safeDamage.toLocaleString('en-US')} طاقة${shipDestroyed ? ' وتوقفت عن الإبحار!' : '!'}`,
+          ],
+        };
+
+        const selfLog: AttackLogItem = {
+          id: `mon_self_${Date.now()}`,
+          attackerId: currentUid,
+          attackerName: 'وحش الأعماق 🌊',
+          attackerAvatar: '🐙',
+          attackerLevel: params.monsterLevel || 1,
+          time: nowTime,
+          title: 'هجوم وحش الأعماق على القبيلة 🐙',
+          description: `هاجم ${resolvedMonsterName} جميع أعضاء القبيلة وألحق ضرر ${safeDamage.toLocaleString('en-US')} طاقة بسفينتك (${hitShipName})!`,
+          goldLooted: 0,
+          shipsDamaged: 1,
+          isAvenged: false,
+          date: nowIso,
+        };
+
+        const prevReports = Array.isArray(latestUserStateRef.current?.battleReports)
+          ? latestUserStateRef.current.battleReports
+          : battleReports;
+        const nextReports = [selfReport, ...prevReports.slice(0, 29)];
+
+        const prevLogs = Array.isArray(latestUserStateRef.current?.attackLogs)
+          ? latestUserStateRef.current.attackLogs
+          : attackLogs;
+        const nextLogs = [selfLog, ...prevLogs.slice(0, 29)];
+
+        setBattleReports(nextReports);
+        setAttackLogs(nextLogs);
+
+        latestUserStateRef.current = {
+          ...latestUserStateRef.current,
+          ships: updatedSelfShips,
+          battleReports: nextReports,
+          attackLogs: nextLogs,
+        };
+        if (lastDbData.current) {
+          lastDbData.current = {
+            ...lastDbData.current,
+            ships: updatedSelfShips.map((s: any) => ({ ...s, moving: false })),
+            battleReports: nextReports,
+            attackLogs: nextLogs,
+          };
+        }
+
+        if (isLoadedFromFirebase.current && !isDeletingAccount.current && !isSessionTerminated.current) {
+          void runSerializedUserDocOp(currentUid, () =>
+            upsertUserDoc(
+              currentUid,
+              {
+                ships: updatedSelfShips,
+                battleReports: nextReports,
+                attackLogs: nextLogs,
+                updatedAt: nowIso,
+              },
+              { mustExist: true }
+            )
+          ).catch((err) => {
+            console.error('[Supabase Monster Tribe Self Damage Save Error]:', err);
+          });
+        }
+      }
+    }
+
+    // Collect all OTHER real tribe member UIDs (both from tribe.members and realPlayers matching activeTribeId)
+    const targetMemberIds = new Set<string>();
+    const rawMembers = Array.isArray(activeTribe?.members) ? activeTribe.members : [];
+    rawMembers.forEach((rawId: any) => {
+      const canonical = resolveCanonicalUid(String(rawId || '').trim());
+      if (canonical && !canonical.startsWith('rival_') && !selfIdSet.has(canonical)) {
+        targetMemberIds.add(canonical);
+      }
+    });
+    realPlayersRef.current.forEach((p: any) => {
+      if (String(p?.tribeId || '').trim() !== activeTribeId) return;
+      const canonical = getTargetDefenderId(p);
+      if (canonical && !canonical.startsWith('rival_') && !selfIdSet.has(canonical)) {
+        targetMemberIds.add(canonical);
+      }
+    });
+
+    if (targetMemberIds.size === 0) return;
+
+    const targetIdsList = Array.from(targetMemberIds);
+    const damagePlanByMember = new Map<string, { targetShipId?: string; targetShipIdx: number }>();
+
+    // Determine each member's first living ship so both remote DB events and local realPlayers view stay consistent
+    targetIdsList.forEach((memberUid) => {
+      const playerObj = realPlayersRef.current.find(
+        (p) => getTargetDefenderId(p) === memberUid || p.id === memberUid || p.userId === memberUid
+      );
+      if (!playerObj) {
+        damagePlanByMember.set(memberUid, { targetShipIdx: 0 });
+        return;
+      }
+      const pShips = (playerObj.ships && Array.isArray(playerObj.ships) && playerObj.ships.length > 0)
+        ? playerObj.ships
+        : getInspectedPlayerShips(playerObj);
+      const livingIdx = pShips.findIndex((s: any) => {
+        if (s?.exists === false) return false;
+        const norm = normalizeShipEnergyToCargo(s, false);
+        const maxH = getShipMaxHeart(norm);
+        const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
+        return curH > 0;
+      });
+      if (livingIdx >= 0) {
+        damagePlanByMember.set(memberUid, {
+          targetShipId: pShips[livingIdx]?.id,
+          targetShipIdx: livingIdx,
+        });
+      }
+    });
+
+    // Update in-memory realPlayers / inspectedPlayer immediately so visiting teammates shows damaged ships
+    setRealPlayers((prev) =>
+      prev.map((p) => {
+        const canonical = getTargetDefenderId(p);
+        const plan = damagePlanByMember.get(canonical) || damagePlanByMember.get(String(p.id || '')) || damagePlanByMember.get(String(p.userId || ''));
+        if (!plan) return p;
+        return applyWeaponDamageToPlayerState(p, safeDamage, plan.targetShipId, plan.targetShipIdx, false);
+      })
+    );
+    setInspectedPlayer((prev: any) => {
+      if (!prev) return prev;
+      const canonical = getTargetDefenderId(prev);
+      const plan = damagePlanByMember.get(canonical);
+      if (!plan) return prev;
+      return applyWeaponDamageToPlayerState(prev, safeDamage, plan.targetShipId, plan.targetShipIdx, false);
+    });
+
+    // Dispatch PENDING harbor event to every other tribe member so their harbor applies -10,000 ship damage
+    targetIdsList.forEach((memberUid) => {
+      const playerObj = realPlayersRef.current.find(
+        (p) => getTargetDefenderId(p) === memberUid || p.id === memberUid || p.userId === memberUid
+      );
+      const targetName =
+        resolveRealUsername(playerObj?.username, playerObj?.name, extractEmailUsername(playerObj?.email)) || '';
+      const targetEmail = (playerObj?.email || '').toLowerCase().trim();
+      const plan = damagePlanByMember.get(memberUid);
+
+      void insertHarborEvent({
+        type: 'MONSTER_TRIBE_ATTACK',
+        attackerId: currentUid,
+        attackerName: 'وحش الأعماق 🌊',
+        attackerAvatar: '🐙',
+        defenderId: memberUid,
+        payload: {
+          damage: safeDamage,
+          monsterLevel: params.monsterLevel || 1,
+          monsterName: resolvedMonsterName,
+          triggeredByUid: currentUid,
+          triggeredByName: actorName,
+          tribeId: activeTribeId,
+          tribeName: activeTribe?.name || tribeName || '',
+          source: params.source,
+          ...(plan?.targetShipId ? { targetShipId: plan.targetShipId } : {}),
+          ...(typeof plan?.targetShipIdx === 'number' ? { targetShipIndex: plan.targetShipIdx } : {}),
+          ...(targetName ? { targetName } : {}),
+          ...(targetEmail ? { targetEmail } : {}),
+        },
+        status: 'PENDING',
+      }).catch((err) => {
+        console.error('[Supabase Monster Tribe Attack Dispatch Error]:', err);
+      });
+    });
+
+    const nowMs = Date.now();
+    if (nowMs - lastMonsterTribeNoticeAtRef.current >= 8000) {
+      lastMonsterTribeNoticeAtRef.current = nowMs;
+      showToast(
+        `🐙 هاجم ${resolvedMonsterName} سفن جميع أعضاء القبيلة (${targetIdsList.length + 1} أعضاء) بضرر -${safeDamage.toLocaleString('en-US')} طاقة!`,
+        'warning'
+      );
+    }
   };
 
   const handleLaunchSmallRocket = (targetShipOverride?: any) => {
@@ -3415,6 +3669,14 @@ export default function App() {
 
   const harborMonsterContribQueueRef = useRef<Promise<void>>(Promise.resolve());
 
+  const activeTribeMonsterState = useMemo(() => {
+    const tid = (tribeId || '').trim();
+    if (!tid) return null;
+    const found = tribes.find((t) => t.id === tid);
+    if (!found) return null;
+    return normalizeTribeMonster(found.monster);
+  }, [tribes, tribeId]);
+
   const seaMonsterBattle = useDeepSeaMonsterBattle({
     isOpen: isSeaMonsterBattleOpen && activeTab === 'harbor' && !inspectedPlayerShipVisit && !portDestroyed,
     onClose: () => setIsSeaMonsterBattleOpen(false),
@@ -3423,7 +3685,8 @@ export default function App() {
     weapons,
     setWeapons,
     ownHarborLayout,
-    monsterLevel: seaMonsterLevel,
+    monsterLevel: activeTribeMonsterState ? activeTribeMonsterState.level : seaMonsterLevel,
+    sharedMonster: activeTribeMonsterState,
     portDestroyed,
     tribeId,
     showToast,
@@ -3475,7 +3738,7 @@ export default function App() {
             weaponLabel: weaponName,
             damage,
             pointsEarned,
-            applyHpDamage: false,
+            applyHpDamage: true,
             isKillOverride: isKill,
           });
           const curDonations = Math.max(0, Number(t.donations) || 0);
@@ -3505,7 +3768,7 @@ export default function App() {
             weaponLabel: weaponName,
             damage,
             pointsEarned,
-            applyHpDamage: false,
+            applyHpDamage: true,
             isKillOverride: isKill,
           });
           if (updatedTribe) {
@@ -3515,6 +3778,9 @@ export default function App() {
         .catch((err) => {
           console.error('[Supabase Tribe Monster Contribution Error]:', err);
         });
+    },
+    onMonsterStrike: (strike) => {
+      // Solo harbor battle: monster attacks local player only (no tribe broadcast)
     },
     onMonsterDefeated: (defeatedLvl, rewards) => {
       if (rewards.exp > 0) {
@@ -5674,6 +5940,120 @@ export default function App() {
             });
 
             showToast(`🚨 هجوم معادٍ! هاجم القبطان @${attackerName} ميناءك بـ ${wMeta.title}!`, 'error');
+          } else if (ev.type === 'MONSTER_TRIBE_ATTACK') {
+            const dmg = typeof ev.payload?.damage === 'number' && ev.payload.damage > 0 ? ev.payload.damage : 10000;
+            const monsterName = ev.payload?.monsterName || 'وحش الأعماق';
+            const triggeredBy = ev.payload?.triggeredByName || '';
+            const attackerAvatar = ev.attackerAvatar || '🐙';
+            const attackerName = ev.attackerName || 'وحش الأعماق 🌊';
+
+            const firstLivingIdx = workingShips.findIndex((s: any) => {
+              if (s?.exists === false) return false;
+              const norm = normalizeShipEnergyToCargo(s, false);
+              const maxH = getShipMaxHeart(norm);
+              const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
+              return curH > 0;
+            });
+
+            let hitShipName = 'سفينة الأسطول';
+            let impactX = '45%';
+            let impactY = '49%';
+            let shipDestroyed = false;
+
+            if (firstLivingIdx >= 0) {
+              const targetCandidate = normalizeShipEnergyToCargo(workingShips[firstLivingIdx], false);
+              hitShipName = targetCandidate.name || hitShipName;
+              const fallbackPos = (targetCandidate.id && docks[targetCandidate.id]) || { l: '45%', t: '49%' };
+              impactX = (typeof targetCandidate.left === 'string' && targetCandidate.left.includes('%'))
+                ? targetCandidate.left
+                : fallbackPos.l;
+              impactY = (typeof targetCandidate.top === 'string' && targetCandidate.top.includes('%'))
+                ? targetCandidate.top
+                : fallbackPos.t;
+
+              workingShips = workingShips.map((s: any, idx: number) => {
+                const norm = normalizeShipEnergyToCargo(s, false);
+                if (idx !== firstLivingIdx) return norm;
+                const maxH = getShipMaxHeart(norm);
+                const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
+                const newH = Math.max(0, curH - dmg);
+                shipDestroyed = newH <= 0;
+                return {
+                  ...norm,
+                  maxHeart: maxH,
+                  heart: newH,
+                  energySyncedToCargo: true,
+                  ...(shipDestroyed ? { moving: false, status: 'docked' as const } : {}),
+                };
+              });
+              shipsChanged = true;
+            }
+
+            const newMonsterReport = {
+              id: `monster_tribe_${evId}`,
+              opponent: attackerName,
+              opponentName: attackerName,
+              opponentAvatar: attackerAvatar,
+              type: 'defense',
+              result: 'defeat',
+              isVictory: false,
+              goldChange: 0,
+              time: nowTime,
+              date: new Date().toISOString(),
+              title: shipDestroyed
+                ? '🐙🔥 أغرق وحش الأعماق إحدى سفنك بهجوم القبيلة!'
+                : '🐙 هجوم انتقامي من وحش الأعماق على القبيلة!',
+              log: [
+                `🐙 هاجم ${monsterName} جميع أعضاء القبيلة${triggeredBy ? ` رداً على هجوم القبطان @${triggeredBy}` : ''}!`,
+                firstLivingIdx >= 0
+                  ? `💥 أصاب الوحش سفينتك (${hitShipName}) وألحق بها ضرر ${dmg.toLocaleString('en-US')} من الطاقة${shipDestroyed ? ' وتوقفت عن الإبحار!' : '!'}`
+                  : '⚠️ استهدف الوحش ميناءك أثناء غياب سفن نشطة.',
+              ],
+            };
+            workingReports = [newMonsterReport, ...workingReports.filter((r: any) => r.id !== newMonsterReport.id).slice(0, 29)];
+            reportsChanged = true;
+
+            const newMonsterLog: AttackLogItem = {
+              id: 'mon_' + evId,
+              attackerId: ev.attackerId || '',
+              attackerName,
+              attackerAvatar,
+              attackerLevel: ev.payload?.monsterLevel || 1,
+              time: nowTime,
+              title: 'هجوم وحش الأعماق على القبيلة 🐙',
+              description: firstLivingIdx >= 0
+                ? `هاجم ${monsterName} جميع أعضاء القبيلة${triggeredBy ? ` بعد هجوم @${triggeredBy}` : ''} وألحق ضرر ${dmg.toLocaleString('en-US')} طاقة بسفينتك (${hitShipName})!`
+                : `هاجم ${monsterName} جميع أعضاء القبيلة${triggeredBy ? ` بعد هجوم @${triggeredBy}` : ''}!`,
+              goldLooted: 0,
+              shipsDamaged: firstLivingIdx >= 0 ? 1 : 0,
+              isAvenged: false,
+              date: new Date().toISOString(),
+            };
+            workingAttackLogs = [newMonsterLog, ...workingAttackLogs.filter((a: any) => a.id !== newMonsterLog.id).slice(0, 29)];
+            attackLogsChanged = true;
+
+            if (firstLivingIdx >= 0) {
+              playHarborAttackVisual({ type: 'ROCKET_LARGE', targetX: impactX, targetY: impactY, damage: dmg });
+            }
+
+            setIncomingAttackAlert({
+              id: evId,
+              attackerId: ev.attackerId || '',
+              attackerName,
+              attackerAvatar,
+              weaponTitle: 'هجوم وحش الأعماق على القبيلة',
+              weaponIcon: '🐙',
+              summary: firstLivingIdx >= 0
+                ? `استهدف الوحش (${hitShipName}) بضرر -${dmg.toLocaleString('en-US')} طاقة!`
+                : 'هاجم وحش الأعماق جميع سفن أعضاء القبيلة!',
+              damage: dmg,
+              time: nowTime,
+            });
+
+            showToast(
+              `🐙 هاجم ${monsterName} جميع أعضاء القبيلة وأصاب سفينتك (${hitShipName}) بضرر -${dmg.toLocaleString('en-US')} طاقة!`,
+              'error'
+            );
           } else if (ev.type === 'DISABLE_DEFENSE') {
             const attackerId = ev.attackerId || '';
             const attackerName = resolveRealUsername(ev.attackerName, realPlayersRef.current.find(p => p.id === attackerId || p.userId === attackerId)?.username) || '';
@@ -13825,6 +14205,32 @@ export default function App() {
           weapons={weapons}
           setWeapons={setWeapons}
           playerExp={exp}
+          onTribeMonsterCounterattack={(info) => {
+            triggerMonsterTribeCounterattack({
+              monsterLevel: info.monsterLevel,
+              monsterName: info.monsterName,
+              damage: info.damage,
+              source: 'tribe',
+              includeSelfInHarbor: true,
+            });
+          }}
+          onMonsterXpEarned={(xpGain) => {
+            if (xpGain > 0) {
+              setExp((prev) => prev + xpGain);
+            }
+          }}
+          onOpenHarborMonsterBattle={() => {
+            const hasLivingShip = shipsRef.current.some(
+              (s) => s?.exists !== false && (typeof s.heart !== 'number' || s.heart > 0)
+            );
+            if (!hasLivingShip) {
+              showToast('⚠️ جميع سفن أسطولك مدمرة حالياً! قم بإصلاحها أولاً لمواجهة وحش الأعماق.', 'error');
+              return;
+            }
+            setOpenTribeMonsterOnEntry(false);
+            setActiveTab('harbor');
+            setIsSeaMonsterBattleOpen(true);
+          }}
         />
       )}
 

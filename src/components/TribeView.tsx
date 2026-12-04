@@ -884,6 +884,14 @@ interface TribeViewProps {
   setWeapons?: React.Dispatch<React.SetStateAction<Record<string, number>>>;
   playerExp?: number;
   initialManageTab?: TribeManageTab;
+  onTribeMonsterCounterattack?: (info: {
+    monsterLevel: number;
+    monsterName: string;
+    damage: number;
+    attacksCount: number;
+  }) => void;
+  onOpenHarborMonsterBattle?: () => void;
+  onMonsterXpEarned?: (xp: number) => void;
 }
 
 type TribeScreenMode = 'menu' | 'create' | 'join' | 'invitations' | 'manage' | 'donations' | 'levels';
@@ -919,6 +927,9 @@ export default function TribeView({
   setWeapons,
   playerExp = 0,
   initialManageTab = 'info',
+  onTribeMonsterCounterattack,
+  onOpenHarborMonsterBattle,
+  onMonsterXpEarned,
 }: TribeViewProps) {
   const hasJoinedTribe = Boolean(tribeId && tribeId.trim().length > 0);
   const [screenMode, setScreenMode] = useState<TribeScreenMode>(() => (hasJoinedTribe ? 'manage' : 'menu'));
@@ -942,10 +953,13 @@ export default function TribeView({
   const [tribeMessageInput, setTribeMessageInput] = useState('');
   const [isChatInputFocused, setIsChatInputFocused] = useState(false);
   const [tribeAnnouncements, setTribeAnnouncements] = useState<Array<{ id: string; sender: string; text: string; time: string }>>([]);
-  const [monsterCooldownUntil, setMonsterCooldownUntil] = useState<number>(0);
-  const [monsterCooldownSec, setMonsterCooldownSec] = useState<number>(0);
   const [isMonsterHitAnimating, setIsMonsterHitAnimating] = useState<boolean>(false);
   const [lastMonsterHitText, setLastMonsterHitText] = useState<string>('');
+  const monsterRetaliationHitsRef = useRef<number>(0);
+
+  useEffect(() => {
+    monsterRetaliationHitsRef.current = 0;
+  }, [tribeId]);
 
   useEffect(() => {
     if (!tribeId) {
@@ -1048,20 +1062,6 @@ export default function TribeView({
     }
   }, [hasJoinedTribe, initialManageTab]);
 
-  useEffect(() => {
-    if (!monsterCooldownUntil || monsterCooldownUntil <= Date.now()) {
-      setMonsterCooldownSec(0);
-      return;
-    }
-    const updateTick = () => {
-      const rem = Math.max(0, Math.ceil((monsterCooldownUntil - Date.now()) / 1000));
-      setMonsterCooldownSec(rem);
-    };
-    updateTick();
-    const timer = window.setInterval(updateTick, 500);
-    return () => window.clearInterval(timer);
-  }, [monsterCooldownUntil]);
-
   // Ensure default official tribe exists in Supabase directory if missing (runs once per mount / user change)
   const hasSeededOfficialRef = useRef(false);
   useEffect(() => {
@@ -1077,7 +1077,7 @@ export default function TribeView({
     const officialTribe = {
       id: 'official_depth_kings',
       name: 'ملوك الأعماق',
-      description: 'قبيلة ملوك الأعماق الرسمية • تعاونوا لصيد وحش القبيلة ورفع القوة',
+      description: 'قبيلة ملوك الأعماق الرسمية • تعاونوا لصيد وحش الأعماق ورفع القوة',
       emblem: '👑',
       leaderId: 'official',
       leaderName: 'ملوك الأعماق',
@@ -1507,33 +1507,16 @@ export default function TribeView({
     }
   };
 
-  const fleetMonsterStrikeDamage = useMemo(() => {
-    const activeShipsCount = Math.max(1, ships.filter((s: any) => s?.exists !== false).length);
-    const totalShipPower = ships
-      .filter((s: any) => s?.exists !== false)
-      .reduce((sum: number, s: any) => sum + Math.max(10, Number(s?.power || 0) + Number(s?.level || 1) * 15), 0);
-    const playerLvl = Math.max(1, Math.floor(Math.sqrt(playerExp || 0) / 10) + 1);
-    return Math.max(3500, Math.round(totalShipPower * 20 + activeShipsCount * 650 + playerLvl * 150));
-  }, [ships, playerExp]);
-
-  const handleAttackTribeMonster = async (attackMode: MonsterAttackWeaponKey) => {
+  const handleAttackTribeMonster = async (attackMode: Exclude<MonsterAttackWeaponKey, 'fleet'>) => {
     if (!currentTribe?.id) return;
 
-    let damage = fleetMonsterStrikeDamage;
-    let weaponLabel = MONSTER_WEAPON_ARABIC_LABELS[attackMode];
-    let pointsEarned = MONSTER_WEAPON_CONTRIBUTION_POINTS[attackMode];
-    let weaponField: Exclude<MonsterAttackWeaponKey, 'fleet'> | null = null;
-    let legacyWeaponField: string | null = null;
+    let damage = 1000;
+    const weaponLabel = MONSTER_WEAPON_ARABIC_LABELS[attackMode];
+    const pointsEarned = MONSTER_WEAPON_CONTRIBUTION_POINTS[attackMode];
+    let weaponField: Exclude<MonsterAttackWeaponKey, 'fleet'> = attackMode;
+    let legacyWeaponField = 'small_missile';
 
-    if (attackMode === 'fleet') {
-      const now = Date.now();
-      if (monsterCooldownUntil > now) {
-        const remSec = Math.max(1, Math.ceil((monsterCooldownUntil - now) / 1000));
-        if (showToast) showToast(`⏳ انتظر ${remSec} ثوانٍ قبل هجمة الأسطول التالية على وحش القبيلة!`, 'info');
-        return;
-      }
-      setMonsterCooldownUntil(now + 5000);
-    } else if (attackMode === 'smallRocket') {
+    if (attackMode === 'smallRocket') {
       const qty = weapons.smallRocket || weapons.small_missile || 0;
       if (qty < 1) {
         if (showToast) showToast('⚠️ لا تمتلك صاروخاً صغيراً في مخزن الأسلحة!', 'error');
@@ -1609,7 +1592,7 @@ export default function TribeView({
       applyHpDamage: true,
     });
 
-    const goldReward = isKill ? 25_000 * monster.level : 0;
+    const expReward = isKill ? 500 * monster.level : 0;
     const nowIso = new Date().toISOString();
     const prevDonations = Math.max(0, Number(currentTribe.donations) || 0);
     const nextDonations = prevDonations + pointsEarned;
@@ -1622,8 +1605,8 @@ export default function TribeView({
     );
     window.setTimeout(() => setIsMonsterHitAnimating(false), 550);
 
-    if (goldReward > 0) {
-      setGold((prev) => prev + goldReward);
+    if (expReward > 0) {
+      onMonsterXpEarned?.(expReward);
     }
     setMyTribeDonations((prev) => prev + pointsEarned);
 
@@ -1647,8 +1630,8 @@ export default function TribeView({
       const userIncrements: Record<string, number> = {
         tribeDonations: pointsEarned,
       };
-      if (goldReward > 0) {
-        userIncrements.gold = goldReward;
+      if (expReward > 0) {
+        userIncrements.exp = expReward;
       }
       const userPatch = nextWeaponsSnapshot ? { weapons: nextWeaponsSnapshot } : {};
       void runSerializedUserDocOp(uid, () =>
@@ -1677,22 +1660,36 @@ export default function TribeView({
     if (showToast) {
       if (isKill) {
         showToast(
-          `🏆 قضيت على [${monster.name}] بـ ${weaponLabel}! ربحت ${goldReward.toLocaleString('en-US')} 🪙 وحصلت على +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة للقبيلة!`,
+          `🏆 قضيت على وحش الأعماق (المستوى ${monster.level}) بـ ${weaponLabel} وحصلت على +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة للقبيلة!`,
           'success'
         );
       } else {
         showToast(
-          `⚔️ هاجمت الوحش بـ ${weaponLabel} (-${actualDamage.toLocaleString('en-US')}) واحتُسبت لك +${pointsEarned.toLocaleString('en-US')} نقطة!`,
+          `⚔️ هاجمت وحش الأعماق بـ ${weaponLabel} (-${actualDamage.toLocaleString('en-US')}) واحتُسبت لك +${pointsEarned.toLocaleString('en-US')} نقطة!`,
           'success'
         );
       }
     }
 
+    if (isKill) {
+      monsterRetaliationHitsRef.current = 0;
+    } else {
+      monsterRetaliationHitsRef.current += 1;
+      if (monsterRetaliationHitsRef.current >= 2 && onTribeMonsterCounterattack) {
+        onTribeMonsterCounterattack({
+          monsterLevel: monster.level,
+          monsterName: 'وحش الأعماق',
+          damage: 10_000,
+          attacksCount: monsterRetaliationHitsRef.current,
+        });
+      }
+    }
+
     if (isKill && sendChatMessage) {
       sendChatMessage(
-        'وحش القبيلة 🐙',
-        monster.icon,
-        `🏆 أسقط القبطان @${attackerDisplay} وحش قبيلة [${currentTribe.name}] بضربة [${weaponLabel}] واحتُسبت له +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة!`
+        'وحش الأعماق 🌊',
+        '🏆',
+        `🏆 أسقط القبطان @${attackerDisplay} وحش الأعماق (المستوى ${monster.level}) لصالح قبيلة [${currentTribe.name}] بضربة [${weaponLabel}] واحتُسبت له +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة!`
       );
     }
   };
@@ -2573,7 +2570,7 @@ export default function TribeView({
                 {manageTab === 'members'
                   ? 'تحالف الاعضاء'
                   : manageTab === 'monster'
-                  ? 'وحش القبيلة'
+                  ? 'وحش الأعماق'
                   : manageTab === 'requests'
                   ? 'قبول الأعضاء'
                   : manageTab === 'message'
@@ -2612,7 +2609,7 @@ export default function TribeView({
                 {(
                   [
                     { id: 'info', label: 'بيانات القبيلة' },
-                    { id: 'monster', label: '🐙 وحش القبيلة' },
+                    { id: 'monster', label: '🐙 وحش الأعماق' },
                     { id: 'members', label: 'الأعضاء' },
                     { id: 'requests', label: 'قبول الأعضاء', count: incomingTribeJoinRequests.length },
                     { id: 'message', label: 'شات القبيلة' },
@@ -3213,7 +3210,7 @@ export default function TribeView({
                             cursor: 'pointer',
                           }}
                         >
-                          🐙 وحش القبيلة
+                          🐙 وحش الأعماق
                         </button>
                       </div>
                     </div>
@@ -3371,7 +3368,7 @@ export default function TribeView({
                 </div>
               )}
 
-            {/* Sub-Tab: وحش القبيلة */}
+            {/* Sub-Tab: وحش الأعماق */}
             {manageTab === 'monster' && (
               <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '18px' }}>
                 {/* Boss Arena Card */}
@@ -3381,10 +3378,10 @@ export default function TribeView({
                     width: '100%',
                     padding: '22px 24px',
                     borderRadius: '14px',
-                    border: '3px solid #a855f7',
+                    border: '3px solid #38bdf8',
                     background:
-                      'radial-gradient(circle at 50% 25%, rgba(168, 85, 247, 0.25) 0%, rgba(15, 23, 42, 0.94) 72%)',
-                    boxShadow: '0 14px 32px rgba(0, 0, 0, 0.8), 0 0 24px rgba(168, 85, 247, 0.25)',
+                      'radial-gradient(circle at 50% 25%, rgba(14, 165, 233, 0.24) 0%, rgba(15, 23, 42, 0.94) 72%)',
+                    boxShadow: '0 14px 32px rgba(0, 0, 0, 0.8), 0 0 24px rgba(56, 189, 248, 0.25)',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '16px',
@@ -3426,11 +3423,11 @@ export default function TribeView({
                         />
                       </div>
                       <div>
-                        <div style={{ fontSize: '29px', fontWeight: '900', color: '#f5d0fe' }}>
-                          {currentTribeMonster.name}
+                        <div style={{ fontSize: '29px', fontWeight: '900', color: '#e0f2fe' }}>
+                          وحش الأعماق
                         </div>
                         <div style={{ fontSize: '20px', fontWeight: '800', color: '#bae6fd', marginTop: '4px' }}>
-                          وحش المستوى {currentTribeMonster.level} • هُزم {currentTribeMonster.defeatsCount} مرات
+                          وحش المستوى {currentTribeMonster.level} • هُزم {currentTribeMonster.defeatsCount} مرات • ضرر هجومه 10,000
                         </div>
                       </div>
                     </div>
@@ -3454,7 +3451,7 @@ export default function TribeView({
                   {/* Monster HP Bar */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '22px', fontWeight: '900' }}>
-                      <span style={{ color: '#fca5a5' }}>❤️ طاقة الوحش:</span>
+                      <span style={{ color: '#fca5a5' }}>❤️ طاقة وحش الأعماق:</span>
                       <span style={{ color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
                         {currentTribeMonster.hp.toLocaleString('en-US')} / {currentTribeMonster.maxHp.toLocaleString('en-US')}
                       </span>
@@ -3498,38 +3495,32 @@ export default function TribeView({
                     </div>
                   )}
 
-                  {/* Primary Fleet Attack Button */}
-                  <button
-                    type="button"
-                    onClick={() => handleAttackTribeMonster('fleet')}
-                    disabled={monsterCooldownSec > 0}
-                    style={{
-                      width: '100%',
-                      height: '68px',
-                      borderRadius: '12px',
-                      border: '3px solid #fca5a5',
-                      background:
-                        monsterCooldownSec > 0
-                          ? 'linear-gradient(180deg, #334155 0%, #1e293b 100%)'
-                          : 'linear-gradient(180deg, #dc2626 0%, #991b1b 55%, #7f1d1d 100%)',
-                      boxShadow: monsterCooldownSec > 0 ? 'none' : '0 8px 20px rgba(220, 38, 38, 0.5)',
-                      color: '#ffffff',
-                      fontFamily: 'inherit',
-                      fontSize: '23px',
-                      fontWeight: '900',
-                      cursor: monsterCooldownSec > 0 ? 'not-allowed' : 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '12px',
-                    }}
-                  >
-                    {monsterCooldownSec > 0 ? (
-                      <span>⏳ جاهز خلال {monsterCooldownSec} ثوانٍ...</span>
-                    ) : (
-                      <span>⚔️ هجوم الأسطول السريع (ضرر {fleetMonsterStrikeDamage.toLocaleString('en-US')} • +1 نقطة لك)</span>
-                    )}
-                  </button>
+                  {/* Launch Live Animated Deep Sea Monster Battle Directly in Harbor */}
+                  {onOpenHarborMonsterBattle && (
+                    <button
+                      type="button"
+                      onClick={onOpenHarborMonsterBattle}
+                      style={{
+                        width: '100%',
+                        height: '64px',
+                        borderRadius: '12px',
+                        border: '2.5px solid #38bdf8',
+                        background: 'linear-gradient(180deg, #0284c7 0%, #0369a1 55%, #0c4a6e 100%)',
+                        boxShadow: '0 8px 20px rgba(2, 132, 199, 0.45)',
+                        color: '#ffffff',
+                        fontFamily: 'inherit',
+                        fontSize: '22px',
+                        fontWeight: '900',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '10px',
+                      }}
+                    >
+                      <span>🌊 مواجهة وحش الأعماق مباشرة في الميناء (نفس الطاقة والمستوى)</span>
+                    </button>
+                  )}
 
                   {/* All 5 Real Weapons Grid with Exact Per-Player Contribution Points */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '8px' }}>
