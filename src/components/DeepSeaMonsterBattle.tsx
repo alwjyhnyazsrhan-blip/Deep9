@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import seaMonsterSpriteRaw from '../assets/images/sea_monster_sprite_1796418206033.jpg';
 import seaMonsterWalkRaw from '../assets/images/sea_monster_walk_1796419184149.jpg';
 import seaMonsterRoarRaw from '../assets/images/sea_monster_roar_1796419183833.jpg';
@@ -180,7 +180,7 @@ export function useDeepSeaMonsterBattle({
   // Snapshot the active encounter level ONLY when the battle opens so defeating
   // the monster and incrementing monsterLevel in parent never respawns a new boss mid-victory.
   const [encounterLevel, setEncounterLevel] = useState<number>(monsterLevel);
-  const maxHp = useMemo(() => Math.max(50_000, 50_000 * encounterLevel), [encounterLevel]);
+  const maxHp = 1_100_000;
 
   const [monsterHp, setMonsterHp] = useState<number>(maxHp);
   const [battleOutcome, setBattleOutcome] = useState<'active' | 'victory' | 'defeat'>('active');
@@ -257,7 +257,7 @@ export function useDeepSeaMonsterBattle({
       encounterLevelRef.current = activeLevel;
       setEncounterLevel(activeLevel);
 
-      const nextMax = Math.max(50_000, 50_000 * activeLevel);
+      const nextMax = 1_100_000;
       monsterHpRef.current = nextMax;
       setMonsterHp(nextMax);
       battleOutcomeRef.current = 'active';
