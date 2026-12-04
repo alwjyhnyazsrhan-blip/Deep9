@@ -100,6 +100,12 @@ import { ShipStatusBars } from './components/ShipStatusBars';
 import TopBarHud from './components/TopBarHud';
 import ProfileAvatarModal, { isImageAvatarValue } from './components/ProfileAvatarModal';
 import RealisticBurnEffect from './components/RealisticBurnEffect';
+import {
+  DeepSeaMonsterHud,
+  DeepSeaMonsterMapSprite,
+  DeepSeaMonsterWeaponsOverlay,
+  useDeepSeaMonsterBattle,
+} from './components/DeepSeaMonsterBattle';
 // @ts-ignore
 import destroyedPortImg from './assets/images/destroyed_port_1784900250438.jpg';
 
@@ -789,6 +795,8 @@ export default function App() {
   // --- Active Tab ---
   const [activeTab, setActiveTab] = useState<'harbor' | 'battle' | 'shop' | 'tribes' | 'chat' | 'leaderboard' | 'reports' | 'settings' | 'inventory' | 'warehouse' | 'friends'>('harbor');
   const [openTribeMonsterOnEntry, setOpenTribeMonsterOnEntry] = useState<boolean>(false);
+  const [isSeaMonsterBattleOpen, setIsSeaMonsterBattleOpen] = useState<boolean>(false);
+  const [seaMonsterLevel, setSeaMonsterLevel] = useState<number>(1);
   const [inventoryInitialTab, setInventoryInitialTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>('crew');
   const [inventoryTabTrigger, setInventoryTabTrigger] = useState<number>(0);
   const [inventoryOnlyPokedex, setInventoryOnlyPokedex] = useState<boolean>(false);
@@ -3402,6 +3410,57 @@ export default function App() {
   const ownHarborLayout = getHarborThemeLayout(bgTheme, portDestroyed);
   const docks = ownHarborLayout.docks;
   const fishSpots = ownHarborLayout.fishSpots;
+
+  const seaMonsterBattle = useDeepSeaMonsterBattle({
+    isOpen: isSeaMonsterBattleOpen && activeTab === 'harbor' && !inspectedPlayerShipVisit && !portDestroyed,
+    onClose: () => setIsSeaMonsterBattleOpen(false),
+    shipsRef,
+    setShips,
+    weapons,
+    setWeapons,
+    ownHarborLayout,
+    monsterLevel: seaMonsterLevel,
+    portDestroyed,
+    showToast,
+    onMonsterDefeated: (defeatedLvl, rewards) => {
+      const nextGold = goldRef.current + rewards.gold;
+      const nextGems = gemsRef.current + rewards.gems;
+      goldRef.current = nextGold;
+      gemsRef.current = nextGems;
+      setGold(nextGold);
+      setGems(nextGems);
+      setExp((prev) => prev + rewards.exp);
+      setSeaMonsterLevel(defeatedLvl + 1);
+
+      showToast(
+        `🏆 قضيت على وحش الأعماق (المستوى ${defeatedLvl})! ربحت +${rewards.gold.toLocaleString('en-US')} 🪙 ذهب و +${rewards.gems.toLocaleString('en-US')} 💎 جوهرة!`,
+        'success'
+      );
+      sendSecureChatMessage(
+        'وحش الأعماق 🌊',
+        '🏆',
+        `🏆 أسقط القبطان @${username} وحش الأعماق الأسطوري (المستوى ${defeatedLvl}) بأسلحته البحرية وحصد غنائم المعركة!`
+      );
+
+      if (auth.currentUser) {
+        const uid = auth.currentUser.uid;
+        void runSerializedUserDocOp(uid, () =>
+          upsertUserDoc(uid, {}, {
+            increments: {
+              gold: rewards.gold,
+              gems: rewards.gems,
+              exp: rewards.exp,
+            },
+          })
+        ).catch((err) => {
+          console.error('[Supabase DeepSeaMonster Victory Save Error]:', err);
+        });
+      }
+    },
+    onAllShipsDestroyed: () => {
+      showToast('💀 دمر وحش الأعماق جميع سفن أسطولك! عد للميناء لإصلاحها.', 'error');
+    },
+  });
 
   const sunSparklesList = [
     { id: 1, left: '55%', top: '35%', size: '6px', delay: '0s', dur: '3s' },
@@ -11862,6 +11921,22 @@ export default function App() {
                   </React.Fragment>
                 );
               })}
+
+              {/* Live Deep Sea Monster Character Walking & Attacking Ships Inside Own Harbor */}
+              <DeepSeaMonsterMapSprite
+                isOpen={seaMonsterBattle.isOpen}
+                monsterLevel={seaMonsterBattle.monsterLevel}
+                monsterHp={seaMonsterBattle.monsterHp}
+                maxHp={seaMonsterBattle.maxHp}
+                monsterHpPct={seaMonsterBattle.monsterHpPct}
+                battleOutcome={seaMonsterBattle.battleOutcome}
+                monsterPos={seaMonsterBattle.monsterPos}
+                monsterFacing={seaMonsterBattle.monsterFacing}
+                monsterAction={seaMonsterBattle.monsterAction}
+                isMonsterShaking={seaMonsterBattle.isMonsterShaking}
+                monsterHitPopups={seaMonsterBattle.monsterHitPopups}
+                monsterStrike={seaMonsterBattle.monsterStrike}
+              />
             </>
           )}
         </div>
@@ -11933,6 +12008,15 @@ export default function App() {
             />
           )}
         </div>
+      )}
+
+      {/* Live Falling Rockets & Bombs Impacting Directly Onto the Sea Monster */}
+      {seaMonsterBattle.isOpen && (
+        <DeepSeaMonsterWeaponsOverlay
+          weaponEffects={seaMonsterBattle.weaponEffects}
+          onDetonateEffect={seaMonsterBattle.handleDetonateWeaponEffect}
+          onRemoveEffect={seaMonsterBattle.handleRemoveWeaponEffect}
+        />
       )}
 
 
@@ -18863,7 +18947,8 @@ export default function App() {
           !showWarLogModal &&
           !portDestroyed &&
           !isAtomicBombActive &&
-          !showAtomicExplosion
+          !showAtomicExplosion &&
+          !isSeaMonsterBattleOpen
         }
         onOpenLeaderboard={() => setActiveTab('leaderboard')}
         onOpenChat={() => setActiveTab('chat')}
@@ -18874,18 +18959,19 @@ export default function App() {
         !inspectedPlayerShipVisit &&
         !portDestroyed &&
         !isAtomicBombActive &&
-        !showAtomicExplosion && (
+        !showAtomicExplosion &&
+        !isSeaMonsterBattleOpen && (
           <button
             type="button"
             onClick={() => {
-              if (!tribeId) {
-                setOpenTribeMonsterOnEntry(false);
-                setActiveTab('tribes');
-                showToast('🐙 انضم إلى قبيلة أو أنشئ قبيلتك أولاً لمواجهة وحش الأعماق!', 'info');
+              const hasLivingShip = shipsRef.current.some(
+                (s) => s?.exists !== false && (typeof s.heart !== 'number' || s.heart > 0)
+              );
+              if (!hasLivingShip) {
+                showToast('⚠️ جميع سفن أسطولك مدمرة حالياً! قم بإصلاحها أولاً لمواجهة وحش الأعماق.', 'error');
                 return;
               }
-              setOpenTribeMonsterOnEntry(true);
-              setActiveTab('tribes');
+              setIsSeaMonsterBattleOpen(true);
             }}
             title="وحش الأعماق"
             aria-label="وحش الأعماق"
@@ -18925,6 +19011,22 @@ export default function App() {
             />
           </button>
         )}
+
+      {/* Live Deep Sea Monster Battle Compact HUD & Weapon Arsenal */}
+      <DeepSeaMonsterHud
+        isOpen={seaMonsterBattle.isOpen}
+        onClose={seaMonsterBattle.onClose}
+        monsterLevel={seaMonsterBattle.monsterLevel}
+        monsterHp={seaMonsterBattle.monsterHp}
+        maxHp={seaMonsterBattle.maxHp}
+        monsterHpPct={seaMonsterBattle.monsterHpPct}
+        battleOutcome={seaMonsterBattle.battleOutcome}
+        showOutcomeModal={seaMonsterBattle.showOutcomeModal}
+        monsterStrike={seaMonsterBattle.monsterStrike}
+        lastRewards={seaMonsterBattle.lastRewards}
+        weapons={seaMonsterBattle.weapons}
+        onFireWeapon={seaMonsterBattle.handleFireWeapon}
+      />
 
       <ProfileAvatarModal
         isOpen={showProfileAvatarModal}
