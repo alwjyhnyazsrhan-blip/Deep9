@@ -1863,6 +1863,65 @@ export default function App() {
     }
   };
 
+  const broadcastTribeMonsterRaidStart = () => {
+    const activeTribeId = (tribeIdRef.current || '').trim();
+    if (!activeTribeId) return;
+
+    const activeTribe = tribesRef.current.find((t) => t.id === activeTribeId);
+    const activeUser = auth.currentUser || currentUser;
+    const currentUid = activeUser?.uid || '';
+    if (!currentUid) return;
+
+    const selfIdSet = new Set([currentUid, ...myAliasUids].filter(Boolean));
+    const actorName = getEffectiveUsername() || username || 'قبطان';
+
+    const targetMemberIds = new Set<string>();
+    const rawMembers = Array.isArray(activeTribe?.members) ? activeTribe.members : [];
+    rawMembers.forEach((rawId: any) => {
+      const canonical = resolveCanonicalUid(String(rawId || '').trim());
+      if (canonical && !canonical.startsWith('rival_') && !selfIdSet.has(canonical)) {
+        targetMemberIds.add(canonical);
+      }
+    });
+    realPlayersRef.current.forEach((p: any) => {
+      if (String(p?.tribeId || '').trim() !== activeTribeId) return;
+      const canonical = getTargetDefenderId(p);
+      if (canonical && !canonical.startsWith('rival_') && !selfIdSet.has(canonical)) {
+        targetMemberIds.add(canonical);
+      }
+    });
+
+    targetMemberIds.forEach((memberUid) => {
+      const playerObj = realPlayersRef.current.find(
+        (p) => getTargetDefenderId(p) === memberUid || p.id === memberUid || p.userId === memberUid
+      );
+      const targetName =
+        resolveRealUsername(playerObj?.username, playerObj?.name, extractEmailUsername(playerObj?.email)) || '';
+      const targetEmail = (playerObj?.email || '').toLowerCase().trim();
+
+      void insertHarborEvent({
+        type: 'MONSTER_TRIBE_RAID_START',
+        attackerId: currentUid,
+        attackerName: actorName,
+        attackerAvatar: avatar || '🐙',
+        defenderId: memberUid,
+        payload: {
+          leaderName: actorName,
+          tribeId: activeTribeId,
+          tribeName: activeTribe?.name || tribeName || '',
+          monsterLevel: activeTribeMonsterState?.level || seaMonsterLevel,
+          ...(targetName ? { targetName } : {}),
+          ...(targetEmail ? { targetEmail } : {}),
+        },
+        status: 'PENDING',
+      }).catch((err) => {
+        console.error('[Supabase Tribe Monster Raid Dispatch Error]:', err);
+      });
+    });
+
+    showToast(`🐙 تم إعلان النفير العام والهجوم الشامل على وحش الأعماق! تم فتح المعركة لجميع أعضاء القبيلة!`, 'success');
+  };
+
   const handleLaunchSmallRocket = (targetShipOverride?: any) => {
     if (!inspectedPlayer) return;
 
@@ -6054,6 +6113,28 @@ export default function App() {
               `🐙 هاجم ${monsterName} جميع أعضاء القبيلة وأصاب سفينتك (${hitShipName}) بضرر -${dmg.toLocaleString('en-US')} طاقة!`,
               'error'
             );
+          } else if (ev.type === 'MONSTER_TRIBE_RAID_START') {
+            const leaderName = ev.attackerName || 'قائد القبيلة';
+            const tribeNameStr = ev.payload?.tribeName || 'القبيلة';
+
+            const hasLivingShip = shipsRef.current.some(
+              (s) => s?.exists !== false && (typeof s.heart !== 'number' || s.heart > 0)
+            );
+            if (hasLivingShip && !portDestroyed) {
+              setOpenTribeMonsterOnEntry(false);
+              setActiveTab('harbor');
+              setIsSeaMonsterBattleOpen(true);
+            }
+
+            queueNotification({
+              id: 'raid_' + evId,
+              type: 'ATTACK',
+              title: '🐙 نفير عام وهجوم على وحش الأعماق!',
+              message: `أعلن القائد @${leaderName} بدء الهجوم الشامل على وحش الأعماق لصالح قبيلة [${tribeNameStr}]! انضم للمعركة الآن!`,
+              icon: '🐙',
+              createdAt: new Date().toISOString(),
+            });
+            showToast(`🐙 أعلن القائد @${leaderName} بدء الهجوم الشامل على وحش الأعماق! انضم للمعركة فوراً!`, 'success');
           } else if (ev.type === 'DISABLE_DEFENSE') {
             const attackerId = ev.attackerId || '';
             const attackerName = resolveRealUsername(ev.attackerName, realPlayersRef.current.find(p => p.id === attackerId || p.userId === attackerId)?.username) || '';
@@ -14227,6 +14308,7 @@ export default function App() {
               showToast('⚠️ جميع سفن أسطولك مدمرة حالياً! قم بإصلاحها أولاً لمواجهة وحش الأعماق.', 'error');
               return;
             }
+            broadcastTribeMonsterRaidStart();
             setOpenTribeMonsterOnEntry(false);
             setActiveTab('harbor');
             setIsSeaMonsterBattleOpen(true);
