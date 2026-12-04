@@ -1136,6 +1136,17 @@ export default function TribeView({
   );
   const currentTribeTarget = getTribeLevelTarget(currentTribeLevel);
   const currentTribeDonations = Math.max(0, Number(currentTribe?.donations) || 0);
+  const myStoredTribeDonations = useMemo(() => {
+    if (!currentUser?.uid) return 0;
+    const me = realPlayers.find((p) => (p.userId || p.id) === currentUser.uid);
+    return Math.max(0, Number(me?.tribeDonations ?? me?.donations ?? 0) || 0);
+  }, [realPlayers, currentUser?.uid]);
+
+  useEffect(() => {
+    if (hasJoinedTribe && myStoredTribeDonations > myTribeDonations) {
+      setMyTribeDonations(myStoredTribeDonations);
+    }
+  }, [hasJoinedTribe, myStoredTribeDonations, myTribeDonations]);
   const currentTribeMonster: TribeMonsterState = useMemo(
     () => normalizeTribeMonster(currentTribe?.monster),
     [currentTribe?.monster]
@@ -3044,6 +3055,17 @@ export default function TribeView({
                         >
                           قوة القبيلة: {currentTribePower.toLocaleString('en-US')} / {currentTribeTarget.toLocaleString('en-US')}
                         </span>
+                        <span
+                          style={{
+                            fontSize: '22px',
+                            fontWeight: '900',
+                            color: '#86efac',
+                            fontVariantNumeric: 'tabular-nums',
+                            textShadow: '0 2px 4px rgba(0,0,0,0.9)',
+                          }}
+                        >
+                          🪙 تبرعات القبيلة: {currentTribeDonations.toLocaleString('en-US')} نقطة
+                        </span>
                         <span style={{ fontSize: '18px', fontWeight: '800', color: '#bae6fd' }}>
                           السعة الحالية: {currentTribeMaxMembers} أعضاء {currentTribeLevel < MAX_TRIBE_LEVEL ? `• المستوى القادم (${currentTribeLevel + 1}) يتيح ${getTribeMaxMembers(currentTribeLevel + 1)} أعضاء` : '• وصلت القبيلة للحد الأقصى للمستوى'}
                         </span>
@@ -3133,10 +3155,9 @@ export default function TribeView({
                         paddingTop: '4px',
                       }}
                     >
-                      <span style={{ color: '#fcd34d' }}>يتم احتساب نقاط القبيلة من:</span>
-                      <span>1- مهاجمة وحش القبيلة 🐙</span>
-                      <span>2- تبرع بذهب للقبيلة 🪙</span>
-                      <span>3- مهاجمة لاعبين من خارج القبيلة ⚔️</span>
+                      <span style={{ color: '#fcd34d' }}>احتساب النقاط:</span>
+                      <span>1- وحش القبيلة 🐙 وتبرع الذهب 🪙 ← قوة القبيلة</span>
+                      <span>2- مهاجمة لاعبين من خارج القبيلة ⚔️ ← تبرعات القبيلة فقط</span>
                     </div>
                   </div>
 
@@ -4982,6 +5003,9 @@ export default function TribeView({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
                 <span style={{ fontSize: '24px', fontWeight: '800', color: '#bae6fd' }}>
                   قوة القبيلة الحالية: {currentTribePower.toLocaleString('en-US')} / {currentTribeTarget.toLocaleString('en-US')} (المستوى {currentTribeLevel})
+                </span>
+                <span style={{ fontSize: '24px', fontWeight: '900', color: '#fde047', fontVariantNumeric: 'tabular-nums' }}>
+                  🪙 تبرعات القبيلة: {currentTribeDonations.toLocaleString('en-US')} نقطة
                 </span>
                 <span style={{ fontSize: '24px', fontWeight: '900', color: '#86efac' }}>
                   كل ١ ذهب = +١ نقطة قبيلة
