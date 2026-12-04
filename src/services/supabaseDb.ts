@@ -1,4 +1,8 @@
 import { supabase, OperationType, handleSupabaseError } from '../supabase';
+import {
+  applyMonsterAttackToState,
+  MonsterAttackWeaponKey,
+} from '../utils/tribeProgression';
 
 /**
  * Generates a valid UUID v4 string (compatible with both PostgreSQL `uuid` and `text` columns).
@@ -609,6 +613,56 @@ export async function updateTribeDoc(
       merged[field] = Math.max(0, base + delta);
     }
   }
+
+  const row = tribeToRow(merged);
+  const { data, error } = await supabase.from('tribes').upsert(row, { onConflict: 'id' }).select('*').single();
+  if (error) {
+    handleSupabaseError(error, OperationType.UPDATE, 'tribes');
+    throw error;
+  }
+  return rowToTribe(data) || merged;
+}
+
+export async function recordTribeMonsterContributionInDb(params: {
+  tribeId: string;
+  attackerId: string;
+  attackerName: string;
+  attackerAvatar?: string;
+  weaponKey: MonsterAttackWeaponKey;
+  weaponLabel: string;
+  damage: number;
+  pointsEarned: number;
+  applyHpDamage?: boolean;
+  isKillOverride?: boolean;
+}): Promise<Record<string, any> | null> {
+  const { tribeId } = params;
+  if (!tribeId) return null;
+
+  const existing = await getTribeDoc(tribeId);
+  if (!existing) return null;
+
+  const { nextMonster } = applyMonsterAttackToState({
+    rawMonster: existing.monster,
+    attackerId: params.attackerId,
+    attackerName: params.attackerName,
+    attackerAvatar: params.attackerAvatar,
+    weaponKey: params.weaponKey,
+    weaponLabel: params.weaponLabel,
+    damage: params.damage,
+    pointsEarned: params.pointsEarned,
+    applyHpDamage: params.applyHpDamage,
+    isKillOverride: params.isKillOverride,
+  });
+
+  const nowIso = new Date().toISOString();
+  const baseDonations = typeof existing.donations === 'number' ? existing.donations : 0;
+  const merged: Record<string, any> = {
+    ...existing,
+    monster: nextMonster,
+    donations: Math.max(0, baseDonations + Math.max(0, params.pointsEarned)),
+    id: tribeId,
+    lastUpdated: nowIso,
+  };
 
   const row = tribeToRow(merged);
   const { data, error } = await supabase.from('tribes').upsert(row, { onConflict: 'id' }).select('*').single();

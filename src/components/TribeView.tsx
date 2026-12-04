@@ -8,7 +8,15 @@ import {
   insertChatMessage,
   subscribeToChats,
   isTransientRealtimeError,
+  recordTribeMonsterContributionInDb,
 } from '../services/supabaseDb';
+import {
+  WEAPON_ATOMIC_BOMB_ICON,
+  WEAPON_LARGE_MISSILE_ICON,
+  WEAPON_MEDIA_BOMB_ICON,
+  WEAPON_MEDIUM_MISSILE_ICON,
+  WEAPON_SMALL_MISSILE_ICON,
+} from '../data';
 import { TribeJoinRequest, TribeInvitation } from '../types';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
 import {
@@ -22,6 +30,11 @@ import {
   normalizeTribeMonster,
   TribeMonsterState,
   TribeMonsterAttackLog,
+  MONSTER_WEAPON_CONTRIBUTION_POINTS,
+  MONSTER_WEAPON_ARABIC_LABELS,
+  MonsterAttackWeaponKey,
+  applyMonsterAttackToState,
+  sumTribeMonsterMemberPoints,
 } from '../utils/tribeProgression';
 
 export {
@@ -1181,7 +1194,8 @@ export default function TribeView({
     });
 
     if (matched.length === 0 && currentUser) {
-      const myAmount = Math.max(myTribeDonations, Number(currentTribe.donations) || 0);
+      const myOwnMonsterPts = currentTribeMonster.contributions?.[currentUser.uid]?.points || 0;
+      const myAmount = Math.max(myTribeDonations, myOwnMonsterPts);
       return [
         {
           id: currentUser.uid,
@@ -1199,7 +1213,10 @@ export default function TribeView({
       const pId = p.userId || p.id;
       const isMe = Boolean(currentUser?.uid && pId === currentUser.uid);
       const rawDonations = Number(p.tribeDonations ?? p.donations ?? 0) || 0;
-      const memberDonations = isMe ? Math.max(rawDonations, myTribeDonations) : rawDonations;
+      const memberMonsterPts = currentTribeMonster.contributions?.[pId]?.points || 0;
+      const memberDonations = isMe
+        ? Math.max(rawDonations, myTribeDonations, memberMonsterPts)
+        : Math.max(rawDonations, memberMonsterPts);
       const isLeader = Boolean(
         pId === currentTribe.leaderId ||
           (currentTribe.leaderName && p.username === currentTribe.leaderName)
@@ -1220,7 +1237,86 @@ export default function TribeView({
       return b.donations - a.donations;
     });
     return mapped;
-  }, [currentTribe, realPlayers, currentUser, username, myTribeDonations]);
+  }, [currentTribe, realPlayers, currentUser, username, myTribeDonations, currentTribeMonster.contributions]);
+
+  const tribeMonsterMemberBreakdown = useMemo(() => {
+    const contribMap = currentTribeMonster.contributions || {};
+    const rowsById = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        avatar: string;
+        isLeader: boolean;
+        points: number;
+        totalDamage: number;
+        attacksCount: number;
+        weapons: {
+          smallRocket: number;
+          mediumRocket: number;
+          largeRocket: number;
+          adBomb: number;
+          atomicBomb: number;
+          fleet: number;
+        };
+      }
+    >();
+
+    realTribeDonors.forEach((member, idx) => {
+      const c = contribMap[member.id];
+      rowsById.set(member.id, {
+        id: member.id,
+        name: member.name,
+        avatar: member.avatar || '⚓',
+        isLeader: member.isLeader || idx === 0,
+        points: c ? Math.max(0, Number(c.points) || 0) : 0,
+        totalDamage: c ? Math.max(0, Number(c.totalDamage) || 0) : 0,
+        attacksCount: c ? Math.max(0, Number(c.attacksCount) || 0) : 0,
+        weapons: c?.weapons || {
+          smallRocket: 0,
+          mediumRocket: 0,
+          largeRocket: 0,
+          adBomb: 0,
+          atomicBomb: 0,
+          fleet: 0,
+        },
+      });
+    });
+
+    Object.values(contribMap).forEach((c) => {
+      if (!c?.memberId || rowsById.has(c.memberId)) return;
+      rowsById.set(c.memberId, {
+        id: c.memberId,
+        name: c.memberName || 'قبطان',
+        avatar: c.memberAvatar || '⚓',
+        isLeader: c.memberId === currentTribe?.leaderId,
+        points: Math.max(0, Number(c.points) || 0),
+        totalDamage: Math.max(0, Number(c.totalDamage) || 0),
+        attacksCount: Math.max(0, Number(c.attacksCount) || 0),
+        weapons: c.weapons || {
+          smallRocket: 0,
+          mediumRocket: 0,
+          largeRocket: 0,
+          adBomb: 0,
+          atomicBomb: 0,
+          fleet: 0,
+        },
+      });
+    });
+
+    const list = Array.from(rowsById.values());
+    list.sort((a, b) => {
+      if (b.points !== a.points) return b.points - a.points;
+      if (a.isLeader !== b.isLeader) return a.isLeader ? -1 : 1;
+      return b.totalDamage - a.totalDamage;
+    });
+    return list;
+  }, [realTribeDonors, currentTribeMonster.contributions, currentTribe?.leaderId]);
+
+  const totalMonsterMembersPoints = useMemo(
+    () => sumTribeMonsterMemberPoints(currentTribeMonster.contributions),
+    [currentTribeMonster.contributions]
+  );
 
   const filteredTribes = useMemo(() => {
     if (!tribeSearchQuery.trim()) return tribes;
@@ -1419,12 +1515,13 @@ export default function TribeView({
     return Math.max(3500, Math.round(totalShipPower * 20 + activeShipsCount * 650 + playerLvl * 150));
   }, [ships, playerExp]);
 
-  const handleAttackTribeMonster = async (attackMode: 'fleet' | 'smallRocket' | 'mediumRocket' | 'largeRocket') => {
+  const handleAttackTribeMonster = async (attackMode: MonsterAttackWeaponKey) => {
     if (!currentTribe?.id) return;
 
     let damage = fleetMonsterStrikeDamage;
-    let weaponLabel = 'هجوم الأسطول ⚓';
-    let weaponField: 'smallRocket' | 'mediumRocket' | 'largeRocket' | null = null;
+    let weaponLabel = MONSTER_WEAPON_ARABIC_LABELS[attackMode];
+    let pointsEarned = MONSTER_WEAPON_CONTRIBUTION_POINTS[attackMode];
+    let weaponField: Exclude<MonsterAttackWeaponKey, 'fleet'> | null = null;
     let legacyWeaponField: string | null = null;
 
     if (attackMode === 'fleet') {
@@ -1441,8 +1538,7 @@ export default function TribeView({
         if (showToast) showToast('⚠️ لا تمتلك صاروخاً صغيراً في مخزن الأسلحة!', 'error');
         return;
       }
-      damage = 6000;
-      weaponLabel = 'صاروخ صغير 🚀';
+      damage = 1000;
       weaponField = 'smallRocket';
       legacyWeaponField = 'small_missile';
     } else if (attackMode === 'mediumRocket') {
@@ -1451,8 +1547,7 @@ export default function TribeView({
         if (showToast) showToast('⚠️ لا تمتلك صاروخاً متوسطاً في مخزن الأسلحة!', 'error');
         return;
       }
-      damage = 14000;
-      weaponLabel = 'صاروخ متوسط 🚀';
+      damage = 5000;
       weaponField = 'mediumRocket';
       legacyWeaponField = 'medium_missile';
     } else if (attackMode === 'largeRocket') {
@@ -1461,15 +1556,37 @@ export default function TribeView({
         if (showToast) showToast('⚠️ لا تمتلك صاروخاً كبيراً في مخزن الأسلحة!', 'error');
         return;
       }
-      damage = 28000;
-      weaponLabel = 'صاروخ كبير 💥';
+      damage = 10000;
       weaponField = 'largeRocket';
       legacyWeaponField = 'large_missile';
+    } else if (attackMode === 'adBomb') {
+      const qty = weapons.adBomb ?? weapons.emp_bomb ?? 0;
+      if (qty < 1) {
+        if (showToast) showToast('⚠️ لا تمتلك رسالة تفجير في مخزن الأسلحة!', 'error');
+        return;
+      }
+      damage = 45000;
+      weaponField = 'adBomb';
+      legacyWeaponField = 'emp_bomb';
+    } else if (attackMode === 'atomicBomb') {
+      const qty = weapons.atomicBomb ?? weapons.nuke_bomb ?? 0;
+      if (qty < 1) {
+        if (showToast) showToast('⚠️ لا تمتلك قنبلة الموت الأسود (الذرية) في مخزن الأسلحة!', 'error');
+        return;
+      }
+      damage = 70000;
+      weaponField = 'atomicBomb';
+      legacyWeaponField = 'nuke_bomb';
     }
 
     if (weaponField && setWeapons) {
       setWeapons((prev) => {
-        const curQty = prev[weaponField!] !== undefined ? prev[weaponField!] : (legacyWeaponField ? (prev[legacyWeaponField] ?? 0) : 0);
+        const curQty =
+          prev[weaponField!] !== undefined
+            ? prev[weaponField!]
+            : legacyWeaponField
+            ? (prev[legacyWeaponField] ?? 0)
+            : 0;
         const nextQty = Math.max(0, curQty - 1);
         return {
           ...prev,
@@ -1480,63 +1597,39 @@ export default function TribeView({
     }
 
     const monster = normalizeTribeMonster(currentTribe.monster);
-    const actualDamage = Math.min(monster.hp, damage);
-    const remainingHp = Math.max(0, monster.hp - actualDamage);
-    const isKill = remainingHp <= 0;
-    const killBonusPoints = isKill ? 10_000 * monster.level : 0;
-    const goldReward = isKill ? 25_000 * monster.level : 0;
-    const pointsEarned = actualDamage + killBonusPoints;
+    const attackerUid = currentUser?.uid || 'captain';
+    const attackerDisplay =
+      resolveRealUsername(username, currentUser?.displayName, extractEmailUsername(currentUser?.email)) || 'قبطان';
 
-    const nowIso = new Date().toISOString();
-    const nowTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
-    const attackerDisplay = resolveRealUsername(username, currentUser?.displayName, extractEmailUsername(currentUser?.email)) || 'قبطان';
-
-    const logEntry: TribeMonsterAttackLog = {
-      id: `mhit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      attackerId: currentUser?.uid || 'captain',
+    const { nextMonster, actualDamage, isKill } = applyMonsterAttackToState({
+      rawMonster: monster,
+      attackerId: attackerUid,
       attackerName: attackerDisplay,
-      damage: actualDamage,
-      pointsEarned,
+      attackerAvatar: currentUser?.photoURL || undefined,
+      weaponKey: attackMode,
       weaponLabel,
-      isKill,
-      time: nowTime,
-    };
+      damage,
+      pointsEarned,
+      applyHpDamage: true,
+    });
 
-    const updatedLogs = [logEntry, ...(monster.attackLog || [])].slice(0, 15);
-    const nextMonster: TribeMonsterState = isKill
-      ? {
-          ...createTribeMonster(monster.level + 1, monster.defeatsCount + 1),
-          lastAttackAt: nowIso,
-          lastAttackerName: attackerDisplay,
-          lastDamage: actualDamage,
-          attackLog: updatedLogs,
-        }
-      : {
-          ...monster,
-          hp: remainingHp,
-          lastAttackAt: nowIso,
-          lastAttackerName: attackerDisplay,
-          lastDamage: actualDamage,
-          attackLog: updatedLogs,
-        };
-
-    const prevPower = Math.max(0, Number(currentTribe.power) || 0);
-    const nextPower = prevPower + pointsEarned;
-    const prevLevel = getTribeLevelFromPower(prevPower);
-    const nextLevel = getTribeLevelFromPower(nextPower);
-    const nextMaxMembers = getTribeMaxMembers(nextLevel);
+    const goldReward = isKill ? 25_000 * monster.level : 0;
+    const nowIso = new Date().toISOString();
+    const prevDonations = Math.max(0, Number(currentTribe.donations) || 0);
+    const nextDonations = prevDonations + pointsEarned;
 
     setIsMonsterHitAnimating(true);
     setLastMonsterHitText(
       isKill
-        ? `💀 ضربة قاضية! -${actualDamage.toLocaleString('en-US')} • +${pointsEarned.toLocaleString('en-US')} نقطة قبيلة`
-        : `💥 -${actualDamage.toLocaleString('en-US')} طاقة • +${pointsEarned.toLocaleString('en-US')} نقطة قبيلة`
+        ? `💀 ضربة قاضية بـ ${weaponLabel}! ضرر -${actualDamage.toLocaleString('en-US')} • احتُسبت لك +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة`
+        : `💥 ${weaponLabel} • ضرر -${actualDamage.toLocaleString('en-US')} • أُضيفت +${pointsEarned.toLocaleString('en-US')} نقطة لرصيدك`
     );
     window.setTimeout(() => setIsMonsterHitAnimating(false), 550);
 
     if (goldReward > 0) {
       setGold((prev) => prev + goldReward);
     }
+    setMyTribeDonations((prev) => prev + pointsEarned);
 
     if (setTribes) {
       setTribes((prev) =>
@@ -1544,9 +1637,7 @@ export default function TribeView({
           t.id === currentTribe.id
             ? {
                 ...t,
-                power: nextPower,
-                level: nextLevel,
-                maxMembers: nextMaxMembers,
+                donations: nextDonations,
                 monster: nextMonster,
                 lastUpdated: nowIso,
               }
@@ -1555,25 +1646,30 @@ export default function TribeView({
       );
     }
 
-    if (goldReward > 0 && currentUser?.uid) {
-      upsertUserDoc(currentUser.uid, {}, { increments: { gold: goldReward } }).catch((err) => {
-        console.error('[Supabase Tribe Monster Gold Reward Error]:', err);
+    if (currentUser?.uid) {
+      const userIncrements: Record<string, number> = {
+        tribeDonations: pointsEarned,
+      };
+      if (goldReward > 0) {
+        userIncrements.gold = goldReward;
+      }
+      upsertUserDoc(currentUser.uid, {}, { increments: userIncrements }).catch((err) => {
+        console.error('[Supabase Tribe Monster User Contribution Error]:', err);
       });
     }
 
     try {
-      await updateTribeDoc(
-        currentTribe.id,
-        {
-          level: nextLevel,
-          maxMembers: nextMaxMembers,
-          monster: nextMonster,
-          lastUpdated: nowIso,
-        },
-        {
-          power: pointsEarned,
-        }
-      );
+      await recordTribeMonsterContributionInDb({
+        tribeId: currentTribe.id,
+        attackerId: attackerUid,
+        attackerName: attackerDisplay,
+        attackerAvatar: currentUser?.photoURL || undefined,
+        weaponKey: attackMode,
+        weaponLabel,
+        damage: actualDamage,
+        pointsEarned,
+        applyHpDamage: true,
+      });
     } catch (err) {
       console.error('[Supabase Tribe Monster Attack Error]:', err);
     }
@@ -1581,12 +1677,12 @@ export default function TribeView({
     if (showToast) {
       if (isKill) {
         showToast(
-          `🏆 قضيت على [${monster.name}]! ربحت ${goldReward.toLocaleString('en-US')} 🪙 وحصلت القبيلة على +${pointsEarned.toLocaleString('en-US')} نقطة قوة!`,
+          `🏆 قضيت على [${monster.name}] بـ ${weaponLabel}! ربحت ${goldReward.toLocaleString('en-US')} 🪙 وحصلت على +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة للقبيلة!`,
           'success'
         );
       } else {
         showToast(
-          `⚔️ أصبت وحش القبيلة بضرر ${actualDamage.toLocaleString('en-US')} (+${pointsEarned.toLocaleString('en-US')} نقطة للقبيلة)!`,
+          `⚔️ هاجمت الوحش بـ ${weaponLabel} (-${actualDamage.toLocaleString('en-US')}) واحتُسبت لك +${pointsEarned.toLocaleString('en-US')} نقطة!`,
           'success'
         );
       }
@@ -1596,13 +1692,7 @@ export default function TribeView({
       sendChatMessage(
         'وحش القبيلة 🐙',
         monster.icon,
-        `🏆 أسقط القبطان @${attackerDisplay} وحش قبيلة [${currentTribe.name}] (${monster.name} مستوى ${monster.level}) وأضاف +${pointsEarned.toLocaleString('en-US')} نقطة لقوة القبيلة!`
-      );
-    } else if (nextLevel > prevLevel && sendChatMessage) {
-      sendChatMessage(
-        'نظام القبيلة 🛡️',
-        '👑',
-        `🎉 ارتقت قبيلة [${currentTribe.name}] إلى المستوى ${nextLevel} وأصبحت السعة ${nextMaxMembers} أعضاء!`
+        `🏆 أسقط القبطان @${attackerDisplay} وحش قبيلة [${currentTribe.name}] بضربة [${weaponLabel}] واحتُسبت له +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة!`
       );
     }
   };
@@ -3165,8 +3255,8 @@ export default function TribeView({
                       }}
                     >
                       <span style={{ color: '#fcd34d' }}>احتساب النقاط:</span>
-                      <span>1- وحش القبيلة 🐙 وتبرع الذهب 🪙 ← قوة القبيلة</span>
-                      <span>2- مهاجمة لاعبين من خارج القبيلة ⚔️ ← تبرعات القبيلة فقط</span>
+                      <span>1- تبرع الذهب 🪙 ← قوة القبيلة</span>
+                      <span>2- هجوم الوحش واللاعبين حسب سلاح كل لاعب ← تبرعات القبيلة فقط</span>
                     </div>
                   </div>
 
@@ -3354,9 +3444,9 @@ export default function TribeView({
                         textAlign: 'center',
                       }}
                     >
-                      <div style={{ fontSize: '16px', fontWeight: '800', color: '#fde047' }}>مكافأة القضاء على الوحش</div>
-                      <div style={{ fontSize: '20px', fontWeight: '900', color: '#86efac' }}>
-                        +{(10_000 * currentTribeMonster.level).toLocaleString('en-US')} نقطة قبيلة • +{(25_000 * currentTribeMonster.level).toLocaleString('en-US')} 🪙
+                      <div style={{ fontSize: '16px', fontWeight: '800', color: '#fde047' }}>توزيع النقاط حسب سلاح كل لاعب</div>
+                      <div style={{ fontSize: '18px', fontWeight: '900', color: '#86efac' }}>
+                        ☢️ +210 • 📡 +135 • 💥 +10 • 🚀 +5 • 🚀 +1
                       </div>
                     </div>
                   </div>
@@ -3415,7 +3505,7 @@ export default function TribeView({
                     disabled={monsterCooldownSec > 0}
                     style={{
                       width: '100%',
-                      height: '78px',
+                      height: '68px',
                       borderRadius: '12px',
                       border: '3px solid #fca5a5',
                       background:
@@ -3425,7 +3515,7 @@ export default function TribeView({
                       boxShadow: monsterCooldownSec > 0 ? 'none' : '0 8px 20px rgba(220, 38, 38, 0.5)',
                       color: '#ffffff',
                       fontFamily: 'inherit',
-                      fontSize: '26px',
+                      fontSize: '23px',
                       fontWeight: '900',
                       cursor: monsterCooldownSec > 0 ? 'not-allowed' : 'pointer',
                       display: 'flex',
@@ -3437,31 +3527,58 @@ export default function TribeView({
                     {monsterCooldownSec > 0 ? (
                       <span>⏳ جاهز خلال {monsterCooldownSec} ثوانٍ...</span>
                     ) : (
-                      <span>⚔️ مهاجمة وحش القبيلة بالأسطول (+{fleetMonsterStrikeDamage.toLocaleString('en-US')} نقطة قبيلة)</span>
+                      <span>⚔️ هجوم الأسطول السريع (ضرر {fleetMonsterStrikeDamage.toLocaleString('en-US')} • +1 نقطة لك)</span>
                     )}
                   </button>
 
-                  {/* Optional Rocket Strikes */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px' }}>
+                  {/* All 5 Real Weapons Grid with Exact Per-Player Contribution Points */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '8px' }}>
                     {(
                       [
                         {
                           mode: 'smallRocket' as const,
-                          label: 'صاروخ صغير 🚀',
-                          dmg: 6000,
+                          label: 'صاروخ صغير',
+                          icon: WEAPON_SMALL_MISSILE_ICON,
+                          dmg: 1000,
+                          pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.smallRocket,
                           qty: weapons.smallRocket ?? weapons.small_missile ?? 0,
+                          accent: '#fb923c',
                         },
                         {
                           mode: 'mediumRocket' as const,
-                          label: 'صاروخ متوسط 🚀',
-                          dmg: 14000,
+                          label: 'صاروخ متوسط',
+                          icon: WEAPON_MEDIUM_MISSILE_ICON,
+                          dmg: 5000,
+                          pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.mediumRocket,
                           qty: weapons.mediumRocket ?? weapons.medium_missile ?? 0,
+                          accent: '#fde047',
                         },
                         {
                           mode: 'largeRocket' as const,
-                          label: 'صاروخ كبير 💥',
-                          dmg: 28000,
+                          label: 'صاروخ كبير',
+                          icon: WEAPON_LARGE_MISSILE_ICON,
+                          dmg: 10000,
+                          pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.largeRocket,
                           qty: weapons.largeRocket ?? weapons.large_missile ?? 0,
+                          accent: '#38bdf8',
+                        },
+                        {
+                          mode: 'adBomb' as const,
+                          label: 'رسالة التفجير',
+                          icon: WEAPON_MEDIA_BOMB_ICON,
+                          dmg: 45000,
+                          pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.adBomb,
+                          qty: weapons.adBomb ?? weapons.emp_bomb ?? 0,
+                          accent: '#4ade80',
+                        },
+                        {
+                          mode: 'atomicBomb' as const,
+                          label: 'الموت الأسود (الذرية)',
+                          icon: WEAPON_ATOMIC_BOMB_ICON,
+                          dmg: 70000,
+                          pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.atomicBomb,
+                          qty: weapons.atomicBomb ?? weapons.nuke_bomb ?? 0,
+                          accent: '#f87171',
                         },
                       ]
                     ).map((opt) => (
@@ -3471,28 +3588,144 @@ export default function TribeView({
                         onClick={() => handleAttackTribeMonster(opt.mode)}
                         disabled={opt.qty < 1}
                         style={{
-                          padding: '12px 10px',
-                          borderRadius: '10px',
-                          border: opt.qty > 0 ? '2px solid #facc15' : '1.5px solid #475569',
-                          background: opt.qty > 0
-                            ? 'linear-gradient(180deg, #b45309 0%, #78350f 100%)'
-                            : 'rgba(15, 23, 42, 0.65)',
-                          color: opt.qty > 0 ? '#fef08a' : '#94a3b8',
+                          padding: '10px 6px',
+                          borderRadius: '12px',
+                          border: opt.qty > 0 ? `2px solid ${opt.accent}` : '1.5px solid #475569',
+                          background:
+                            opt.qty > 0
+                              ? 'linear-gradient(180deg, rgba(30, 41, 59, 0.96) 0%, rgba(15, 23, 42, 0.98) 100%)'
+                              : 'rgba(15, 23, 42, 0.65)',
+                          color: opt.qty > 0 ? '#ffffff' : '#94a3b8',
                           fontFamily: 'inherit',
                           cursor: opt.qty > 0 ? 'pointer' : 'not-allowed',
+                          opacity: opt.qty > 0 ? 1 : 0.58,
                           display: 'flex',
                           flexDirection: 'column',
                           alignItems: 'center',
                           gap: '4px',
                         }}
                       >
-                        <span style={{ fontSize: '18px', fontWeight: '900' }}>{opt.label}</span>
-                        <span style={{ fontSize: '16px', fontWeight: '800' }}>+{opt.dmg.toLocaleString('en-US')} نقطة</span>
-                        <span style={{ fontSize: '15px', fontWeight: '700', color: opt.qty > 0 ? '#86efac' : '#f87171' }}>
-                          المملوك: {opt.qty}
+                        <img
+                          src={opt.icon}
+                          alt={opt.label}
+                          width={44}
+                          height={44}
+                          referrerPolicy="no-referrer"
+                          style={{ width: '44px', height: '44px', objectFit: 'contain' }}
+                        />
+                        <span style={{ fontSize: '15px', fontWeight: '900', lineHeight: 1.15, textAlign: 'center' }}>{opt.label}</span>
+                        <span style={{ fontSize: '13.5px', fontWeight: '800', color: opt.accent }}>
+                          ضرر -{opt.dmg.toLocaleString('en-US')}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '13.5px',
+                            fontWeight: '900',
+                            color: '#fde047',
+                            background: 'rgba(202, 138, 4, 0.2)',
+                            border: '1px solid rgba(250, 204, 21, 0.45)',
+                            borderRadius: '8px',
+                            padding: '1px 7px',
+                          }}
+                        >
+                          +{opt.pts} نقطة لك
+                        </span>
+                        <span style={{ fontSize: '13px', fontWeight: '800', color: opt.qty > 0 ? '#86efac' : '#f87171' }}>
+                          المملوك: {opt.qty}x
                         </span>
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                {/* Per-Player Monster Weapon Contribution Scoreboard (Strict No-Equal-Split Rule) */}
+                <div
+                  style={{
+                    width: '100%',
+                    padding: '18px 20px',
+                    borderRadius: '14px',
+                    background: 'linear-gradient(180deg, rgba(12, 24, 48, 0.94) 0%, rgba(8, 15, 32, 0.97) 100%)',
+                    border: '2.5px solid #ca8a04',
+                    boxSizing: 'border-box',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ fontSize: '22px', fontWeight: '900', color: '#fde047' }}>
+                      📊 مساهمة أعضاء القبيلة الفعلية في الهجوم على الوحش ({tribeMonsterMemberBreakdown.length} أعضاء)
+                    </div>
+                    <div style={{ fontSize: '15px', fontWeight: '800', color: '#7dd3fc' }}>
+                      كل ضربة تُسجَّل لصاحبها حسب السلاح — لا توزيع عشوائي أو متساوٍ
+                    </div>
+                  </div>
+
+                  {tribeMonsterMemberBreakdown.map((m, idx) => (
+                    <div
+                      key={m.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '12px',
+                        flexWrap: 'wrap',
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        background: m.points > 0 ? 'rgba(15, 35, 68, 0.85)' : 'rgba(15, 23, 42, 0.65)',
+                        border: m.points > 0 ? '1.5px solid rgba(250, 204, 21, 0.55)' : '1px solid rgba(148, 163, 184, 0.2)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '19px', fontWeight: '900', color: '#ffffff' }}>
+                          <span style={{ color: '#facc15' }}>#{idx + 1}</span>
+                          <span>{m.isLeader ? '👑 ' : ''}{m.name}</span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '14px', fontWeight: '800', color: '#cbd5e1' }}>
+                          {m.weapons.atomicBomb > 0 && <span style={{ color: '#fca5a5' }}>☢️ ذرية ×{m.weapons.atomicBomb} (+{m.weapons.atomicBomb * 210})</span>}
+                          {m.weapons.adBomb > 0 && <span style={{ color: '#86efac' }}>📡 تفجير ×{m.weapons.adBomb} (+{m.weapons.adBomb * 135})</span>}
+                          {m.weapons.largeRocket > 0 && <span style={{ color: '#7dd3fc' }}>💥 كبير ×{m.weapons.largeRocket} (+{m.weapons.largeRocket * 10})</span>}
+                          {m.weapons.mediumRocket > 0 && <span style={{ color: '#fde047' }}>🚀 متوسط ×{m.weapons.mediumRocket} (+{m.weapons.mediumRocket * 5})</span>}
+                          {m.weapons.smallRocket > 0 && <span style={{ color: '#fdba74' }}>🚀 صغير ×{m.weapons.smallRocket} (+{m.weapons.smallRocket})</span>}
+                          {m.weapons.fleet > 0 && <span style={{ color: '#e2e8f0' }}>⚓ أسطول ×{m.weapons.fleet} (+{m.weapons.fleet})</span>}
+                          {m.attacksCount === 0 && <span style={{ color: '#94a3b8' }}>لم يهاجم الوحش بعد (0 ضربات)</span>}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>
+                        <span style={{ fontSize: '21px', fontWeight: '900', color: m.points > 0 ? '#4ade80' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>
+                          {m.points.toLocaleString('en-US')} نقطة
+                        </span>
+                        {m.totalDamage > 0 && (
+                          <span style={{ fontSize: '13.5px', fontWeight: '800', color: '#93c5fd', fontVariantNumeric: 'tabular-nums' }}>
+                            إجمالي الضرر: {m.totalDamage.toLocaleString('en-US')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* Summed Tribe Total Across All Participating Members */}
+                  <div
+                    style={{
+                      marginTop: '4px',
+                      padding: '12px 16px',
+                      borderRadius: '12px',
+                      background: 'linear-gradient(90deg, rgba(202, 138, 4, 0.26) 0%, rgba(22, 163, 74, 0.24) 100%)',
+                      border: '2px solid #facc15',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '10px',
+                    }}
+                  >
+                    <span style={{ fontSize: '20px', fontWeight: '900', color: '#fef08a' }}>
+                      🏆 إجمالي نقاط القبيلة (مجموع مساهمات الأعضاء):
+                    </span>
+                    <span style={{ fontSize: '23px', fontWeight: '900', color: '#86efac', fontVariantNumeric: 'tabular-nums' }}>
+                      {totalMonsterMembersPoints.toLocaleString('en-US')} نقطة مساهمة • ({currentTribeDonations.toLocaleString('en-US')} إجمالي تبرعات القبيلة)
+                    </span>
                   </div>
                 </div>
 
@@ -3511,14 +3744,14 @@ export default function TribeView({
                   }}
                 >
                   <div style={{ fontSize: '23px', fontWeight: '900', color: '#fde047' }}>
-                    📜 سجل هجمات أعضاء القبيلة على الوحش
+                    📜 سجل ضربات أعضاء القبيلة على الوحش (كل ضربة بصاحبها)
                   </div>
                   {!currentTribeMonster.attackLog || currentTribeMonster.attackLog.length === 0 ? (
                     <div style={{ fontSize: '19px', color: '#cbd5e1', fontWeight: '700' }}>
-                      لم يهاجم أي عضو وحش القبيلة بعد. كن أول المهاجمين واربح نقاط قوة للقبيلة!
+                      لم يهاجم أي عضو الوحش بعد. هاجم بسلاحك لتُسجل نقاطك باسمك فوراً!
                     </div>
                   ) : (
-                    currentTribeMonster.attackLog.slice(0, 8).map((entry) => (
+                    currentTribeMonster.attackLog.slice(0, 12).map((entry) => (
                       <div
                         key={entry.id}
                         style={{
@@ -3539,7 +3772,7 @@ export default function TribeView({
                           {entry.isKill ? '🏆 ' : ''}@{entry.attackerName} • <span style={{ color: '#93c5fd' }}>{entry.weaponLabel}</span>
                         </span>
                         <span style={{ color: '#86efac' }}>
-                          ضرر {entry.damage.toLocaleString('en-US')} (+{entry.pointsEarned.toLocaleString('en-US')} نقطة) • {entry.time}
+                          ضرر {entry.damage.toLocaleString('en-US')} (+{entry.pointsEarned.toLocaleString('en-US')} نقطة له) • {entry.time}
                         </span>
                       </div>
                     ))

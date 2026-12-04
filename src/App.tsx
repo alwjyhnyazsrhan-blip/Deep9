@@ -12,6 +12,7 @@ import {
   getTribeDoc,
   createTribeDoc,
   updateTribeDoc,
+  recordTribeMonsterContributionInDb,
   deleteTribeDoc,
   subscribeToTribes,
   insertHarborEvent,
@@ -83,6 +84,7 @@ import {
   getTribeMaxMembers,
   getTribeLevelFromPower,
   createTribeMonster,
+  applyMonsterAttackToState,
   TRIBE_PVP_POINTS,
 } from './utils/tribeProgression';
 
@@ -3411,6 +3413,8 @@ export default function App() {
   const docks = ownHarborLayout.docks;
   const fishSpots = ownHarborLayout.fishSpots;
 
+  const harborMonsterContribQueueRef = useRef<Promise<void>>(Promise.resolve());
+
   const seaMonsterBattle = useDeepSeaMonsterBattle({
     isOpen: isSeaMonsterBattleOpen && activeTab === 'harbor' && !inspectedPlayerShipVisit && !portDestroyed,
     onClose: () => setIsSeaMonsterBattleOpen(false),
@@ -3421,7 +3425,80 @@ export default function App() {
     ownHarborLayout,
     monsterLevel: seaMonsterLevel,
     portDestroyed,
+    tribeId,
     showToast,
+    onMonsterWeaponContribution: ({ weaponKey, weaponName, damage, pointsEarned, isKill }) => {
+      const activeTribeId = (tribeIdRef.current || '').trim();
+      const attackerUid = auth.currentUser?.uid || '';
+      if (!activeTribeId || !attackerUid || pointsEarned <= 0) return;
+
+      const attackerName = getEffectiveUsername() || username || 'قبطان';
+      const nowIso = new Date().toISOString();
+
+      setRealPlayers((prev) =>
+        prev.map((p) => {
+          const pId = p.userId || p.id;
+          if (pId === attackerUid) {
+            const cur = Math.max(0, Number(p.tribeDonations ?? p.donations ?? 0) || 0);
+            return { ...p, tribeDonations: cur + pointsEarned };
+          }
+          return p;
+        })
+      );
+
+      setTribes((prev) =>
+        prev.map((t) => {
+          if (t.id !== activeTribeId) return t;
+          const { nextMonster } = applyMonsterAttackToState({
+            rawMonster: t.monster,
+            attackerId: attackerUid,
+            attackerName,
+            attackerAvatar: avatar,
+            weaponKey,
+            weaponLabel: weaponName,
+            damage,
+            pointsEarned,
+            applyHpDamage: false,
+            isKillOverride: isKill,
+          });
+          const curDonations = Math.max(0, Number(t.donations) || 0);
+          return {
+            ...t,
+            donations: curDonations + pointsEarned,
+            monster: nextMonster,
+            lastUpdated: nowIso,
+          };
+        })
+      );
+
+      void runSerializedUserDocOp(attackerUid, () =>
+        upsertUserDoc(attackerUid, {}, { increments: { tribeDonations: pointsEarned } })
+      ).catch((err) => {
+        console.error('[Supabase User Monster Tribe Contribution Error]:', err);
+      });
+
+      harborMonsterContribQueueRef.current = harborMonsterContribQueueRef.current
+        .then(async () => {
+          const updatedTribe = await recordTribeMonsterContributionInDb({
+            tribeId: activeTribeId,
+            attackerId: attackerUid,
+            attackerName,
+            attackerAvatar: avatar,
+            weaponKey,
+            weaponLabel: weaponName,
+            damage,
+            pointsEarned,
+            applyHpDamage: false,
+            isKillOverride: isKill,
+          });
+          if (updatedTribe) {
+            setTribes((prev) => prev.map((t) => (t.id === activeTribeId ? updatedTribe : t)));
+          }
+        })
+        .catch((err) => {
+          console.error('[Supabase Tribe Monster Contribution Error]:', err);
+        });
+    },
     onMonsterDefeated: (defeatedLvl, rewards) => {
       const nextGold = goldRef.current + rewards.gold;
       const nextGems = gemsRef.current + rewards.gems;
@@ -19026,6 +19103,8 @@ export default function App() {
         lastRewards={seaMonsterBattle.lastRewards}
         weapons={seaMonsterBattle.weapons}
         onFireWeapon={seaMonsterBattle.handleFireWeapon}
+        hasTribe={seaMonsterBattle.hasTribe}
+        sessionTribePoints={seaMonsterBattle.sessionTribePoints}
       />
 
       <ProfileAvatarModal

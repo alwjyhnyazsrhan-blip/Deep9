@@ -72,6 +72,32 @@ export const TRIBE_PVP_POINTS = {
   smallRocket: 1,
 } as const;
 
+export type MonsterAttackWeaponKey =
+  | 'smallRocket'
+  | 'mediumRocket'
+  | 'largeRocket'
+  | 'adBomb'
+  | 'atomicBomb'
+  | 'fleet';
+
+export const MONSTER_WEAPON_CONTRIBUTION_POINTS: Record<MonsterAttackWeaponKey, number> = {
+  atomicBomb: TRIBE_PVP_POINTS.blackDeathNuke,     // 210 - الذرية / الموت الأسود
+  adBomb: TRIBE_PVP_POINTS.detonationMessage,      // 135 - رسالة التفجير
+  largeRocket: TRIBE_PVP_POINTS.largeRocket,       // 10  - صاروخ كبير
+  mediumRocket: TRIBE_PVP_POINTS.mediumRocket,     // 5   - صاروخ متوسط
+  smallRocket: TRIBE_PVP_POINTS.smallRocket,       // 1   - صاروخ صغير
+  fleet: 1,                                        // 1   - هجوم الأسطول
+};
+
+export const MONSTER_WEAPON_ARABIC_LABELS: Record<MonsterAttackWeaponKey, string> = {
+  atomicBomb: 'قنبلة الموت الأسود (الذرية) ☢️',
+  adBomb: 'رسالة التفجير 📡',
+  largeRocket: 'صاروخ كبير 💥',
+  mediumRocket: 'صاروخ متوسط 🚀',
+  smallRocket: 'صاروخ صغير 🚀',
+  fleet: 'هجوم الأسطول ⚓',
+};
+
 export const TRIBE_POINT_SOURCES: Array<{
   id: string;
   order: string;
@@ -82,22 +108,24 @@ export const TRIBE_POINT_SOURCES: Array<{
   {
     id: 'monster',
     order: '1-',
-    title: 'مهاجمة وحش القبيلة',
-    subtitle: 'تعاون مع أعضاء قبيلتك في مهاجمة وحش القبيلة لكسب نقاط قوة فورية ومكافآت القضاء عليه.',
+    title: 'مهاجمة الوحش (تُحسب لكل لاعب حسب سلاحه)',
+    subtitle:
+      'تُحسب النقاط لصاحب الضربة فقط ولا تُوزع بالتساوي: الذرية (+210)، رسالة التفجير (+135)، صاروخ كبير (+10)، صاروخ متوسط (+5)، صاروخ صغير (+1)، وتُجمع نقاط جميع الأعضاء لإجمالي القبيلة.',
     icon: '🐙',
   },
   {
     id: 'donate',
     order: '2-',
     title: 'تبرع بذهب للقبيلة',
-    subtitle: 'كل ١ ذهب تتبرع به لخزينة القبيلة يضيف +١ نقطة مباشرة إلى قوة القبيلة.',
+    subtitle: 'كل ١ ذهب تتبرع به لخزينة القبيلة يضيف +١ نقطة مباشرة إلى قوة القبيلة وتبرعاتك.',
     icon: '🪙',
   },
   {
     id: 'pvp',
     order: '3-',
     title: 'مهاجمة لاعبين من خارج القبيلة (تبرعات القبيلة فقط)',
-    subtitle: 'تُضاف هذه النقاط إلى تبرعات القبيلة فقط وليس لقوة القبيلة: قنبلة الموت الأسود (+210)، رسالة التفجير (+135)، صاروخ كبير (+10)، صاروخ متوسط (+5)، صاروخ صغير (+1).',
+    subtitle:
+      'تُضاف هذه النقاط لرصيد المهاجم وتبرعات القبيلة فقط وليس لقوة القبيلة: قنبلة الموت الأسود (+210)، رسالة التفجير (+135)، صاروخ كبير (+10)، صاروخ متوسط (+5)، صاروخ صغير (+1).',
     icon: '⚔️',
   },
 ];
@@ -121,12 +149,35 @@ export const getTribeLevelFromPower = (power: number = 0): number => {
   return 1;
 };
 
+export interface TribeMonsterWeaponCounts {
+  smallRocket: number;
+  mediumRocket: number;
+  largeRocket: number;
+  adBomb: number;
+  atomicBomb: number;
+  fleet: number;
+}
+
+export interface TribeMonsterMemberContribution {
+  memberId: string;
+  memberName: string;
+  memberAvatar?: string;
+  points: number;
+  totalDamage: number;
+  attacksCount: number;
+  weapons: TribeMonsterWeaponCounts;
+  lastWeaponKey: MonsterAttackWeaponKey;
+  lastWeaponLabel: string;
+  lastAttackAt: string;
+}
+
 export interface TribeMonsterAttackLog {
   id: string;
   attackerId: string;
   attackerName: string;
   damage: number;
   pointsEarned: number;
+  weaponKey?: MonsterAttackWeaponKey;
   weaponLabel: string;
   isKill?: boolean;
   time: string;
@@ -143,6 +194,7 @@ export interface TribeMonsterState {
   lastAttackerName?: string;
   lastDamage?: number;
   attackLog?: TribeMonsterAttackLog[];
+  contributions?: Record<string, TribeMonsterMemberContribution>;
 }
 
 const MONSTER_ROSTER: Array<{ name: string; icon: string }> = [
@@ -153,10 +205,58 @@ const MONSTER_ROSTER: Array<{ name: string; icon: string }> = [
   { name: 'حبار العواصف العملاق', icon: '🦑' },
 ];
 
-export const createTribeMonster = (monsterLevel: number = 1, defeatsCount: number = 0): TribeMonsterState => {
+const emptyWeaponCounts = (): TribeMonsterWeaponCounts => ({
+  smallRocket: 0,
+  mediumRocket: 0,
+  largeRocket: 0,
+  adBomb: 0,
+  atomicBomb: 0,
+  fleet: 0,
+});
+
+const normalizeContributionsMap = (
+  raw: any
+): Record<string, TribeMonsterMemberContribution> => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, TribeMonsterMemberContribution> = {};
+  for (const [key, val] of Object.entries(raw)) {
+    if (!val || typeof val !== 'object') continue;
+    const v = val as Record<string, any>;
+    const w = (v.weapons && typeof v.weapons === 'object' ? v.weapons : {}) as Record<string, any>;
+    const memberId = String(v.memberId || key).trim();
+    if (!memberId) continue;
+    result[memberId] = {
+      memberId,
+      memberName: String(v.memberName || 'قبطان'),
+      memberAvatar: typeof v.memberAvatar === 'string' ? v.memberAvatar : undefined,
+      points: Math.max(0, Number(v.points) || 0),
+      totalDamage: Math.max(0, Number(v.totalDamage) || 0),
+      attacksCount: Math.max(0, Number(v.attacksCount) || 0),
+      weapons: {
+        smallRocket: Math.max(0, Number(w.smallRocket) || 0),
+        mediumRocket: Math.max(0, Number(w.mediumRocket) || 0),
+        largeRocket: Math.max(0, Number(w.largeRocket) || 0),
+        adBomb: Math.max(0, Number(w.adBomb) || 0),
+        atomicBomb: Math.max(0, Number(w.atomicBomb) || 0),
+        fleet: Math.max(0, Number(w.fleet) || 0),
+      },
+      lastWeaponKey: (v.lastWeaponKey as MonsterAttackWeaponKey) || 'smallRocket',
+      lastWeaponLabel: String(v.lastWeaponLabel || ''),
+      lastAttackAt: String(v.lastAttackAt || ''),
+    };
+  }
+  return result;
+};
+
+export const createTribeMonster = (
+  monsterLevel: number = 1,
+  defeatsCount: number = 0,
+  preservedContributions?: Record<string, TribeMonsterMemberContribution>,
+  preservedLogs?: TribeMonsterAttackLog[]
+): TribeMonsterState => {
   const safeLvl = Math.max(1, Number(monsterLevel) || 1);
   const template = MONSTER_ROSTER[(safeLvl - 1) % MONSTER_ROSTER.length];
-  const maxHp = 50_000 * safeLvl;
+  const maxHp = 1_100_000;
   return {
     level: safeLvl,
     name: template.name,
@@ -164,7 +264,8 @@ export const createTribeMonster = (monsterLevel: number = 1, defeatsCount: numbe
     hp: maxHp,
     maxHp,
     defeatsCount,
-    attackLog: [],
+    attackLog: Array.isArray(preservedLogs) ? preservedLogs.slice(0, 20) : [],
+    contributions: preservedContributions ? { ...preservedContributions } : {},
   };
 };
 
@@ -174,7 +275,7 @@ export const normalizeTribeMonster = (rawMonster: any): TribeMonsterState => {
   }
   const lvl = Math.max(1, Number(rawMonster.level) || 1);
   const template = MONSTER_ROSTER[(lvl - 1) % MONSTER_ROSTER.length];
-  const maxHp = Math.max(10_000, Number(rawMonster.maxHp) || 50_000 * lvl);
+  const maxHp = Math.max(10_000, Number(rawMonster.maxHp) || 1_100_000);
   const hp = Math.max(0, Math.min(maxHp, typeof rawMonster.hp === 'number' ? rawMonster.hp : maxHp));
   return {
     level: lvl,
@@ -186,6 +287,135 @@ export const normalizeTribeMonster = (rawMonster: any): TribeMonsterState => {
     lastAttackAt: rawMonster.lastAttackAt,
     lastAttackerName: rawMonster.lastAttackerName,
     lastDamage: rawMonster.lastDamage,
-    attackLog: Array.isArray(rawMonster.attackLog) ? rawMonster.attackLog.slice(0, 15) : [],
+    attackLog: Array.isArray(rawMonster.attackLog) ? rawMonster.attackLog.slice(0, 20) : [],
+    contributions: normalizeContributionsMap(rawMonster.contributions),
   };
+};
+
+export interface RecordMonsterContributionParams {
+  rawMonster: any;
+  attackerId: string;
+  attackerName: string;
+  attackerAvatar?: string;
+  weaponKey: MonsterAttackWeaponKey;
+  weaponLabel: string;
+  damage: number;
+  pointsEarned: number;
+  applyHpDamage?: boolean;
+  isKillOverride?: boolean;
+}
+
+/**
+ * Records a single player's weapon strike strictly under that player's ID.
+ * Points are NEVER shared equally or assigned to any other tribe member.
+ */
+export const applyMonsterAttackToState = ({
+  rawMonster,
+  attackerId,
+  attackerName,
+  attackerAvatar,
+  weaponKey,
+  weaponLabel,
+  damage,
+  pointsEarned,
+  applyHpDamage = false,
+  isKillOverride = false,
+}: RecordMonsterContributionParams): {
+  nextMonster: TribeMonsterState;
+  actualDamage: number;
+  isKill: boolean;
+} => {
+  const monster = normalizeTribeMonster(rawMonster);
+  const nowIso = new Date().toISOString();
+  const nowTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+
+  const actualDamage = applyHpDamage ? Math.min(monster.hp, Math.max(0, damage)) : Math.max(0, damage);
+  const remainingHp = applyHpDamage ? Math.max(0, monster.hp - actualDamage) : monster.hp;
+  const isKill = isKillOverride || (applyHpDamage && remainingHp <= 0);
+
+  const safeAttackerId = String(attackerId || 'captain').trim() || 'captain';
+  const prevContributions = normalizeContributionsMap(monster.contributions);
+  const existingMember = prevContributions[safeAttackerId] || {
+    memberId: safeAttackerId,
+    memberName: attackerName || 'قبطان',
+    memberAvatar: attackerAvatar,
+    points: 0,
+    totalDamage: 0,
+    attacksCount: 0,
+    weapons: emptyWeaponCounts(),
+    lastWeaponKey: weaponKey,
+    lastWeaponLabel: weaponLabel,
+    lastAttackAt: nowIso,
+  };
+
+  const nextWeapons: TribeMonsterWeaponCounts = {
+    ...existingMember.weapons,
+    [weaponKey]: (existingMember.weapons[weaponKey] || 0) + 1,
+  };
+
+  const updatedContributions: Record<string, TribeMonsterMemberContribution> = {
+    ...prevContributions,
+    [safeAttackerId]: {
+      ...existingMember,
+      memberName: attackerName || existingMember.memberName,
+      memberAvatar: attackerAvatar || existingMember.memberAvatar,
+      points: existingMember.points + Math.max(0, pointsEarned),
+      totalDamage: existingMember.totalDamage + actualDamage,
+      attacksCount: existingMember.attacksCount + 1,
+      weapons: nextWeapons,
+      lastWeaponKey: weaponKey,
+      lastWeaponLabel: weaponLabel,
+      lastAttackAt: nowIso,
+    },
+  };
+
+  const logEntry: TribeMonsterAttackLog = {
+    id: `mhit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    attackerId: safeAttackerId,
+    attackerName: attackerName || 'قبطان',
+    damage: actualDamage,
+    pointsEarned: Math.max(0, pointsEarned),
+    weaponKey,
+    weaponLabel,
+    isKill,
+    time: nowTime,
+  };
+
+  const updatedLogs = [logEntry, ...(monster.attackLog || [])].slice(0, 20);
+
+  const nextMonster: TribeMonsterState =
+    applyHpDamage && remainingHp <= 0
+      ? {
+          ...createTribeMonster(
+            monster.level + 1,
+            monster.defeatsCount + 1,
+            updatedContributions,
+            updatedLogs
+          ),
+          lastAttackAt: nowIso,
+          lastAttackerName: attackerName,
+          lastDamage: actualDamage,
+        }
+      : {
+          ...monster,
+          hp: remainingHp,
+          defeatsCount: isKillOverride ? monster.defeatsCount + 1 : monster.defeatsCount,
+          lastAttackAt: nowIso,
+          lastAttackerName: attackerName,
+          lastDamage: actualDamage,
+          attackLog: updatedLogs,
+          contributions: updatedContributions,
+        };
+
+  return { nextMonster, actualDamage, isKill };
+};
+
+export const sumTribeMonsterMemberPoints = (
+  contributions?: Record<string, TribeMonsterMemberContribution>
+): number => {
+  if (!contributions || typeof contributions !== 'object') return 0;
+  return Object.values(contributions).reduce(
+    (sum, item) => sum + Math.max(0, Number(item?.points) || 0),
+    0
+  );
 };
