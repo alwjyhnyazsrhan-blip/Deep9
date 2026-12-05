@@ -2879,6 +2879,51 @@ export default function TribeView({
                       </button>
                     </div>
 
+                    {/* Centered Deep Sea Monster Icon (Exact Harbor Size & Style) */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isCurrentLeader && onLeaderTriggerMonsterRaid) {
+                          onLeaderTriggerMonsterRaid();
+                        } else {
+                          setManageTab('monster');
+                        }
+                      }}
+                      title="وحش الأعماق"
+                      aria-label="وحش الأعماق"
+                      className="transition-transform duration-200 hover:scale-105 active:scale-95"
+                      style={{
+                        width: '176px',
+                        height: '176px',
+                        padding: 0,
+                        borderRadius: '50%',
+                        border: '3px solid rgba(250, 204, 21, 0.95)',
+                        background: '#061a38',
+                        boxShadow: '0 10px 26px rgba(0, 0, 0, 0.85), 0 0 22px rgba(56, 189, 248, 0.45)',
+                        overflow: 'hidden',
+                        cursor: 'pointer',
+                        display: 'block',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <img
+                        src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
+                        alt="وحش الأعماق"
+                        width={176}
+                        height={176}
+                        loading="eager"
+                        decoding="async"
+                        draggable={false}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          display: 'block',
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    </button>
+
                     {/* Royal Sapphire-Blue Diamond-Studded "قبول الأعضاء" Button */}
                     <button
                       type="button"
@@ -3232,71 +3277,6 @@ export default function TribeView({
                         >
                           تبرع 🪙
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isCurrentLeader && onLeaderTriggerMonsterRaid) {
-                              onLeaderTriggerMonsterRaid();
-                            } else {
-                              setManageTab('monster');
-                            }
-                          }}
-                          title={isCurrentLeader ? 'إعلان النفير العام ونقل جميع أعضاء القبيلة تلقائياً للمهاجمة' : 'وحش الأعماق'}
-                          style={{
-                            minWidth: '175px',
-                            height: '58px',
-                            padding: '0 16px',
-                            borderRadius: '10px',
-                            border: isCurrentLeader ? '2.5px solid #facc15' : '2.5px solid #38bdf8',
-                            background: 'linear-gradient(180deg, #0c4a6e 0%, #075985 55%, #082f49 100%)',
-                            boxShadow: isCurrentLeader
-                              ? '0 0 16px rgba(250, 204, 21, 0.5), 0 8px 18px rgba(0,0,0,0.8)'
-                              : '0 8px 18px rgba(0,0,0,0.8), 0 0 14px rgba(56, 189, 248, 0.45)',
-                            color: '#e0f2fe',
-                            fontFamily: 'inherit',
-                            fontSize: '22px',
-                            fontWeight: '900',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '8px',
-                          }}
-                        >
-                          <img
-                            src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
-                            alt="وحش الأعماق"
-                            width={38}
-                            height={38}
-                            loading="eager"
-                            decoding="async"
-                            referrerPolicy="no-referrer"
-                            style={{
-                              width: '38px',
-                              height: '38px',
-                              borderRadius: '50%',
-                              border: '2px solid #facc15',
-                              objectFit: 'cover',
-                              display: 'block',
-                              flexShrink: 0,
-                            }}
-                          />
-                          <span>وحش الأعماق</span>
-                          {isCurrentLeader && (
-                            <span
-                              style={{
-                                fontSize: '13px',
-                                color: '#fef08a',
-                                background: 'rgba(234, 179, 8, 0.25)',
-                                border: '1px solid #facc15',
-                                borderRadius: '4px',
-                                padding: '1px 5px',
-                              }}
-                            >
-                              نفير 👑
-                            </span>
-                          )}
-                        </button>
                       </div>
                     </div>
 
@@ -3486,64 +3466,42 @@ export default function TribeView({
                             showToast?.('👑 شيخ القبيلة هو المخول بإعلان النفير العام ونقل جميع الأعضاء تلقائياً للمهاجمة!', 'info');
                           }
                         }}
-                        title={isCurrentLeader ? 'اضغط كشيخ للقبيلة لإعلان النفير ونقل جميع أعضاء القبيلة تلقائياً للمهاجمة' : 'وحش الأعماق'}
+                        title="وحش الأعماق"
+                        aria-label="وحش الأعماق"
+                        className="transition-transform duration-200 hover:scale-105 active:scale-95"
                         style={{
-                          position: 'relative',
-                          width: '96px',
-                          height: '96px',
+                          width: '160px',
+                          height: '160px',
+                          padding: 0,
                           borderRadius: '50%',
-                          border: isCurrentLeader ? '3.5px solid #facc15' : '2.5px solid #38bdf8',
+                          border: '3px solid rgba(250, 204, 21, 0.95)',
                           background: '#061a38',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          overflow: 'hidden',
-                          transform: isMonsterHitAnimating ? 'scale(0.9) rotate(-6deg)' : 'scale(1)',
-                          transition: 'transform 0.16s ease, box-shadow 0.2s ease',
                           boxShadow: isMonsterHitAnimating
                             ? '0 0 26px rgba(239, 68, 68, 0.9)'
-                            : isCurrentLeader
-                            ? '0 0 22px rgba(250, 204, 21, 0.75), 0 6px 18px rgba(0,0,0,0.8)'
-                            : '0 6px 18px rgba(0,0,0,0.8), 0 0 14px rgba(56, 189, 248, 0.35)',
+                            : '0 10px 26px rgba(0, 0, 0, 0.85), 0 0 22px rgba(56, 189, 248, 0.45)',
+                          overflow: 'hidden',
+                          transform: isMonsterHitAnimating ? 'scale(0.9) rotate(-6deg)' : undefined,
                           flexShrink: 0,
                           cursor: 'pointer',
-                          padding: 0,
+                          display: 'block',
                         }}
                       >
                         <img
                           src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
                           alt="وحش الأعماق"
-                          width={96}
-                          height={96}
+                          width={160}
+                          height={160}
                           loading="eager"
                           decoding="async"
-                          referrerPolicy="no-referrer"
+                          draggable={false}
                           style={{
                             width: '100%',
                             height: '100%',
                             objectFit: 'cover',
                             display: 'block',
+                            pointerEvents: 'none',
                           }}
                         />
-                        {isCurrentLeader && (
-                          <div
-                            style={{
-                              position: 'absolute',
-                              bottom: '2px',
-                              background: 'rgba(0, 0, 0, 0.85)',
-                              color: '#fef08a',
-                              border: '1px solid #facc15',
-                              borderRadius: '6px',
-                              fontSize: '11px',
-                              padding: '1px 6px',
-                              fontWeight: '900',
-                              whiteSpace: 'nowrap',
-                              pointerEvents: 'none',
-                            }}
-                          >
-                            👑 نفير
-                          </div>
-                        )}
                       </button>
                       <div>
                         <div style={{ fontSize: '29px', fontWeight: '900', color: '#e0f2fe' }}>
