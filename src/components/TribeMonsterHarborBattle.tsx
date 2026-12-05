@@ -1,0 +1,1545 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import tribeMonsterIconImg from '../assets/images/tribe_monster_icon_1796481600139.jpg';
+import {
+  FIXER_LARGE_ICON,
+  FIXER_LEGENDARY_ICON,
+  getShipMaxHeart,
+  LUCK_PIRATE_ICON,
+  normalizeShipEnergyToCargo,
+  WEAPON_ATOMIC_BOMB_ICON,
+  WEAPON_MEDIA_BOMB_ICON,
+} from '../data';
+import {
+  playAtomicBombDropSound,
+  playAtomicBombExplosionSound,
+  playLargeRocketExplosionSound,
+  playLargeRocketIncomingSound,
+  playMediaBombExplosionSound,
+  playMediumRocketExplosionSound,
+  playMediumRocketIncomingSound,
+  playSmallRocketExplosionSound,
+  playSmallRocketIncomingSound,
+  playWaterPlungeSound,
+} from '../utils/explosionSound';
+import {
+  cropHarborBackdrop,
+  removeDarkSkyAndCropMonster,
+  useCleanBackdropUrl,
+  useMonsterCutoutUrl,
+} from '../utils/transparentSprite';
+import { MONSTER_WEAPON_CONTRIBUTION_POINTS } from '../utils/tribeProgression';
+import {
+  getMonsterWeaponQty,
+  MONSTER_WEAPON_OPTIONS,
+  MonsterActionState,
+  MonsterHitPopup,
+  MonsterWeaponKey,
+  MonsterWeaponOption,
+  MonsterWeaponVisualEffect,
+} from './DeepSeaMonsterBattle';
+import { AtomicBombExplosion } from './AtomicBombExplosion';
+import { LargeRocketExplosion } from './LargeRocketExplosion';
+import { MediumRocketExplosion } from './MediumRocketExplosion';
+import { AdBombStrike, FlyingNavalMissile } from './NavalRocketEffects';
+import { RealisticBurnEffect } from './RealisticBurnEffect';
+import ShipImage from './ShipImage';
+import { SmallRocketExplosion } from './SmallRocketExplosion';
+
+export const TRIBE_MONSTER_HARBOR_BG_SRC = '/assets/aistudio/IMG-20261205-WA0017_19227ee4.jpg';
+const TRIBE_MONSTER_SPRITE_SRC = '/assets/aistudio/IMG-20261205-WA0016_a3267eb3.jpg';
+
+export const TRIBE_MONSTER_SOLO_MAX_HP = 1_100_000;
+export const TRIBE_MONSTER_SOLO_STRIKE_DAMAGE = 5_000;
+
+export const TRIBE_MONSTER_SOLO_REWARDS = [
+  { key: 'atomicBomb', label: 'قنبلة الموت', qty: 2, icon: WEAPON_ATOMIC_BOMB_ICON, accent: '#f87171' },
+  { key: 'adBomb', label: 'رسالة تفجير', qty: 2, icon: WEAPON_MEDIA_BOMB_ICON, accent: '#4ade80' },
+  { key: 'fixer_epic', label: 'مصلح أسطوري', qty: 3, icon: FIXER_LEGENDARY_ICON, accent: '#facc15' },
+  { key: 'fixer_lg', label: 'مصلح كبير', qty: 2, icon: FIXER_LARGE_ICON, accent: '#38bdf8' },
+  { key: 'luck', label: 'حظ', qty: 2, icon: LUCK_PIRATE_ICON, accent: '#a7f3d0' },
+] as const;
+
+interface ShipStrikeVisual {
+  id: number;
+  damage: number;
+  shipDestroyed: boolean;
+}
+
+export interface TribeMonsterHarborBattleProps {
+  isOpen: boolean;
+  onClose: () => void;
+  selectedShipId: string;
+  ships: any[];
+  shipsRef: React.MutableRefObject<any[]>;
+  setShips: React.Dispatch<React.SetStateAction<any[]>>;
+  weapons: Record<string, number>;
+  setWeapons: React.Dispatch<React.SetStateAction<Record<string, number>>>;
+  tribeId: string;
+  tribeName: string;
+  monsterLevel: number;
+  showToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
+  onWeaponConsumed?: (info: {
+    weaponKey: MonsterWeaponKey;
+    legacyKey: string;
+    nextWeapons: Record<string, number>;
+  }) => void;
+  onMonsterWeaponContribution?: (info: {
+    weaponKey: MonsterWeaponKey;
+    weaponName: string;
+    damage: number;
+    pointsEarned: number;
+    isKill: boolean;
+  }) => void;
+  onSoloVictoryRewards: () => void;
+  onSoloDefeatLockTribe?: () => void;
+  canStartOrContinueSolo?: () => boolean;
+  onShipDamaged?: (shipId: string, damage: number, updatedShips: any[]) => void;
+}
+
+export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> = ({
+  isOpen,
+  onClose,
+  selectedShipId,
+  ships,
+  shipsRef,
+  setShips,
+  weapons,
+  setWeapons,
+  tribeId,
+  tribeName,
+  monsterLevel,
+  showToast,
+  onWeaponConsumed,
+  onMonsterWeaponContribution,
+  onSoloVictoryRewards,
+  onSoloDefeatLockTribe,
+  canStartOrContinueSolo,
+  onShipDamaged,
+}) => {
+  const cleanBackdropUrl = useCleanBackdropUrl(TRIBE_MONSTER_HARBOR_BG_SRC, 0.175);
+  const tribeMonsterUrl = useMonsterCutoutUrl(TRIBE_MONSTER_SPRITE_SRC);
+
+  const [monsterHp, setMonsterHp] = useState<number>(TRIBE_MONSTER_SOLO_MAX_HP);
+  const [battleOutcome, setBattleOutcome] = useState<'active' | 'victory' | 'defeat'>('active');
+  const [showOutcomeModal, setShowOutcomeModal] = useState<boolean>(false);
+
+  // Selected ship arrival & sailing state
+  const [shipPos, setShipPos] = useState<{ x: number; y: number }>({ x: -16, y: 67 });
+  const [shipMoving, setShipMoving] = useState<boolean>(true);
+  const [shipArrived, setShipArrived] = useState<boolean>(false);
+  const [isShipShaking, setIsShipShaking] = useState<boolean>(false);
+  const [shipStrikeVisual, setShipStrikeVisual] = useState<ShipStrikeVisual | null>(null);
+
+  // Monster position & combat state
+  const [monsterPos, setMonsterPos] = useState<{ x: number; y: number }>({ x: 74, y: 60 });
+  const [monsterFacing, setMonsterFacing] = useState<1 | -1>(-1);
+  const [monsterAction, setMonsterAction] = useState<MonsterActionState>('idle');
+  const [isMonsterShaking, setIsMonsterShaking] = useState<boolean>(false);
+  const [monsterHitPopups, setMonsterHitPopups] = useState<MonsterHitPopup[]>([]);
+  const [weaponEffects, setWeaponEffects] = useState<MonsterWeaponVisualEffect[]>([]);
+  const [playerAttackCount, setPlayerAttackCount] = useState<number>(0);
+  const [sessionTribePoints, setSessionTribePoints] = useState<number>(0);
+
+  const prevOpenRef = useRef<boolean>(false);
+  const monsterHpRef = useRef<number>(TRIBE_MONSTER_SOLO_MAX_HP);
+  const battleOutcomeRef = useRef<'active' | 'victory' | 'defeat'>('active');
+  const monsterPosRef = useRef<{ x: number; y: number }>({ x: 74, y: 60 });
+  const playerAttackCountRef = useRef<number>(0);
+  const attackLockRef = useRef<number>(0);
+  const holdMoveUntilRef = useRef<number>(0);
+  const pendingTimersRef = useRef<number[]>([]);
+  const effectSeqRef = useRef<number>(1);
+  const weaponsRef = useRef<Record<string, number>>(weapons || {});
+  weaponsRef.current = weapons || {};
+  const tribeIdRef = useRef<string>(tribeId || '');
+  tribeIdRef.current = tribeId || '';
+  const selectedShipIdRef = useRef<string>(selectedShipId || '');
+  selectedShipIdRef.current = selectedShipId || '';
+
+  const onWeaponConsumedRef = useRef(onWeaponConsumed);
+  onWeaponConsumedRef.current = onWeaponConsumed;
+  const onMonsterWeaponContributionRef = useRef(onMonsterWeaponContribution);
+  onMonsterWeaponContributionRef.current = onMonsterWeaponContribution;
+  const onSoloVictoryRewardsRef = useRef(onSoloVictoryRewards);
+  onSoloVictoryRewardsRef.current = onSoloVictoryRewards;
+  const onSoloDefeatLockTribeRef = useRef(onSoloDefeatLockTribe);
+  onSoloDefeatLockTribeRef.current = onSoloDefeatLockTribe;
+  const canStartOrContinueSoloRef = useRef(canStartOrContinueSolo);
+  canStartOrContinueSoloRef.current = canStartOrContinueSolo;
+  const onShipDamagedRef = useRef(onShipDamaged);
+  onShipDamagedRef.current = onShipDamaged;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const defeatLockTriggeredRef = useRef<boolean>(false);
+
+  // Preload cropped backdrop and Tribe Monster cutout
+  useEffect(() => {
+    void cropHarborBackdrop(TRIBE_MONSTER_HARBOR_BG_SRC, 0.175);
+    void removeDarkSkyAndCropMonster(TRIBE_MONSTER_SPRITE_SRC);
+  }, []);
+
+  const scheduleTimer = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      pendingTimersRef.current = pendingTimersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    pendingTimersRef.current.push(id);
+    return id;
+  }, []);
+
+  const clearAllTimers = useCallback(() => {
+    pendingTimersRef.current.forEach((id) => window.clearTimeout(id));
+    pendingTimersRef.current = [];
+  }, []);
+
+  // Initialize / reset encounter when opened
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = isOpen;
+
+    if (!isOpen) {
+      clearAllTimers();
+      battleOutcomeRef.current = 'active';
+      setWeaponEffects([]);
+      setMonsterHitPopups([]);
+      setShipStrikeVisual(null);
+      setMonsterAction('idle');
+      setIsMonsterShaking(false);
+      setIsShipShaking(false);
+      setShowOutcomeModal(false);
+      setPlayerAttackCount(0);
+      playerAttackCountRef.current = 0;
+      return;
+    }
+
+    if (!wasOpen && isOpen) {
+      clearAllTimers();
+      monsterHpRef.current = TRIBE_MONSTER_SOLO_MAX_HP;
+      setMonsterHp(TRIBE_MONSTER_SOLO_MAX_HP);
+      battleOutcomeRef.current = 'active';
+      setBattleOutcome('active');
+      setShowOutcomeModal(false);
+      setMonsterPos({ x: 74, y: 60 });
+      monsterPosRef.current = { x: 74, y: 60 };
+      setMonsterFacing(-1);
+      setMonsterAction('idle');
+      setIsMonsterShaking(false);
+      setIsShipShaking(false);
+      setMonsterHitPopups([]);
+      setShipStrikeVisual(null);
+      setWeaponEffects([]);
+      setPlayerAttackCount(0);
+      playerAttackCountRef.current = 0;
+      setSessionTribePoints(0);
+      holdMoveUntilRef.current = 0;
+      defeatLockTriggeredRef.current = false;
+
+      // Start the chosen ship off-screen left and sail smoothly into the Tribe Monster Harbor
+      setShipPos({ x: -16, y: 67 });
+      setShipMoving(true);
+      setShipArrived(false);
+
+      scheduleTimer(() => {
+        playWaterPlungeSound();
+        setShipPos({ x: 25, y: 67 });
+      }, 60);
+
+      scheduleTimer(() => {
+        setShipMoving(false);
+        setShipArrived(true);
+        playWaterPlungeSound();
+      }, 1450);
+    }
+  }, [isOpen, selectedShipId, clearAllTimers, scheduleTimer]);
+
+  const selectedShip = useMemo(() => {
+    const raw = (ships || []).find((s) => s?.exists !== false && s?.id === selectedShipId);
+    return raw ? normalizeShipEnergyToCargo(raw, false) : null;
+  }, [ships, selectedShipId]);
+
+  const shipMaxHeart = selectedShip ? getShipMaxHeart(selectedShip) : 10_000;
+  const shipCurHeart = selectedShip
+    ? typeof selectedShip.heart === 'number'
+      ? Math.max(0, Math.min(selectedShip.heart, shipMaxHeart))
+      : shipMaxHeart
+    : 0;
+  const shipHpPct =
+    shipMaxHeart <= 0 || shipCurHeart <= 0
+      ? 0
+      : Math.max(2, Math.min(100, Math.round((shipCurHeart / shipMaxHeart) * 100)));
+  const isShipDestroyed = !selectedShip || shipCurHeart <= 0;
+
+  const monsterHpPct =
+    monsterHp <= 0
+      ? 0
+      : Math.max(2, Math.min(100, Math.round((monsterHp / TRIBE_MONSTER_SOLO_MAX_HP) * 100)));
+  const isMonsterDefeated = battleOutcome === 'victory' || monsterHp <= 0 || monsterAction === 'dying';
+  const isMonsterVanished = isMonsterDefeated || battleOutcome === 'defeat';
+
+  // Monster counterattack loop: starts after player ship arrives and lands at least 1 attack
+  // Deals 5,000 damage per strike to the chosen ship!
+  useEffect(() => {
+    if (!isOpen || !shipArrived || battleOutcome !== 'active' || playerAttackCount < 1) return;
+
+    let cancelled = false;
+    let cycleTimer: number | null = null;
+
+    const runMonsterStrikeCycle = () => {
+      if (cancelled || battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
+
+      const liveShips = shipsRef.current || [];
+      const targetIdx = liveShips.findIndex(
+        (s: any) => s?.exists !== false && s?.id === selectedShipIdRef.current
+      );
+      if (targetIdx < 0) {
+        battleOutcomeRef.current = 'defeat';
+        setBattleOutcome('defeat');
+        setMonsterAction('dying');
+        playWaterPlungeSound();
+        if (!defeatLockTriggeredRef.current) {
+          defeatLockTriggeredRef.current = true;
+          onSoloDefeatLockTribeRef.current?.();
+        }
+        setShowOutcomeModal(true);
+        return;
+      }
+
+      const normTarget = normalizeShipEnergyToCargo(liveShips[targetIdx], false);
+      const maxH = getShipMaxHeart(normTarget);
+      const curH = typeof normTarget.heart === 'number' ? Math.min(normTarget.heart, maxH) : maxH;
+      if (curH <= 0) {
+        battleOutcomeRef.current = 'defeat';
+        setBattleOutcome('defeat');
+        setMonsterAction('dying');
+        playWaterPlungeSound();
+        if (!defeatLockTriggeredRef.current) {
+          defeatLockTriggeredRef.current = true;
+          onSoloDefeatLockTribeRef.current?.();
+        }
+        setShowOutcomeModal(true);
+        return;
+      }
+
+      const now = Date.now();
+      const heldByIncomingWeapon = now < holdMoveUntilRef.current;
+
+      const performStrike = () => {
+        if (cancelled || battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
+
+        // Windup roar
+        setMonsterFacing(-1);
+        setMonsterAction('windup');
+        playWaterPlungeSound();
+
+        cycleTimer = window.setTimeout(() => {
+          if (cancelled || battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
+
+          const latestShips = shipsRef.current || [];
+          const idx = latestShips.findIndex(
+            (s: any) => s?.exists !== false && s?.id === selectedShipIdRef.current
+          );
+          if (idx < 0) return;
+
+          const latestNorm = normalizeShipEnergyToCargo(latestShips[idx], false);
+          const latestMaxH = getShipMaxHeart(latestNorm);
+          const latestCurH =
+            typeof latestNorm.heart === 'number' ? Math.min(latestNorm.heart, latestMaxH) : latestMaxH;
+
+          const strikeDamage = TRIBE_MONSTER_SOLO_STRIKE_DAMAGE; // 5,000 damage
+          const newHeart = Math.max(0, latestCurH - strikeDamage);
+          const destroyed = newHeart <= 0;
+
+          const updatedShips = latestShips.map((s: any, i: number) => {
+            const norm = normalizeShipEnergyToCargo(s, false);
+            const mH = getShipMaxHeart(norm);
+            if (i === idx) {
+              return {
+                ...norm,
+                maxHeart: mH,
+                heart: newHeart,
+                energySyncedToCargo: true,
+                ...(destroyed ? { moving: false, status: 'docked' } : {}),
+              };
+            }
+            return norm;
+          });
+
+          shipsRef.current = updatedShips;
+          setShips(updatedShips);
+          onShipDamagedRef.current?.(selectedShipIdRef.current, strikeDamage, updatedShips);
+
+          setMonsterFacing(-1);
+          setMonsterAction('strike');
+          setIsShipShaking(true);
+          setShipStrikeVisual({
+            id: Date.now(),
+            damage: strikeDamage,
+            shipDestroyed: destroyed,
+          });
+          playMediumRocketExplosionSound();
+
+          scheduleTimer(() => {
+            if (!cancelled) setIsShipShaking(false);
+          }, 400);
+
+          scheduleTimer(() => {
+            if (!cancelled && battleOutcomeRef.current === 'active') {
+              setMonsterAction('idle');
+            }
+          }, 520);
+
+          scheduleTimer(() => {
+            if (!cancelled) setShipStrikeVisual(null);
+          }, 1400);
+
+          if (destroyed) {
+            battleOutcomeRef.current = 'defeat';
+            setBattleOutcome('defeat');
+            setMonsterAction('dying');
+            playWaterPlungeSound();
+            if (!defeatLockTriggeredRef.current) {
+              defeatLockTriggeredRef.current = true;
+              onSoloDefeatLockTribeRef.current?.();
+            }
+            scheduleTimer(() => {
+              if (!cancelled) setShowOutcomeModal(true);
+            }, 950);
+            return;
+          }
+
+          cycleTimer = window.setTimeout(runMonsterStrikeCycle, 1650);
+        }, 380);
+      };
+
+      const lungeX = 43;
+      const lungeY = 63;
+      const dist = Math.hypot(lungeX - monsterPosRef.current.x, lungeY - monsterPosRef.current.y);
+      if (!heldByIncomingWeapon && dist > 3) {
+        setMonsterFacing(-1);
+        setMonsterAction('walking');
+        monsterPosRef.current = { x: lungeX, y: lungeY };
+        setMonsterPos({ x: lungeX, y: lungeY });
+
+        cycleTimer = window.setTimeout(() => {
+          if (cancelled || battleOutcomeRef.current !== 'active') return;
+          performStrike();
+        }, 850);
+      } else {
+        performStrike();
+      }
+    };
+
+    cycleTimer = window.setTimeout(runMonsterStrikeCycle, 700);
+
+    return () => {
+      cancelled = true;
+      if (cycleTimer !== null) window.clearTimeout(cycleTimer);
+    };
+  }, [isOpen, shipArrived, battleOutcome, playerAttackCount, shipsRef, setShips, scheduleTimer]);
+
+  const applyWeaponDamageToMonster = useCallback(
+    (weapon: MonsterWeaponOption) => {
+      if (battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
+
+      const popupId = effectSeqRef.current++;
+      setIsMonsterShaking(true);
+      setMonsterHitPopups((prev) => [
+        ...prev.slice(-4),
+        {
+          id: popupId,
+          damage: weapon.damage,
+          accent: weapon.accent,
+          offsetX: Math.round((Math.random() - 0.5) * 70),
+        },
+      ]);
+
+      scheduleTimer(() => setIsMonsterShaking(false), 380);
+      scheduleTimer(() => {
+        setMonsterHitPopups((prev) => prev.filter((p) => p.id !== popupId));
+      }, 1050);
+
+      const prevHp = monsterHpRef.current;
+      const actualDamage = Math.min(prevHp, weapon.damage);
+      const nextHp = Math.max(0, prevHp - weapon.damage);
+      monsterHpRef.current = nextHp;
+      setMonsterHp(nextHp);
+
+      const nextCount = playerAttackCountRef.current + 1;
+      playerAttackCountRef.current = nextCount;
+      setPlayerAttackCount(nextCount);
+
+      const isKill = nextHp <= 0;
+      if ((tribeIdRef.current || '').trim()) {
+        const pts = MONSTER_WEAPON_CONTRIBUTION_POINTS[weapon.key] || 0;
+        if (pts > 0) {
+          setSessionTribePoints((prev) => prev + pts);
+          onMonsterWeaponContributionRef.current?.({
+            weaponKey: weapon.key,
+            weaponName: weapon.name,
+            damage: actualDamage,
+            pointsEarned: pts,
+            isKill,
+          });
+        }
+      }
+
+      if (isKill) {
+        battleOutcomeRef.current = 'victory';
+        setBattleOutcome('victory');
+        setMonsterAction('dying');
+        setShipStrikeVisual(null);
+        playWaterPlungeSound();
+        onSoloVictoryRewardsRef.current();
+        scheduleTimer(() => {
+          setShowOutcomeModal(true);
+        }, 1050);
+      }
+    },
+    [scheduleTimer]
+  );
+
+  const handleFireWeapon = useCallback(
+    (weapon: MonsterWeaponOption) => {
+      if (!shipArrived) {
+        showToast('⛵ انتظر لحظة حتى تصل سفينتك إلى موقع القتال في ميناء وحش القبيلة!', 'info');
+        return;
+      }
+      if (battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
+
+      if (playerAttackCountRef.current === 0 && canStartOrContinueSoloRef.current && !canStartOrContinueSoloRef.current()) {
+        onCloseRef.current?.();
+        return;
+      }
+
+      if (isShipDestroyed) {
+        showToast('💀 سفينتك مدمرة ولا يمكنها الإطلاق — عد للميناء لإصلاحها!', 'error');
+        return;
+      }
+
+      const now = Date.now();
+      if (now - attackLockRef.current < 180) return;
+      attackLockRef.current = now;
+
+      const liveWeapons = weaponsRef.current || {};
+      const currentQty = getMonsterWeaponQty(liveWeapons, weapon.key, weapon.legacyKey);
+      if (currentQty <= 0) {
+        showToast(`❌ لا تملك ${weapon.name} في مخزنك! يمكنك شراؤه من المتجر.`, 'error');
+        return;
+      }
+
+      const nextQty = Math.max(0, currentQty - 1);
+      const nextWeapons: Record<string, number> = {
+        ...liveWeapons,
+        [weapon.key]: nextQty,
+        ...(liveWeapons[weapon.legacyKey] !== undefined ? { [weapon.legacyKey]: nextQty } : {}),
+      };
+      weaponsRef.current = nextWeapons;
+      setWeapons(nextWeapons);
+      onWeaponConsumedRef.current?.({
+        weaponKey: weapon.key,
+        legacyKey: weapon.legacyKey,
+        nextWeapons,
+      });
+
+      holdMoveUntilRef.current = Math.max(holdMoveUntilRef.current, now + weapon.flightMs + 260);
+
+      const curPos = monsterPosRef.current;
+      const targetX = `${curPos.x.toFixed(1)}%`;
+      const targetY = `${Math.max(22, curPos.y - 3).toFixed(1)}%`;
+      const surfaceY = `${Math.max(18, curPos.y - 12).toFixed(1)}%`;
+      const effectId = effectSeqRef.current++;
+
+      setWeaponEffects((prev) => [
+        ...prev,
+        {
+          id: effectId,
+          weaponKey: weapon.key,
+          phase: 'flying',
+          targetX,
+          targetY,
+          surfaceY,
+          damage: weapon.damage,
+          accent: weapon.accent,
+        },
+      ]);
+
+      if (weapon.key === 'smallRocket') {
+        playSmallRocketIncomingSound();
+        scheduleTimer(() => {
+          playSmallRocketExplosionSound();
+          setWeaponEffects((prev) =>
+            prev.map((eff) => (eff.id === effectId ? { ...eff, phase: 'impact' } : eff))
+          );
+          applyWeaponDamageToMonster(weapon);
+        }, weapon.flightMs);
+      } else if (weapon.key === 'mediumRocket') {
+        playMediumRocketIncomingSound();
+        scheduleTimer(() => {
+          playMediumRocketExplosionSound();
+          setWeaponEffects((prev) =>
+            prev.map((eff) => (eff.id === effectId ? { ...eff, phase: 'impact' } : eff))
+          );
+          applyWeaponDamageToMonster(weapon);
+        }, weapon.flightMs);
+      } else if (weapon.key === 'largeRocket') {
+        playLargeRocketIncomingSound();
+        scheduleTimer(() => {
+          playLargeRocketExplosionSound();
+          setWeaponEffects((prev) =>
+            prev.map((eff) => (eff.id === effectId ? { ...eff, phase: 'impact' } : eff))
+          );
+          applyWeaponDamageToMonster(weapon);
+        }, weapon.flightMs);
+      } else if (weapon.key === 'atomicBomb') {
+        playAtomicBombDropSound();
+      }
+    },
+    [shipArrived, isShipDestroyed, setWeapons, showToast, scheduleTimer, applyWeaponDamageToMonster]
+  );
+
+  const handleDetonateWeaponEffect = useCallback(
+    (effectId: number, weaponKey: MonsterWeaponKey) => {
+      const weapon = MONSTER_WEAPON_OPTIONS.find((w) => w.key === weaponKey);
+      if (!weapon) return;
+      if (weaponKey === 'adBomb') {
+        playMediaBombExplosionSound();
+      } else if (weaponKey === 'atomicBomb') {
+        playAtomicBombExplosionSound();
+      }
+      setWeaponEffects((prev) =>
+        prev.map((eff) => (eff.id === effectId ? { ...eff, phase: 'impact' } : eff))
+      );
+      applyWeaponDamageToMonster(weapon);
+    },
+    [applyWeaponDamageToMonster]
+  );
+
+  const handleRemoveWeaponEffect = useCallback((effectId: number) => {
+    setWeaponEffects((prev) => prev.filter((eff) => eff.id !== effectId));
+  }, []);
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      dir="rtl"
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 'var(--bottom-nav-height)',
+        zIndex: 85,
+        overflow: 'hidden',
+        backgroundColor: '#05081c',
+        fontFamily: 'Cairo, sans-serif',
+      }}
+    >
+      <style>{`
+        @keyframes tm-ship-bob {
+          0%, 100% { transform: translateY(0px) rotate(-0.8deg); }
+          50% { transform: translateY(-7px) rotate(1.1deg); }
+        }
+        @keyframes tm-ship-shake {
+          0%, 100% { transform: translate(0, 0); }
+          20% { transform: translate(-10px, 4px); }
+          45% { transform: translate(10px, -4px); }
+          75% { transform: translate(-6px, 3px); }
+        }
+        @keyframes tm-monster-idle {
+          0%, 100% { transform: translateY(0px) rotate(-1deg) scale(1); }
+          50% { transform: translateY(-9px) rotate(1.5deg) scale(1.03); }
+        }
+        @keyframes tm-monster-walk {
+          0% { transform: translateY(0px) rotate(-3deg) scale(1.02); }
+          50% { transform: translateY(-13px) rotate(3deg) scale(1.05); }
+          100% { transform: translateY(0px) rotate(-3deg) scale(1.02); }
+        }
+        @keyframes tm-monster-windup {
+          0% { transform: translateY(0px) scale(1); }
+          100% { transform: translateY(-12px) rotate(-5deg) scale(1.09); }
+        }
+        @keyframes tm-monster-slam {
+          0% { transform: translateY(-12px) rotate(-5deg) scale(1.1); }
+          50% { transform: translateY(10px) rotate(10deg) scale(1.15); }
+          100% { transform: translateY(2px) rotate(5deg) scale(1.06); }
+        }
+        @keyframes tm-hit-shake {
+          0%, 100% { transform: translate(0, 0) scale(1); }
+          25% { transform: translate(-11px, 5px) scale(0.94); }
+          55% { transform: translate(10px, -5px) scale(0.97); }
+        }
+        @keyframes tm-dmg-float {
+          0% { opacity: 0; transform: translate(-50%, 10px) scale(0.7); }
+          20% { opacity: 1; transform: translate(-50%, -12px) scale(1.15); }
+          80% { opacity: 1; transform: translate(-50%, -44px) scale(1); }
+          100% { opacity: 0; transform: translate(-50%, -66px) scale(0.92); }
+        }
+        @keyframes tm-water-ripple {
+          0% { transform: translate(-50%, -50%) scale(0.72); opacity: 0.88; }
+          100% { transform: translate(-50%, -50%) scale(1.45); opacity: 0; }
+        }
+        @keyframes tm-claw-slash {
+          0% { opacity: 0; transform: translate(-50%, -50%) scale(0.45) rotate(-18deg); }
+          25% { opacity: 1; transform: translate(-50%, -50%) scale(1.25) rotate(4deg); }
+          100% { opacity: 0; transform: translate(-50%, -68%) scale(1.35) rotate(10deg); }
+        }
+      `}</style>
+
+      {/* Cropped Dusk Twilight Harbor Backdrop */}
+      <img
+        src={cleanBackdropUrl}
+        alt="خلفية ميناء وحش القبيلة"
+        draggable={false}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          objectPosition: 'center 58%',
+          pointerEvents: 'none',
+          userSelect: 'none',
+        }}
+      />
+
+      {/* Subtle Dusk Sea Vignette */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'linear-gradient(180deg, rgba(6, 10, 32, 0.25) 0%, rgba(10, 14, 42, 0.05) 48%, rgba(4, 10, 34, 0.38) 100%)',
+          pointerEvents: 'none',
+        }}
+      />
+
+      {/* Chosen Player Ship Entering & Fighting in Tribe Monster Harbor */}
+      {selectedShip && (
+        <div
+          style={{
+            position: 'absolute',
+            left: `${shipPos.x}%`,
+            top: `${shipPos.y}%`,
+            transform: 'translate(-50%, -50%)',
+            transition: 'left 1.35s cubic-bezier(0.22, 1, 0.36, 1), top 0.8s ease-in-out',
+            zIndex: 18,
+            pointerEvents: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+          }}
+        >
+          {/* Floating Ship Name & Live HP Bar */}
+          <div
+            style={{
+              marginBottom: '6px',
+              background: 'rgba(6, 13, 30, 0.9)',
+              border: isShipDestroyed ? '2px solid #ef4444' : '2px solid #38bdf8',
+              borderRadius: '12px',
+              padding: '4px 10px',
+              minWidth: '170px',
+              boxShadow: '0 6px 16px rgba(0, 0, 0, 0.82)',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                fontSize: '13px',
+                fontWeight: '900',
+                color: isShipDestroyed ? '#fca5a5' : '#fef08a',
+                marginBottom: '3px',
+              }}
+            >
+              <span>⛵ {selectedShip.name || 'سفينتك'}</span>
+              <span style={{ color: '#e0f2fe', fontVariantNumeric: 'tabular-nums' }}>
+                {shipHpPct}%
+              </span>
+            </div>
+            <div
+              style={{
+                width: '100%',
+                height: '8px',
+                borderRadius: '999px',
+                background: '#090d16',
+                border: '1px solid rgba(56, 189, 248, 0.65)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  width: `${shipHpPct}%`,
+                  height: '100%',
+                  borderRadius: '999px',
+                  background:
+                    shipHpPct > 55
+                      ? 'linear-gradient(90deg, #16a34a 0%, #4ade80 100%)'
+                      : shipHpPct > 25
+                      ? 'linear-gradient(90deg, #d97706 0%, #facc15 100%)'
+                      : 'linear-gradient(90deg, #dc2626 0%, #f87171 100%)',
+                  transition: 'width 0.25s ease',
+                }}
+              />
+            </div>
+            <div
+              style={{
+                textAlign: 'center',
+                fontSize: '11px',
+                fontWeight: '800',
+                color: '#e2e8f0',
+                marginTop: '2px',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              ❤️ {shipCurHeart.toLocaleString('en-US')} / {shipMaxHeart.toLocaleString('en-US')}
+            </div>
+          </div>
+
+          {/* Ship Hull & Wake */}
+          <div
+            style={{
+              position: 'relative',
+              width: 'clamp(165px, 22vw, 240px)',
+              height: 'clamp(155px, 21vw, 228px)',
+              animation: isShipShaking
+                ? 'tm-ship-shake 0.38s ease-in-out'
+                : 'tm-ship-bob 2.2s ease-in-out infinite',
+              filter: isShipDestroyed
+                ? 'brightness(0.88) contrast(1.15) drop-shadow(0 0 18px rgba(239, 68, 68, 0.85))'
+                : 'drop-shadow(0 12px 18px rgba(0, 0, 0, 0.78))',
+            }}
+          >
+            {shipMoving && <div className="ship-wake" />}
+            <ShipImage
+              level={typeof selectedShip.level === 'number' ? selectedShip.level : 1}
+              width={240}
+              plain={true}
+              fill={true}
+            />
+            {isShipDestroyed && <RealisticBurnEffect variant="ship" seed={`tm-solo-${selectedShip.id}`} />}
+          </div>
+
+          {/* Monster Claw Strike & -5,000 Damage Popup on the Ship */}
+          {shipStrikeVisual && (
+            <div
+              key={`tm-ship-strike-${shipStrikeVisual.id}`}
+              style={{
+                position: 'absolute',
+                left: '55%',
+                top: '55%',
+                transform: 'translate(-50%, -50%)',
+                zIndex: 26,
+                pointerEvents: 'none',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+              }}
+            >
+              <svg
+                viewBox="0 0 140 140"
+                width="130"
+                height="130"
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '50%',
+                  animation: 'tm-claw-slash 0.68s ease-out forwards',
+                  filter: 'drop-shadow(0 0 14px rgba(239, 68, 68, 0.98))',
+                }}
+              >
+                <path d="M 18,22 Q 66,52 118,98" stroke="#fef08a" strokeWidth="8" strokeLinecap="round" fill="none" />
+                <path d="M 32,12 Q 80,44 128,84" stroke="#ef4444" strokeWidth="7" strokeLinecap="round" fill="none" />
+                <path d="M 10,44 Q 58,74 106,114" stroke="#38bdf8" strokeWidth="6" strokeLinecap="round" fill="none" />
+              </svg>
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, rgba(185, 28, 28, 0.96), rgba(127, 29, 29, 0.96))',
+                  border: '2px solid #fecaca',
+                  borderRadius: '14px',
+                  padding: '4px 12px',
+                  color: '#ffffff',
+                  fontSize: '18px',
+                  fontWeight: '900',
+                  whiteSpace: 'nowrap',
+                  boxShadow: '0 6px 18px rgba(0, 0, 0, 0.85)',
+                  animation: 'tm-dmg-float 1.25s ease-out forwards',
+                }}
+              >
+                {shipStrikeVisual.shipDestroyed
+                  ? `🔥 تحطمت السفينة! (-${shipStrikeVisual.damage.toLocaleString('en-US')})`
+                  : `-${shipStrikeVisual.damage.toLocaleString('en-US')} 💥`}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tribe Monster Character in the Twilight Water */}
+      <div
+        style={{
+          position: 'absolute',
+          left: `${monsterPos.x}%`,
+          top: `${monsterPos.y}%`,
+          transform: isMonsterVanished
+            ? 'translate(-50%, 16%) scale(0.35)'
+            : `translate(-50%, -56%)`,
+          opacity: isMonsterVanished ? 0 : 1,
+          transition: isMonsterVanished
+            ? 'transform 0.95s ease-in, opacity 0.9s ease-in'
+            : 'left 0.85s ease-in-out, top 0.85s ease-in-out, transform 0.24s ease',
+          zIndex: 20,
+          pointerEvents: 'none',
+          width: 'clamp(220px, 28vw, 310px)',
+          height: 'clamp(235px, 30vw, 325px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {!isMonsterVanished && (
+          <>
+            <div
+              style={{
+                position: 'absolute',
+                left: '50%',
+                bottom: '16px',
+                width: '225px',
+                height: '62px',
+                borderRadius: '50%',
+                border: '3px solid rgba(125, 211, 252, 0.78)',
+                background: 'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.42) 0%, transparent 72%)',
+                animation: 'tm-water-ripple 1.4s ease-out infinite',
+              }}
+            />
+            <div
+              style={{
+                position: 'absolute',
+                left: '50%',
+                bottom: '16px',
+                width: '180px',
+                height: '46px',
+                borderRadius: '50%',
+                border: '2.5px solid rgba(255, 255, 255, 0.68)',
+                animation: 'tm-water-ripple 1.4s ease-out 0.6s infinite',
+              }}
+            />
+
+            {/* Floating Boss HP Badge Above Monster */}
+            <div
+              style={{
+                position: 'absolute',
+                top: '-22px',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                width: '220px',
+                background: 'rgba(6, 13, 28, 0.92)',
+                border: '2px solid #facc15',
+                borderRadius: '12px',
+                padding: '4px 10px',
+                boxShadow: '0 6px 16px rgba(0, 0, 0, 0.85)',
+                zIndex: 5,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  fontSize: '12.5px',
+                  fontWeight: '900',
+                  color: '#fde047',
+                  marginBottom: '3px',
+                }}
+              >
+                <span>🔱 وحش القبيلة (م.{monsterLevel})</span>
+                <span style={{ color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
+                  {monsterHpPct}%
+                </span>
+              </div>
+              <div
+                style={{
+                  width: '100%',
+                  height: '8px',
+                  borderRadius: '999px',
+                  background: '#090d16',
+                  border: '1px solid rgba(248, 113, 113, 0.75)',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    width: `${monsterHpPct}%`,
+                    height: '100%',
+                    borderRadius: '999px',
+                    background: 'linear-gradient(90deg, #dc2626 0%, #f97316 55%, #facc15 100%)',
+                    transition: 'width 0.25s ease',
+                  }}
+                />
+              </div>
+              <div
+                style={{
+                  textAlign: 'center',
+                  fontSize: '11px',
+                  fontWeight: '800',
+                  color: '#e2e8f0',
+                  marginTop: '2px',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                ❤️ {monsterHp.toLocaleString('en-US')} / {TRIBE_MONSTER_SOLO_MAX_HP.toLocaleString('en-US')}
+              </div>
+            </div>
+          </>
+        )}
+
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            transform: `scaleX(${monsterFacing})`,
+            transition: 'transform 0.2s ease',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <div
+            style={{
+              width: '94%',
+              height: '94%',
+              animation: isMonsterShaking
+                ? 'tm-hit-shake 0.35s ease-in-out'
+                : monsterAction === 'walking'
+                ? 'tm-monster-walk 0.68s ease-in-out infinite'
+                : monsterAction === 'windup'
+                ? 'tm-monster-windup 0.38s ease-out forwards'
+                : monsterAction === 'strike'
+                ? 'tm-monster-slam 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards'
+                : 'tm-monster-idle 2s ease-in-out infinite',
+              filter: isMonsterShaking
+                ? 'brightness(1.6) saturate(1.45) drop-shadow(0 0 24px rgba(249, 115, 22, 0.95))'
+                : monsterAction === 'strike' || monsterAction === 'windup'
+                ? 'drop-shadow(0 0 24px rgba(239, 68, 68, 0.92)) drop-shadow(0 16px 18px rgba(0, 0, 0, 0.85))'
+                : 'drop-shadow(0 0 18px rgba(56, 189, 248, 0.72)) drop-shadow(0 14px 16px rgba(0, 0, 0, 0.75))',
+            }}
+          >
+            <img
+              src={tribeMonsterUrl}
+              alt="وحش القبيلة"
+              draggable={false}
+              referrerPolicy="no-referrer"
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'contain',
+                display: 'block',
+                userSelect: 'none',
+              }}
+            />
+          </div>
+        </div>
+
+        {/* Floating Damage Popups on Tribe Monster */}
+        {monsterHitPopups.map((popup) => (
+          <div
+            key={popup.id}
+            style={{
+              position: 'absolute',
+              left: `calc(50% + ${popup.offsetX}px)`,
+              top: '18%',
+              zIndex: 25,
+              color: popup.accent,
+              fontSize: '30px',
+              fontWeight: '900',
+              textShadow: '0 3px 10px rgba(0,0,0,0.95), 0 0 16px rgba(0,0,0,0.9)',
+              whiteSpace: 'nowrap',
+              animation: 'tm-dmg-float 1.05s ease-out forwards',
+              pointerEvents: 'none',
+            }}
+          >
+            -{popup.damage.toLocaleString('en-US')} 💥
+          </div>
+        ))}
+      </div>
+
+      {/* Weapon Visual Effects Layer */}
+      {weaponEffects.length > 0 && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 30,
+            pointerEvents: 'none',
+            overflow: 'hidden',
+          }}
+        >
+          {weaponEffects.map((eff) => {
+            if (eff.weaponKey === 'smallRocket') {
+              return eff.phase === 'flying' ? (
+                <FlyingNavalMissile key={eff.id} tier="small" targetX={eff.targetX} targetY={eff.targetY} />
+              ) : (
+                <SmallRocketExplosion
+                  key={eff.id}
+                  x={eff.targetX}
+                  y={eff.targetY}
+                  damage={eff.damage}
+                  onComplete={() => handleRemoveWeaponEffect(eff.id)}
+                />
+              );
+            }
+            if (eff.weaponKey === 'mediumRocket') {
+              return eff.phase === 'flying' ? (
+                <FlyingNavalMissile key={eff.id} tier="medium" targetX={eff.targetX} targetY={eff.targetY} />
+              ) : (
+                <MediumRocketExplosion
+                  key={eff.id}
+                  x={eff.targetX}
+                  y={eff.targetY}
+                  damage={eff.damage}
+                  onComplete={() => handleRemoveWeaponEffect(eff.id)}
+                />
+              );
+            }
+            if (eff.weaponKey === 'largeRocket') {
+              return eff.phase === 'flying' ? (
+                <FlyingNavalMissile key={eff.id} tier="large" targetX={eff.targetX} targetY={eff.targetY} />
+              ) : (
+                <LargeRocketExplosion
+                  key={eff.id}
+                  x={eff.targetX}
+                  y={eff.targetY}
+                  damage={eff.damage}
+                  onComplete={() => handleRemoveWeaponEffect(eff.id)}
+                />
+              );
+            }
+            if (eff.weaponKey === 'adBomb') {
+              return (
+                <AdBombStrike
+                  key={eff.id}
+                  x={eff.targetX}
+                  y={eff.targetY}
+                  onDetonate={() => handleDetonateWeaponEffect(eff.id, 'adBomb')}
+                  onComplete={() => handleRemoveWeaponEffect(eff.id)}
+                />
+              );
+            }
+            return (
+              <AtomicBombExplosion
+                key={eff.id}
+                x={eff.targetX}
+                surfaceY={eff.surfaceY}
+                depthY={eff.targetY}
+                onDetonate={() => handleDetonateWeaponEffect(eff.id, 'atomicBomb')}
+                onComplete={() => handleRemoveWeaponEffect(eff.id)}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      {/* Top & Bottom HUD Overlay */}
+      <div
+        style={{
+          position: 'relative',
+          zIndex: 40,
+          width: '100%',
+          height: '100%',
+          pointerEvents: 'none',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          padding: '12px 16px',
+          paddingTop: 'calc(min(24vw, 15.5dvh) + 8px)',
+          boxSizing: 'border-box',
+        }}
+      >
+        {/* Top Boss & Tribe Harbor Bar */}
+        <div
+          style={{
+            pointerEvents: 'auto',
+            width: '100%',
+            maxWidth: '780px',
+            margin: '0 auto',
+            background: 'linear-gradient(180deg, rgba(10, 18, 42, 0.92) 0%, rgba(6, 10, 26, 0.95) 100%)',
+            border: '2px solid #facc15',
+            borderRadius: '16px',
+            padding: '8px 14px',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.8), 0 0 18px rgba(250, 204, 21, 0.24)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '6px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+              <img
+                src={tribeMonsterIconImg}
+                alt="وحش القبيلة"
+                width={42}
+                height={42}
+                referrerPolicy="no-referrer"
+                style={{
+                  width: '42px',
+                  height: '42px',
+                  borderRadius: '50%',
+                  border: '2px solid #facc15',
+                  objectFit: 'cover',
+                  flexShrink: 0,
+                }}
+              />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '19px', fontWeight: '900', color: '#fde047', lineHeight: 1.15 }}>
+                  ميناء وحش القبيلة • [{tribeName || 'القبيلة'}]
+                </div>
+                <div
+                  style={{
+                    fontSize: '13.5px',
+                    fontWeight: '800',
+                    color: shipStrikeVisual ? '#fca5a5' : !shipArrived ? '#bae6fd' : '#7dd3fc',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {battleOutcome === 'victory'
+                    ? '🏆 انتصار ساحق! تم القضاء على وحش القبيلة وحصلت على كامل المكافآت!'
+                    : battleOutcome === 'defeat'
+                    ? '💀 فجّر وحش القبيلة سفينتك واختفى! انتهت الجولة وتم قفل وحش القبيلة على القبيلة والنفير الجماعي.'
+                    : !shipArrived
+                    ? `⛵ تتحرك سفينتك [${selectedShip?.name || 'السفينة'}] الآن إلى ميناء وحش القبيلة...`
+                    : shipStrikeVisual
+                    ? `🔱 يضرب وحش القبيلة سفينتك بضرر (-${TRIBE_MONSTER_SOLO_STRIKE_DAMAGE.toLocaleString('en-US')})!`
+                    : `⚔️ ضرر وحش القبيلة: ${TRIBE_MONSTER_SOLO_STRIKE_DAMAGE.toLocaleString('en-US')} • اقصفه بالأسلحة من الأسفل!`}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              style={{
+                padding: '6px 14px',
+                borderRadius: '10px',
+                border: '2px solid #f87171',
+                background: 'linear-gradient(180deg, #b91c1c 0%, #7f1d1d 100%)',
+                color: '#ffffff',
+                fontFamily: 'inherit',
+                fontSize: '16px',
+                fontWeight: '900',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              {battleOutcome === 'victory' ? 'إغلاق ✕' : 'انسحاب للميناء ✕'}
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div
+              style={{
+                flex: 1,
+                height: '13px',
+                borderRadius: '999px',
+                background: '#090d16',
+                border: '1.5px solid #ef4444',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  width: `${monsterHpPct}%`,
+                  height: '100%',
+                  borderRadius: '999px',
+                  background: 'linear-gradient(90deg, #dc2626 0%, #f97316 55%, #facc15 100%)',
+                  transition: 'width 0.25s ease',
+                }}
+              />
+            </div>
+            <span
+              style={{
+                fontSize: '14.5px',
+                fontWeight: '900',
+                color: '#ffffff',
+                fontVariantNumeric: 'tabular-nums',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              ❤️ {monsterHp.toLocaleString('en-US')} / {TRIBE_MONSTER_SOLO_MAX_HP.toLocaleString('en-US')}
+            </span>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: 'rgba(14, 116, 144, 0.24)',
+              border: '1px solid rgba(56, 189, 248, 0.45)',
+              borderRadius: '10px',
+              padding: '3px 10px',
+              fontSize: '12.5px',
+              fontWeight: '900',
+              color: '#a5f3fc',
+              flexWrap: 'wrap',
+              gap: '6px',
+            }}
+          >
+            <span>🎁 مكافأة القضاء على الوحش: 2 قنبلة الموت • 2 رسالة تفجير • 3 مصلح أسطوري • 2 مصلح كبير • 2 حظ</span>
+            <span style={{ color: '#fde047', fontVariantNumeric: 'tabular-nums' }}>
+              +{sessionTribePoints.toLocaleString('en-US')} نقطة قبيلة
+            </span>
+          </div>
+        </div>
+
+        {/* Bottom Weapon Arsenal Bar */}
+        {battleOutcome === 'active' && (
+          <div
+            style={{
+              pointerEvents: 'auto',
+              width: '100%',
+              maxWidth: '780px',
+              margin: '0 auto',
+              background: 'linear-gradient(180deg, rgba(11, 19, 36, 0.92) 0%, rgba(6, 10, 20, 0.96) 100%)',
+              border: '2px solid #ca8a04',
+              borderRadius: '16px',
+              padding: '8px 10px',
+              boxShadow: '0 8px 26px rgba(0, 0, 0, 0.88)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
+            }}
+          >
+            <div style={{ fontSize: '14.5px', fontWeight: '900', color: '#fef08a', textAlign: 'center' }}>
+              {shipArrived
+                ? '🎯 اضغط على السلاح لقصف وحش القبيلة بسفينتك المختارة'
+                : '⛵ جاري تحرك السفينة إلى موقع القتال في ميناء وحش القبيلة...'}
+            </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+                gap: '7px',
+              }}
+            >
+              {MONSTER_WEAPON_OPTIONS.map((w) => {
+                const qty = getMonsterWeaponQty(weapons, w.key, w.legacyKey);
+                const isDisabled = qty <= 0 || !shipArrived;
+                const tribePts = MONSTER_WEAPON_CONTRIBUTION_POINTS[w.key] || 0;
+                return (
+                  <button
+                    key={w.key}
+                    type="button"
+                    onClick={() => handleFireWeapon(w)}
+                    style={{
+                      background: w.bgGradient,
+                      border: `2px solid ${qty > 0 && shipArrived ? w.border : '#475569'}`,
+                      borderRadius: '12px',
+                      padding: '6px 4px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '3px',
+                      cursor: isDisabled ? 'not-allowed' : 'pointer',
+                      opacity: isDisabled ? 0.52 : 1,
+                      boxShadow: qty > 0 && shipArrived ? `0 4px 12px rgba(0,0,0,0.6), 0 0 10px ${w.border}44` : 'none',
+                      fontFamily: 'inherit',
+                    }}
+                  >
+                    <img
+                      src={w.icon}
+                      alt={w.name}
+                      width={40}
+                      height={40}
+                      referrerPolicy="no-referrer"
+                      style={{ width: '40px', height: '40px', objectFit: 'contain' }}
+                    />
+                    <div style={{ fontSize: '13px', fontWeight: '900', color: '#ffffff', lineHeight: 1.1 }}>
+                      {w.name}
+                    </div>
+                    <div style={{ fontSize: '12px', fontWeight: '900', color: w.accent }}>
+                      -{w.damage.toLocaleString('en-US')} 💥
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: '900',
+                        color: '#bae6fd',
+                        background: 'rgba(14, 116, 144, 0.35)',
+                        border: '1px solid rgba(56, 189, 248, 0.45)',
+                        borderRadius: '6px',
+                        padding: '0 5px',
+                      }}
+                    >
+                      +{tribePts} قبيلة
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: '900',
+                        color: qty > 0 ? '#dcfce7' : '#fca5a5',
+                        background: qty > 0 ? 'rgba(22, 163, 74, 0.35)' : 'rgba(127, 29, 29, 0.45)',
+                        border: `1px solid ${qty > 0 ? '#4ade80' : '#ef4444'}`,
+                        borderRadius: '8px',
+                        padding: '1px 7px',
+                      }}
+                    >
+                      {qty.toLocaleString('en-US')}x
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Victory / Defeat Outcome Modal */}
+      {showOutcomeModal && battleOutcome !== 'active' && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 16, 0.78)',
+            backdropFilter: 'blur(4px)',
+            WebkitBackdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '18px',
+            zIndex: 115,
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '560px',
+              background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(7, 13, 28, 0.99) 100%)',
+              border: battleOutcome === 'victory' ? '3px solid #facc15' : '3px solid #ef4444',
+              borderRadius: '22px',
+              padding: '22px 20px',
+              textAlign: 'center',
+              boxShadow: '0 16px 48px rgba(0, 0, 0, 0.94)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '14px',
+            }}
+          >
+            {battleOutcome === 'victory' ? (
+              <>
+                <div style={{ fontSize: '28px', fontWeight: '900', color: '#fde047' }}>
+                  🏆 تم القضاء على وحش القبيلة بنجاح!
+                </div>
+                <div style={{ fontSize: '17px', fontWeight: '800', color: '#bae6fd' }}>
+                  تمت إضافة المكافآت التالية إلى مخزنك مباشرة:
+                </div>
+
+                <div
+                  style={{
+                    width: '100%',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))',
+                    gap: '10px',
+                  }}
+                >
+                  {TRIBE_MONSTER_SOLO_REWARDS.map((r) => (
+                    <div
+                      key={r.key}
+                      style={{
+                        padding: '10px 8px',
+                        borderRadius: '14px',
+                        background: 'rgba(15, 35, 68, 0.85)',
+                        border: `2px solid ${r.accent}`,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <img
+                        src={r.icon}
+                        alt={r.label}
+                        width={46}
+                        height={46}
+                        referrerPolicy="no-referrer"
+                        style={{ width: '46px', height: '46px', objectFit: 'contain' }}
+                      />
+                      <div style={{ fontSize: '15px', fontWeight: '900', color: '#ffffff' }}>
+                        {r.label}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: '16px',
+                          fontWeight: '900',
+                          color: r.accent,
+                          background: 'rgba(0, 0, 0, 0.45)',
+                          borderRadius: '999px',
+                          padding: '1px 10px',
+                        }}
+                      >
+                        ×{r.qty}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  style={{
+                    marginTop: '4px',
+                    padding: '10px 28px',
+                    borderRadius: '12px',
+                    border: '2px solid #86efac',
+                    background: 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)',
+                    color: '#ffffff',
+                    fontFamily: 'inherit',
+                    fontSize: '19px',
+                    fontWeight: '900',
+                    cursor: 'pointer',
+                  }}
+                >
+                  ⚓ العودة إلى الميناء
+                </button>
+              </>
+            ) : (
+              <>
+                <div style={{ fontSize: '27px', fontWeight: '900', color: '#fca5a5' }}>
+                  💀 فجّر وحش القبيلة سفينتك واختفى!
+                </div>
+                <div style={{ fontSize: '17px', fontWeight: '800', color: '#e2e8f0', lineHeight: 1.55 }}>
+                  انتهت الجولة وتم قفل وحش القبيلة على بقية أعضاء القبيلة وعلى نفير القبيلة الجماعي حتى الغد.
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  style={{
+                    marginTop: '4px',
+                    padding: '10px 28px',
+                    borderRadius: '12px',
+                    border: '2px solid #fca5a5',
+                    background: 'linear-gradient(180deg, #dc2626 0%, #991b1b 100%)',
+                    color: '#ffffff',
+                    fontFamily: 'inherit',
+                    fontSize: '19px',
+                    fontWeight: '900',
+                    cursor: 'pointer',
+                  }}
+                >
+                  ⚓ العودة إلى الميناء
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

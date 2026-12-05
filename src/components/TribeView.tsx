@@ -13,6 +13,11 @@ import {
 } from '../services/supabaseDb';
 import { runSerializedUserDocOp } from '../services/financialTransaction';
 import {
+  FIXER_LARGE_ICON,
+  FIXER_LEGENDARY_ICON,
+  getShipMaxHeart,
+  LUCK_PIRATE_ICON,
+  normalizeShipEnergyToCargo,
   WEAPON_ATOMIC_BOMB_ICON,
   WEAPON_LARGE_MISSILE_ICON,
   WEAPON_MEDIA_BOMB_ICON,
@@ -22,6 +27,7 @@ import {
 import { TribeJoinRequest, TribeInvitation } from '../types';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
 import { useMonsterCutoutUrl } from '../utils/transparentSprite';
+import ShipImage from './ShipImage';
 import {
   MAX_TRIBE_LEVEL,
   TRIBE_LEVEL_RULES,
@@ -894,6 +900,14 @@ interface TribeViewProps {
   }) => void;
   onOpenHarborMonsterBattle?: () => void;
   onLeaderTriggerMonsterRaid?: () => void;
+  onStartTribeMonsterSoloHarbor?: (shipId: string) => void;
+  tribeMonsterCooldown?: {
+    remainingMs: number;
+    hours: number;
+    mins: number;
+    tribeName: string;
+    leaderName: string;
+  } | null;
   onMonsterXpEarned?: (xp: number) => void;
 }
 
@@ -933,12 +947,16 @@ export default function TribeView({
   onTribeMonsterCounterattack,
   onOpenHarborMonsterBattle,
   onLeaderTriggerMonsterRaid,
+  onStartTribeMonsterSoloHarbor,
+  tribeMonsterCooldown = null,
   onMonsterXpEarned,
 }: TribeViewProps) {
   const tribeMonsterPortraitUrl = useMonsterCutoutUrl('/assets/aistudio/IMG-20261205-WA0016_a3267eb3.jpg');
   const hasJoinedTribe = Boolean(tribeId && tribeId.trim().length > 0);
   const [screenMode, setScreenMode] = useState<TribeScreenMode>(() => (hasJoinedTribe ? 'manage' : 'menu'));
   const [manageTab, setManageTab] = useState<TribeManageTab>(() => initialManageTab);
+  const [showSoloMonsterShipModal, setShowSoloMonsterShipModal] = useState<boolean>(false);
+  const [selectedSoloMonsterShipId, setSelectedSoloMonsterShipId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [tribeSearchQuery, setTribeSearchQuery] = useState('');
   const [inviteSearchQuery, setInviteSearchQuery] = useState('');
@@ -1179,6 +1197,22 @@ export default function TribeView({
     () => normalizeTribeMonster(currentTribe?.monster),
     [currentTribe?.monster]
   );
+  const activeTribeMonsterLock = useMemo(() => {
+    if (tribeMonsterCooldown) return tribeMonsterCooldown;
+    const lastAt = Number(currentTribe?.lastTribeMonsterRaidAt || 0) || 0;
+    if (!lastAt) return null;
+    const elapsed = Date.now() - lastAt;
+    const cooldownMs = 24 * 60 * 60 * 1000;
+    if (elapsed >= cooldownMs) return null;
+    const remainingMs = cooldownMs - elapsed;
+    return {
+      remainingMs,
+      hours: Math.floor(remainingMs / (60 * 60 * 1000)),
+      mins: Math.ceil((remainingMs % (60 * 60 * 1000)) / (60 * 1000)),
+      tribeName: String(currentTribe?.name || tribeName || 'القبيلة').trim(),
+      leaderName: String(currentTribe?.lastTribeMonsterRaidLeader || '').trim(),
+    };
+  }, [tribeMonsterCooldown, currentTribe?.lastTribeMonsterRaidAt, currentTribe?.name, currentTribe?.lastTribeMonsterRaidLeader, tribeName]);
   const currentTribeRank = useMemo(() => {
     if (!currentTribe || tribes.length === 0) return 50;
     const sorted = [...tribes].sort((a, b) => (b.power || 0) - (a.power || 0));
@@ -2634,11 +2668,7 @@ export default function TribeView({
                       key={tab.id}
                       type="button"
                       onClick={() => {
-                        if (tab.id === 'monster' && isCurrentLeader && onLeaderTriggerMonsterRaid) {
-                          onLeaderTriggerMonsterRaid();
-                        } else {
-                          setManageTab(tab.id);
-                        }
+                        setManageTab(tab.id);
                       }}
                       style={{
                         position: 'relative',
@@ -2886,11 +2916,7 @@ export default function TribeView({
                     <button
                       type="button"
                       onClick={() => {
-                        if (isCurrentLeader && onLeaderTriggerMonsterRaid) {
-                          onLeaderTriggerMonsterRaid();
-                        } else {
-                          setManageTab('monster');
-                        }
+                        setManageTab('monster');
                       }}
                       title="وحش القبيلة"
                       aria-label="وحش القبيلة"
@@ -3461,6 +3487,13 @@ export default function TribeView({
                       <button
                         type="button"
                         onClick={() => {
+                          if (activeTribeMonsterLock) {
+                            showToast?.(
+                              `🔒 وحش القبيلة مقفل حالياً على قبيلتك [${activeTribeMonsterLock.tribeName}]! المتبقي: ${activeTribeMonsterLock.hours} ساعة و ${activeTribeMonsterLock.mins} دقيقة`,
+                              'info'
+                            );
+                            return;
+                          }
                           if (isCurrentLeader && onLeaderTriggerMonsterRaid) {
                             onLeaderTriggerMonsterRaid();
                           } else if (onOpenHarborMonsterBattle) {
@@ -3512,11 +3545,11 @@ export default function TribeView({
                           وحش القبيلة
                         </div>
                         <div style={{ fontSize: '20px', fontWeight: '800', color: '#bae6fd', marginTop: '4px' }}>
-                          وحش المستوى {currentTribeMonster.level} • هُزم {currentTribeMonster.defeatsCount} مرات • ضرر هجومه 10,000
+                          وحش المستوى {currentTribeMonster.level} • هُزم {currentTribeMonster.defeatsCount} مرات • ضرر هجومه 5,000
                         </div>
                         {isCurrentLeader && (
                           <div style={{ fontSize: '15px', fontWeight: '800', color: '#fde047', marginTop: '6px' }}>
-                            👑 انقر على أيقونة الوحش لإعلان النفير ونقل جميع الأعضاء فوراً للمهاجمة
+                            👑 شيخ القبيلة: يمكنك إعلان النفير الجماعي أو إرسال سفينة واحدة للهجوم الفردي
                           </div>
                         )}
                       </div>
@@ -3537,7 +3570,393 @@ export default function TribeView({
                       </div>
                     </div>
                   </div>
+
+                  {activeTribeMonsterLock && (
+                    <div
+                      style={{
+                        padding: '11px 14px',
+                        borderRadius: '12px',
+                        background: 'rgba(127, 29, 29, 0.55)',
+                        border: '2px solid rgba(248, 113, 113, 0.85)',
+                        color: '#fecaca',
+                        fontSize: '16px',
+                        fontWeight: '900',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '8px',
+                      }}
+                    >
+                      <span>
+                        🔒 وحش القبيلة مقفل على قبيلتك الآن (الهجوم الفردي ونفير القبيلة الجماعي)
+                        {activeTribeMonsterLock.leaderName ? ` • آخر مواجهة: @${activeTribeMonsterLock.leaderName}` : ''}
+                      </span>
+                      <span style={{ color: '#fde047', fontVariantNumeric: 'tabular-nums' }}>
+                        ⏳ المتبقي: {activeTribeMonsterLock.hours} ساعة و {activeTribeMonsterLock.mins} دقيقة
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Action Buttons: Solo 1-Ship Harbor Attack (All Members) + Leader Group Raid */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      gap: '12px',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeTribeMonsterLock) {
+                          showToast?.(
+                            `🔒 وحش القبيلة مقفل حالياً على قبيلتك [${activeTribeMonsterLock.tribeName}]! المتبقي: ${activeTribeMonsterLock.hours} ساعة و ${activeTribeMonsterLock.mins} دقيقة`,
+                            'info'
+                          );
+                          return;
+                        }
+                        const living = (ships || []).filter((s) => {
+                          if (!s || s.exists === false) return false;
+                          const norm = normalizeShipEnergyToCargo(s, false);
+                          const maxH = getShipMaxHeart(norm);
+                          const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
+                          return curH > 0;
+                        });
+                        if (living.length > 0) {
+                          setSelectedSoloMonsterShipId(living[0].id || 's1');
+                        } else {
+                          setSelectedSoloMonsterShipId('');
+                        }
+                        setShowSoloMonsterShipModal(true);
+                      }}
+                      style={{
+                        flex: '1 1 280px',
+                        padding: '13px 20px',
+                        borderRadius: '12px',
+                        border: activeTribeMonsterLock ? '2.5px solid #ef4444' : '2.5px solid #4ade80',
+                        background: activeTribeMonsterLock
+                          ? 'linear-gradient(180deg, #475569 0%, #1e293b 100%)'
+                          : 'linear-gradient(180deg, #16a34a 0%, #15803d 58%, #0f5132 100%)',
+                        color: activeTribeMonsterLock ? '#fca5a5' : '#ffffff',
+                        fontFamily: 'inherit',
+                        fontSize: '20px',
+                        fontWeight: '900',
+                        cursor: activeTribeMonsterLock ? 'not-allowed' : 'pointer',
+                        opacity: activeTribeMonsterLock ? 0.78 : 1,
+                        boxShadow: activeTribeMonsterLock ? 'none' : '0 8px 20px rgba(22, 163, 74, 0.4)',
+                        textShadow: '0 2px 4px rgba(0,0,0,0.65)',
+                      }}
+                    >
+                      {activeTribeMonsterLock
+                        ? `🔒 وحش القبيلة مقفل (${activeTribeMonsterLock.hours}س ${activeTribeMonsterLock.mins}د)`
+                        : '⛵ مهاجمة وحش القبيلة لحالك (اختر سفينة واحدة لميناء الوحش)'}
+                    </button>
+
+                    {isCurrentLeader && onLeaderTriggerMonsterRaid && (
+                      <button
+                        type="button"
+                        onClick={() => onLeaderTriggerMonsterRaid()}
+                        style={{
+                          flex: '1 1 240px',
+                          padding: '13px 20px',
+                          borderRadius: '12px',
+                          border: activeTribeMonsterLock ? '2.5px solid #ef4444' : '2.5px solid #facc15',
+                          background: activeTribeMonsterLock
+                            ? 'linear-gradient(180deg, #475569 0%, #1e293b 100%)'
+                            : 'linear-gradient(180deg, #7e22ce 0%, #581c87 60%, #3b0764 100%)',
+                          color: activeTribeMonsterLock ? '#fca5a5' : '#fef08a',
+                          fontFamily: 'inherit',
+                          fontSize: '19px',
+                          fontWeight: '900',
+                          cursor: activeTribeMonsterLock ? 'not-allowed' : 'pointer',
+                          opacity: activeTribeMonsterLock ? 0.78 : 1,
+                          boxShadow: activeTribeMonsterLock ? 'none' : '0 8px 20px rgba(126, 34, 206, 0.45)',
+                          textShadow: '0 2px 4px rgba(0,0,0,0.75)',
+                        }}
+                      >
+                        {activeTribeMonsterLock
+                          ? '🔒 نفير القبيلة الجماعي (مقفل)'
+                          : '👑 نفير القبيلة الجماعي (شيخ القبيلة)'}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Solo Member Victory Rewards Preview */}
+                  <div
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: '12px',
+                      background: 'rgba(6, 17, 38, 0.88)',
+                      border: '1.5px solid rgba(250, 204, 21, 0.55)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                    }}
+                  >
+                    <div style={{ fontSize: '15.5px', fontWeight: '900', color: '#fde047' }}>
+                      🎁 مكافأة العضو عند القضاء على وحش القبيلة في ميناء الوحش:
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                      {[
+                        { label: '2 قنبلة الموت', icon: WEAPON_ATOMIC_BOMB_ICON, color: '#fca5a5' },
+                        { label: '2 رسالة تفجير', icon: WEAPON_MEDIA_BOMB_ICON, color: '#86efac' },
+                        { label: '3 مصلح أسطوري', icon: FIXER_LEGENDARY_ICON, color: '#fde047' },
+                        { label: '2 مصلح كبير', icon: FIXER_LARGE_ICON, color: '#7dd3fc' },
+                        { label: '2 حظ', icon: LUCK_PIRATE_ICON, color: '#a7f3d0' },
+                      ].map((rew) => (
+                        <div
+                          key={rew.label}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '4px 10px',
+                            borderRadius: '10px',
+                            background: 'rgba(15, 23, 42, 0.9)',
+                            border: '1px solid rgba(148, 163, 184, 0.35)',
+                            fontSize: '14px',
+                            fontWeight: '900',
+                            color: rew.color,
+                          }}
+                        >
+                          <img
+                            src={rew.icon}
+                            alt={rew.label}
+                            width={22}
+                            height={22}
+                            referrerPolicy="no-referrer"
+                            style={{ width: '22px', height: '22px', objectFit: 'contain' }}
+                          />
+                          <span>{rew.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Group Raid (نفير القبيلة الجماعي) Victory Rewards Preview */}
+                  <div
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: '12px',
+                      background: 'rgba(46, 16, 101, 0.55)',
+                      border: '1.5px solid rgba(192, 132, 252, 0.55)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                    }}
+                  >
+                    <div style={{ fontSize: '15.5px', fontWeight: '900', color: '#e9d5ff' }}>
+                      👑 مكافأة نفير القبيلة الجماعي (يحصل عليها كل عضو في القبيلة):
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                      {[
+                        { label: '1 قنبلة الموت الأسود', icon: WEAPON_ATOMIC_BOMB_ICON, color: '#fca5a5' },
+                        { label: '1 رسالة التفجير', icon: WEAPON_MEDIA_BOMB_ICON, color: '#86efac' },
+                        { label: '1 مصلح يصلح كل السفن', icon: FIXER_LEGENDARY_ICON, color: '#fde047' },
+                        { label: '1 مصلح كبير', icon: FIXER_LARGE_ICON, color: '#7dd3fc' },
+                        { label: '1 حظ', icon: LUCK_PIRATE_ICON, color: '#a7f3d0' },
+                      ].map((rew) => (
+                        <div
+                          key={rew.label}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '4px 10px',
+                            borderRadius: '10px',
+                            background: 'rgba(15, 23, 42, 0.9)',
+                            border: '1px solid rgba(192, 132, 252, 0.4)',
+                            fontSize: '14px',
+                            fontWeight: '900',
+                            color: rew.color,
+                          }}
+                        >
+                          <img
+                            src={rew.icon}
+                            alt={rew.label}
+                            width={22}
+                            height={22}
+                            referrerPolicy="no-referrer"
+                            style={{ width: '22px', height: '22px', objectFit: 'contain' }}
+                          />
+                          <span>{rew.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
+
+                {/* Single-Ship Selection Modal for Solo Tribe Monster Harbor */}
+                {showSoloMonsterShipModal && (
+                  <div
+                    style={{
+                      position: 'fixed',
+                      inset: 0,
+                      background: 'rgba(2, 6, 18, 0.78)',
+                      backdropFilter: 'blur(4px)',
+                      WebkitBackdropFilter: 'blur(4px)',
+                      zIndex: 120,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: '16px',
+                    }}
+                    onClick={() => setShowSoloMonsterShipModal(false)}
+                  >
+                    <div
+                      dir="rtl"
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        width: '100%',
+                        maxWidth: '580px',
+                        maxHeight: '86vh',
+                        overflowY: 'auto',
+                        background: 'linear-gradient(180deg, #0d1f3f 0%, #071126 100%)',
+                        border: '3px solid #facc15',
+                        borderRadius: '20px',
+                        padding: '20px',
+                        boxShadow: '0 20px 50px rgba(0, 0, 0, 0.92)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '14px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                        <div style={{ fontSize: '24px', fontWeight: '900', color: '#fde047' }}>
+                          ⛵ اختر سفينة واحدة لمهاجمة وحش القبيلة
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowSoloMonsterShipModal(false)}
+                          style={{
+                            padding: '4px 12px',
+                            borderRadius: '8px',
+                            border: '1.5px solid #f87171',
+                            background: '#7f1d1d',
+                            color: '#ffffff',
+                            fontFamily: 'inherit',
+                            fontSize: '16px',
+                            fontWeight: '900',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      <div style={{ fontSize: '15.5px', fontWeight: '800', color: '#bae6fd' }}>
+                        ستتحرك السفينة المختارة وحدها إلى ميناء وحش القبيلة (ضرر الوحش: 5,000 لكل ضربة).
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        {(ships || [])
+                          .filter((s) => s && s.exists !== false)
+                          .map((rawShip) => {
+                            const norm = normalizeShipEnergyToCargo(rawShip, false);
+                            const maxH = getShipMaxHeart(norm);
+                            const curH = typeof norm.heart === 'number' ? Math.max(0, Math.min(norm.heart, maxH)) : maxH;
+                            const isAlive = curH > 0;
+                            const isSelected = selectedSoloMonsterShipId === norm.id;
+                            const hpPct = maxH > 0 ? Math.round((curH / maxH) * 100) : 0;
+
+                            return (
+                              <button
+                                key={norm.id}
+                                type="button"
+                                disabled={!isAlive}
+                                onClick={() => setSelectedSoloMonsterShipId(norm.id)}
+                                style={{
+                                  width: '100%',
+                                  padding: '10px 14px',
+                                  borderRadius: '14px',
+                                  border: isSelected
+                                    ? '2.5px solid #4ade80'
+                                    : isAlive
+                                    ? '1.5px solid rgba(56, 189, 248, 0.5)'
+                                    : '1.5px solid rgba(239, 68, 68, 0.45)',
+                                  background: isSelected
+                                    ? 'rgba(22, 163, 74, 0.24)'
+                                    : isAlive
+                                    ? 'rgba(15, 35, 68, 0.85)'
+                                    : 'rgba(69, 10, 10, 0.55)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: '12px',
+                                  cursor: isAlive ? 'pointer' : 'not-allowed',
+                                  opacity: isAlive ? 1 : 0.65,
+                                  fontFamily: 'inherit',
+                                  textAlign: 'right',
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                                  <div style={{ width: '68px', height: '64px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    <ShipImage level={typeof norm.level === 'number' ? norm.level : 1} width={68} plain />
+                                  </div>
+                                  <div style={{ minWidth: 0 }}>
+                                    <div style={{ fontSize: '19px', fontWeight: '900', color: '#ffffff' }}>
+                                      {norm.name || 'سفينة'} (م.{norm.level || 1})
+                                    </div>
+                                    <div style={{ fontSize: '14.5px', fontWeight: '800', color: isAlive ? '#86efac' : '#fca5a5', fontVariantNumeric: 'tabular-nums' }}>
+                                      {isAlive
+                                        ? `❤️ الطاقة: ${curH.toLocaleString('en-US')} / ${maxH.toLocaleString('en-US')} (${hpPct}%)`
+                                        : '🔥 مدمرة — تحتاج إصلاح من الورشة'}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div
+                                  style={{
+                                    padding: '6px 12px',
+                                    borderRadius: '10px',
+                                    background: isSelected ? '#16a34a' : 'rgba(15, 23, 42, 0.8)',
+                                    border: `1.5px solid ${isSelected ? '#86efac' : '#475569'}`,
+                                    color: '#ffffff',
+                                    fontSize: '15px',
+                                    fontWeight: '900',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  {isSelected ? '✓ محددة' : isAlive ? 'اختيار' : 'مدمرة'}
+                                </div>
+                              </button>
+                            );
+                          })}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!selectedSoloMonsterShipId}
+                        onClick={() => {
+                          if (!selectedSoloMonsterShipId) {
+                            showToast?.('⚠️ اختر سفينة سليمة أولاً!', 'info');
+                            return;
+                          }
+                          setShowSoloMonsterShipModal(false);
+                          onStartTribeMonsterSoloHarbor?.(selectedSoloMonsterShipId);
+                        }}
+                        style={{
+                          width: '100%',
+                          padding: '13px 20px',
+                          borderRadius: '12px',
+                          border: '2px solid #86efac',
+                          background: selectedSoloMonsterShipId
+                            ? 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)'
+                            : '#334155',
+                          color: '#ffffff',
+                          fontFamily: 'inherit',
+                          fontSize: '20px',
+                          fontWeight: '900',
+                          cursor: selectedSoloMonsterShipId ? 'pointer' : 'not-allowed',
+                          boxShadow: selectedSoloMonsterShipId ? '0 8px 20px rgba(22, 163, 74, 0.45)' : 'none',
+                        }}
+                      >
+                        🚀 تحرك بالسفينة إلى ميناء وحش القبيلة
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Per-Player Monster Weapon Contribution Scoreboard (Strict No-Equal-Split Rule) */}
                 <div

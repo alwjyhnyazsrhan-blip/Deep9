@@ -526,3 +526,67 @@ export function useMonsterCutoutUrl(src: string): string {
   return cutoutUrl;
 }
 
+const backdropCropCache = new Map<string, Promise<string>>();
+
+/**
+ * Crops out top mobile status bar / corner UI button from uploaded portrait
+ * harbor backdrops while preserving the clean twilight sky, mountains, and sea.
+ */
+export function cropHarborBackdrop(src: string, topCropRatio = 0.175): Promise<string> {
+  const cacheKey = `${src}::${topCropRatio}`;
+  const existing = backdropCropCache.get(cacheKey);
+  if (existing) return existing;
+
+  const promise = new Promise<string>((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.referrerPolicy = 'no-referrer';
+
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) {
+          resolve(src);
+          return;
+        }
+        const yStart = Math.max(0, Math.min(h - 1, Math.floor(h * topCropRatio)));
+        const cropH = Math.max(1, h - yStart);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = cropH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(src);
+          return;
+        }
+        ctx.drawImage(img, 0, yStart, w, cropH, 0, 0, w, cropH);
+        resolve(canvas.toDataURL('image/jpeg', 0.94));
+      } catch {
+        resolve(src);
+      }
+    };
+
+    img.onerror = () => resolve(src);
+    img.src = src;
+  });
+
+  backdropCropCache.set(cacheKey, promise);
+  return promise;
+}
+
+export function useCleanBackdropUrl(src: string, topCropRatio = 0.175): string {
+  const [cleanUrl, setCleanUrl] = useState<string>(src);
+
+  useEffect(() => {
+    let active = true;
+    cropHarborBackdrop(src, topCropRatio).then((result) => {
+      if (active) setCleanUrl(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [src, topCropRatio]);
+
+  return cleanUrl;
+}

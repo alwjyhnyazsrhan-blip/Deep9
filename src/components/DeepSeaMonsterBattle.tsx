@@ -7,8 +7,11 @@ import tribeMonsterIconImg from '../assets/images/tribe_monster_icon_17964816001
 
 const TRIBE_MONSTER_SPRITE_SRC = '/assets/aistudio/IMG-20261205-WA0016_a3267eb3.jpg';
 import {
+  FIXER_LARGE_ICON,
+  FIXER_LEGENDARY_ICON,
   getShipMaxHeart,
   HarborThemeLayout,
+  LUCK_PIRATE_ICON,
   normalizeShipEnergyToCargo,
   WEAPON_ATOMIC_BOMB_ICON,
   WEAPON_LARGE_MISSILE_ICON,
@@ -114,6 +117,14 @@ export const MONSTER_WEAPON_OPTIONS: MonsterWeaponOption[] = [
   },
 ];
 
+export const TRIBE_RAID_GROUP_REWARDS = [
+  { key: 'atomicBomb', label: 'قنبلة الموت الأسود', qty: 1, icon: WEAPON_ATOMIC_BOMB_ICON, accent: '#f87171' },
+  { key: 'adBomb', label: 'رسالة التفجير', qty: 1, icon: WEAPON_MEDIA_BOMB_ICON, accent: '#4ade80' },
+  { key: 'fixer_epic', label: 'مصلح يصلح كل السفن', qty: 1, icon: FIXER_LEGENDARY_ICON, accent: '#facc15' },
+  { key: 'fixer_lg', label: 'مصلح كبير', qty: 1, icon: FIXER_LARGE_ICON, accent: '#38bdf8' },
+  { key: 'luck', label: 'حظ', qty: 1, icon: LUCK_PIRATE_ICON, accent: '#a7f3d0' },
+] as const;
+
 export interface MonsterWeaponVisualEffect {
   id: number;
   weaponKey: MonsterWeaponKey;
@@ -158,7 +169,7 @@ export interface UseDeepSeaMonsterBattleParams {
   ownHarborLayout: HarborThemeLayout;
   monsterLevel: number;
   portDestroyed: boolean;
-  onMonsterDefeated: (defeatedLevel: number, rewards: MonsterRewards) => void;
+  onMonsterDefeated: (defeatedLevel: number, rewards: MonsterRewards, didKillLocally?: boolean) => void;
   onAllShipsDestroyed: () => void;
   showToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
   tribeId?: string;
@@ -179,6 +190,7 @@ export interface UseDeepSeaMonsterBattleParams {
   hasTribe?: boolean;
   onSoloAttackPerformed?: () => void;
   canAttackMonsterToday?: () => boolean;
+  isTribeRaid?: boolean;
 }
 
 export const getMonsterWeaponQty = (
@@ -224,6 +236,7 @@ export function useDeepSeaMonsterBattle({
   onSoloAttackPerformed,
   canAttackMonsterToday,
   sharedMonster = null,
+  isTribeRaid = false,
 }: UseDeepSeaMonsterBattleParams) {
   // Snapshot the active encounter level ONLY when the battle opens so defeating
   // the monster and incrementing monsterLevel in parent never respawns a new boss mid-victory.
@@ -281,6 +294,8 @@ export function useDeepSeaMonsterBattle({
   hasTribeRef.current = hasTribe;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const isTribeRaidRef = useRef<boolean>(isTribeRaid);
+  isTribeRaidRef.current = isTribeRaid;
 
   // Preload & process all 4 Deep Sea Monster poses plus the Tribe Monster cutout so battle entry has 0ms lag
   useEffect(() => {
@@ -396,7 +411,7 @@ export function useDeepSeaMonsterBattle({
         exp: 500 * defeatedLvl,
       };
       setLastRewards(rewards);
-      onMonsterDefeatedRef.current(defeatedLvl, rewards);
+      onMonsterDefeatedRef.current(defeatedLvl, rewards, false);
       scheduleTimer(() => {
         setShowOutcomeModal(true);
       }, 1250);
@@ -495,7 +510,7 @@ export function useDeepSeaMonsterBattle({
             return;
           }
 
-          const strikeDamage = 10_000;
+          const strikeDamage = isTribeRaidRef.current ? 5_000 : 10_000;
           const newHeart = Math.max(0, curH - strikeDamage);
           const shipDestroyed = newHeart <= 0;
 
@@ -718,7 +733,7 @@ export function useDeepSeaMonsterBattle({
           exp: 500 * defeatedLvl,
         };
         setLastRewards(rewards);
-        onMonsterDefeatedRef.current(defeatedLvl, rewards);
+        onMonsterDefeatedRef.current(defeatedLvl, rewards, true);
         scheduleTimer(() => {
           setShowOutcomeModal(true);
         }, 1250);
@@ -1445,9 +1460,9 @@ export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
                 }}
               >
                 {battleOutcome === 'victory'
-                  ? '🏆 انتصار ساحق! تم القضاء على وحش الأعماق ومات في الأعماق!'
+                  ? `🏆 انتصار ساحق! تم القضاء على ${isTribeRaid ? 'وحش القبيلة' : 'وحش الأعماق'}!`
                   : battleOutcome === 'defeat'
-                  ? '💀 تحطمت جميع السفن — يختفي وحش الأعماق في البحر!'
+                  ? `💀 تحطمت جميع السفن — يختفي ${isTribeRaid ? 'وحش القبيلة' : 'وحش الأعماق'} في البحر!`
                   : monsterStrike
                   ? `🌊 يضرب الوحش [${monsterStrike.shipName}] بيديه (-${monsterStrike.damage.toLocaleString('en-US')})!`
                   : '⚔️ يتقدم الوحش أمام سفنك ويهاجمها — اقصفه بالأسلحة من الأسفل!'}
@@ -1552,7 +1567,9 @@ export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
           }}
         >
           <div style={{ fontSize: '15px', fontWeight: '900', color: '#fef08a', textAlign: 'center' }}>
-            🎯 اضغط على السلاح لإسقاطه وتفجيره على وحش الأعماق مباشرة
+            {isTribeRaid
+              ? '🎯 اضغط على السلاح لإسقاطه وتفجيره على وحش القبيلة مباشرة'
+              : '🎯 اضغط على السلاح لإسقاطه وتفجيره على وحش الأعماق مباشرة'}
           </div>
           <div
             style={{
@@ -1671,12 +1688,73 @@ export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
           >
             {battleOutcome === 'victory' ? (
               <>
-                <div style={{ fontSize: '30px', fontWeight: '900', color: '#fde047' }}>
-                  🏆 تم القضاء على وحش الأعماق (المستوى {monsterLevel})!
+                <div style={{ fontSize: isTribeRaid ? '26px' : '30px', fontWeight: '900', color: '#fde047' }}>
+                  {isTribeRaid
+                    ? `🏆 تم القضاء على وحش القبيلة في النفير الجماعي (المستوى ${monsterLevel})!`
+                    : `🏆 تم القضاء على وحش الأعماق (المستوى ${monsterLevel})!`}
                 </div>
                 {lastRewards && lastRewards.exp > 0 && (
-                  <div style={{ fontSize: '20px', fontWeight: '900', color: '#86efac' }}>
+                  <div style={{ fontSize: '18px', fontWeight: '900', color: '#86efac' }}>
                     نقاط الخبرة: +{lastRewards.exp.toLocaleString('en-US')} XP
+                  </div>
+                )}
+                {isTribeRaid && (
+                  <div
+                    style={{
+                      width: '100%',
+                      background: 'rgba(15, 23, 42, 0.85)',
+                      border: '1.5px solid rgba(250, 204, 21, 0.55)',
+                      borderRadius: '14px',
+                      padding: '12px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ fontSize: '15px', fontWeight: '900', color: '#bae6fd' }}>
+                      🛡️ حصل كل عضو في القبيلة على مكافأة النفير الجماعي:
+                    </div>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                        gap: '8px',
+                      }}
+                    >
+                      {TRIBE_RAID_GROUP_REWARDS.map((rew, idx) => (
+                        <div
+                          key={rew.key}
+                          style={{
+                            gridColumn: idx === TRIBE_RAID_GROUP_REWARDS.length - 1 ? '1 / -1' : undefined,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            padding: '7px 10px',
+                            borderRadius: '10px',
+                            background: 'rgba(30, 41, 59, 0.9)',
+                            border: `1.5px solid ${rew.accent}66`,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
+                            <img
+                              src={rew.icon}
+                              alt={rew.label}
+                              width={28}
+                              height={28}
+                              referrerPolicy="no-referrer"
+                              style={{ width: '28px', height: '28px', objectFit: 'contain', flexShrink: 0 }}
+                            />
+                            <span style={{ fontSize: '14px', fontWeight: '900', color: '#f8fafc' }}>
+                              {rew.label}
+                            </span>
+                          </div>
+                          <span style={{ fontSize: '15px', fontWeight: '900', color: rew.accent, flexShrink: 0 }}>
+                            ×{rew.qty}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
                 <button
@@ -1701,7 +1779,9 @@ export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
             ) : (
               <>
                 <div style={{ fontSize: '28px', fontWeight: '900', color: '#fca5a5' }}>
-                  💀 دمر وحش الأعماق جميع سفن أسطولك!
+                  {isTribeRaid
+                    ? '💀 دمر وحش القبيلة جميع سفن أسطولك!'
+                    : '💀 دمر وحش الأعماق جميع سفن أسطولك!'}
                 </div>
                 <div style={{ fontSize: '18px', fontWeight: '800', color: '#e2e8f0' }}>
                   عد إلى الميناء وقم بإصلاح السفن من ورشة الصيانة ثم واجه الوحش مجدداً.

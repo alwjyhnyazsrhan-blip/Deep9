@@ -109,6 +109,7 @@ import {
   DeepSeaMonsterWeaponsOverlay,
   useDeepSeaMonsterBattle,
 } from './components/DeepSeaMonsterBattle';
+import { TribeMonsterHarborBattle } from './components/TribeMonsterHarborBattle';
 // @ts-ignore
 import destroyedPortImg from './assets/images/destroyed_port_1784900250438.jpg';
 
@@ -625,6 +626,10 @@ export default function App() {
     returningShipsRef.current.clear();
     stealCooldownsRef.current = {};
     lastActiveTimeRef.current = 0;
+    claimedTribeRaidRewardsRef.current = [];
+    lastTribeMonsterByTribeRef.current = {};
+    activeTribeRaidIdRef.current = '';
+    joinedTribeRaidIdsRef.current.clear();
     setBgTheme('classic');
     setProfileTheme('default');
     setUsername('');
@@ -806,10 +811,13 @@ export default function App() {
   const lastTribeMonsterByTribeRef = useRef<Record<string, number>>({});
   const activeTribeRaidIdRef = useRef<string>('');
   const joinedTribeRaidIdsRef = useRef<Set<string>>(new Set());
+  const claimedTribeRaidRewardsRef = useRef<string[]>([]);
   const isSoloMonsterBattleRef = useRef<boolean>(false);
   const [isTribeMonsterRaid, setIsTribeMonsterRaid] = useState<boolean>(false);
   const isTribeMonsterRaidRef = useRef<boolean>(false);
   isTribeMonsterRaidRef.current = isTribeMonsterRaid;
+  const [isTribeMonsterSoloOpen, setIsTribeMonsterSoloOpen] = useState<boolean>(false);
+  const [tribeMonsterSoloShipId, setTribeMonsterSoloShipId] = useState<string>('');
   const [inventoryInitialTab, setInventoryInitialTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>('crew');
   const [inventoryTabTrigger, setInventoryTabTrigger] = useState<number>(0);
   const [inventoryOnlyPokedex, setInventoryOnlyPokedex] = useState<boolean>(false);
@@ -2058,6 +2066,515 @@ export default function App() {
         console.error('[Supabase Tribe Monster Raid Lock Save Error]:', err);
       });
   };
+
+  const lockTribeMonsterForTribe = (params: {
+    tribeId?: string;
+    reason: 'solo_defeat' | 'solo_victory';
+    actorName?: string;
+  }) => {
+    const activeTribeId = (params.tribeId || tribeIdRef.current || tribeId || '').trim();
+    if (!activeTribeId) return;
+
+    const now = Date.now();
+    const actorDisplay = params.actorName || getEffectiveUsername() || username || 'قبطان';
+    const lockId = `tribe_lock_${params.reason}_${now}_${Math.random().toString(36).slice(2, 6)}`;
+    const activeTribe = tribesRef.current.find((t) => t.id === activeTribeId);
+    const activeTribeName = String(activeTribe?.name || tribeName || 'القبيلة').trim();
+
+    const nextByTribe = {
+      ...lastTribeMonsterByTribeRef.current,
+      [activeTribeId]: now,
+    };
+    lastTribeMonsterByTribeRef.current = nextByTribe;
+    if (lastDbData.current) {
+      lastDbData.current = {
+        ...lastDbData.current,
+        lastTribeMonsterByTribe: nextByTribe,
+      };
+    }
+
+    const uid = auth.currentUser?.uid || activeAuthUidRef.current;
+    if (uid && isLoadedFromFirebase.current && !isDeletingAccount.current && !isSessionTerminated.current) {
+      void runSerializedUserDocOp(uid, () =>
+        upsertUserDoc(uid, { lastTribeMonsterByTribe: nextByTribe }, { mustExist: true })
+      ).catch((err) => {
+        console.error('[Supabase Tribe Monster Lock User Save Error]:', err);
+      });
+    }
+
+    setTribes((prev) =>
+      prev.map((t) =>
+        t.id === activeTribeId
+          ? {
+              ...t,
+              lastTribeMonsterRaidAt: now,
+              lastTribeMonsterRaidLeader: actorDisplay,
+              activeTribeMonsterRaidId: lockId,
+              lastTribeMonsterLockReason: params.reason,
+            }
+          : t
+      )
+    );
+
+    void updateTribeDoc(activeTribeId, {
+      lastTribeMonsterRaidAt: now,
+      lastTribeMonsterRaidLeader: actorDisplay,
+      activeTribeMonsterRaidId: lockId,
+      lastTribeMonsterLockReason: params.reason,
+    }).catch((err) => {
+      console.error('[Supabase Tribe Monster Lock Tribe Save Error]:', err);
+    });
+
+    const currentUid = (auth.currentUser || currentUser)?.uid || '';
+    if (currentUid) {
+      const selfIdSet = new Set([currentUid, ...myAliasUids].filter(Boolean));
+      const targetMemberIds = new Set<string>();
+      const rawMembers = Array.isArray(activeTribe?.members) ? activeTribe.members : [];
+      rawMembers.forEach((rawId: any) => {
+        const canonical = resolveCanonicalUid(String(rawId || '').trim());
+        if (canonical && !canonical.startsWith('rival_') && !selfIdSet.has(canonical)) {
+          targetMemberIds.add(canonical);
+        }
+      });
+      realPlayersRef.current.forEach((p: any) => {
+        if (String(p?.tribeId || '').trim() !== activeTribeId) return;
+        const canonical = getTargetDefenderId(p);
+        if (canonical && !canonical.startsWith('rival_') && !selfIdSet.has(canonical)) {
+          targetMemberIds.add(canonical);
+        }
+      });
+
+      targetMemberIds.forEach((memberUid) => {
+        const playerObj = realPlayersRef.current.find(
+          (p) => getTargetDefenderId(p) === memberUid || p.id === memberUid || p.userId === memberUid
+        );
+        const targetName =
+          resolveRealUsername(playerObj?.username, playerObj?.name, extractEmailUsername(playerObj?.email)) || '';
+        const targetEmail = (playerObj?.email || '').toLowerCase().trim();
+
+        void insertHarborEvent({
+          type: 'MONSTER_TRIBE_LOCKED',
+          attackerId: currentUid,
+          attackerName: actorDisplay,
+          attackerAvatar: avatar || '🔒',
+          defenderId: memberUid,
+          payload: {
+            tribeId: activeTribeId,
+            tribeName: activeTribeName,
+            actorName: actorDisplay,
+            reason: params.reason,
+            lockedAt: now,
+            lockId,
+            ...(targetName ? { targetName } : {}),
+            ...(targetEmail ? { targetEmail } : {}),
+          },
+          status: 'PENDING',
+        }).catch((err) => {
+          console.error('[Supabase Tribe Monster Lock Dispatch Error]:', err);
+        });
+      });
+    }
+
+    if (params.reason === 'solo_defeat') {
+      showToast(
+        `💀 فجّر وحش القبيلة سفينتك واختفى! تم قفل وحش القبيلة على بقية أعضاء القبيلة وعلى نفير القبيلة الجماعي حتى الغد.`,
+        'error'
+      );
+      sendSecureChatMessage(
+        'وحش القبيلة 🔱',
+        '🔒',
+        `💀 فجّر وحش القبيلة سفينة القبطان @${actorDisplay} واختفى! تم قفل وحش القبيلة (الهجوم الفردي ونفير القبيلة الجماعي) على قبيلة [${activeTribeName}] حتى الغد.`
+      );
+    }
+  };
+
+  const handleStartTribeMonsterSoloHarbor = (shipId: string) => {
+    const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
+    if (!activeTribeId) {
+      showToast('⚠️ لا يمكن دخول ميناء وحش القبيلة إلا إذا كنت منضماً إلى قبيلة!', 'warning');
+      return;
+    }
+    const tribeCooldown = getTribeMonsterRaidCooldownRemaining(activeTribeId);
+    if (tribeCooldown) {
+      showToast(
+        `🔒 وحش القبيلة مقفل حالياً على قبيلتك [${tribeCooldown.tribeName}]${tribeCooldown.leaderName ? ` (آخر مواجهة: @${tribeCooldown.leaderName})` : ''}! المتبقي: ${tribeCooldown.hours} ساعة و ${tribeCooldown.mins} دقيقة`,
+        'warning'
+      );
+      return;
+    }
+    if (portDestroyed) {
+      showToast('⚠️ ميناؤك مدمر حالياً! أعد إعمار الميناء أولاً.', 'error');
+      return;
+    }
+    const chosen = (shipsRef.current || []).find((s) => s?.exists !== false && s?.id === shipId);
+    if (!chosen) {
+      showToast('⚠️ تعذر العثور على السفينة المختارة!', 'error');
+      return;
+    }
+    const norm = normalizeShipEnergyToCargo(chosen, false);
+    const maxH = getShipMaxHeart(norm);
+    const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
+    if (curH <= 0) {
+      showToast('⚠️ هذه السفينة مدمرة حالياً! قم بإصلاحها أولاً أو اختر سفينة أخرى.', 'error');
+      return;
+    }
+
+    setTribeMonsterSoloShipId(norm.id);
+    setIsTribeMonsterSoloOpen(true);
+    setOpenTribeMonsterOnEntry(false);
+    setIsSeaMonsterBattleOpen(false);
+    setActiveTab('harbor');
+
+    void getTribeDoc(activeTribeId)
+      .then((freshTribe) => {
+        if (!freshTribe) return;
+        const freshLastAt = Number(freshTribe.lastTribeMonsterRaidAt || 0) || 0;
+        const freshRem = formatCooldownRemaining(freshLastAt);
+        if (freshRem) {
+          setTribes((prev) => prev.map((t) => (t.id === activeTribeId ? { ...t, ...freshTribe } : t)));
+          setIsTribeMonsterSoloOpen(false);
+          setTribeMonsterSoloShipId('');
+          showToast(
+            `🔒 وحش القبيلة مقفل حالياً على قبيلتك [${String(freshTribe.name || tribeName || 'القبيلة')}]! المتبقي: ${freshRem.hours} ساعة و ${freshRem.mins} دقيقة`,
+            'warning'
+          );
+        }
+      })
+      .catch((err) => {
+        console.error('[Supabase Tribe Monster Solo Lock Check Error]:', err);
+      });
+  };
+
+  const handleTribeMonsterSoloVictory = () => {
+    const curWeapons = weaponsRef.current || weapons || {};
+    const curCrewInv = crewInventoryRef.current || crewInventory || {};
+    const curCrewServices = crewServicesRef.current || crewServices || {};
+
+    const nextAtomic = ((curWeapons.atomicBomb !== undefined ? curWeapons.atomicBomb : curWeapons.nuke_bomb) || 0) + 2;
+    const nextAd = ((curWeapons.adBomb !== undefined ? curWeapons.adBomb : curWeapons.emp_bomb) || 0) + 2;
+    const nextLargeRepair = (curWeapons.largeRepair || 0) + 2;
+    const nextLegendaryRepair = (curWeapons.legendaryRepair || 0) + 3;
+
+    const nextWeapons: Record<string, number> = {
+      ...curWeapons,
+      atomicBomb: nextAtomic,
+      nuke_bomb: nextAtomic,
+      adBomb: nextAd,
+      emp_bomb: nextAd,
+      largeRepair: nextLargeRepair,
+      legendaryRepair: nextLegendaryRepair,
+    };
+
+    const nextCrewInventory: Record<string, number> = {
+      ...curCrewInv,
+      fixer_epic: (curCrewInv.fixer_epic || 0) + 3,
+      fixer_lg: (curCrewInv.fixer_lg || 0) + 2,
+      luck: (curCrewInv.luck || 0) + 2,
+    };
+
+    const nextCrewServices: Record<string, any> = {
+      ...curCrewServices,
+      repairer_legendary: (curCrewServices.repairer_legendary || 0) + 3,
+      repairer_large: (curCrewServices.repairer_large || 0) + 2,
+      fixer_epic: true,
+      fixer_lg: true,
+    };
+
+    weaponsRef.current = nextWeapons;
+    crewInventoryRef.current = nextCrewInventory;
+    crewServicesRef.current = nextCrewServices;
+    setWeapons(nextWeapons);
+    setCrewInventory(nextCrewInventory);
+    setCrewServices(nextCrewServices);
+
+    if (lastDbData.current) {
+      lastDbData.current = {
+        ...lastDbData.current,
+        weapons: nextWeapons,
+        crewInventory: nextCrewInventory,
+        crewServices: nextCrewServices,
+      };
+    }
+
+    const uid = auth.currentUser?.uid;
+    if (uid && isLoadedFromFirebase.current && !isDeletingAccount.current && !isSessionTerminated.current) {
+      void runSerializedUserDocOp(uid, () =>
+        upsertUserDoc(
+          uid,
+          {
+            weapons: nextWeapons,
+            crewInventory: nextCrewInventory,
+            crewServices: nextCrewServices,
+          },
+          { mustExist: true }
+        )
+      ).catch((err) => {
+        console.error('[Supabase Tribe Monster Solo Victory Save Error]:', err);
+      });
+    }
+
+    showToast(
+      '🏆 انتصرت على وحش القبيلة! ربحت: 2 قنبلة الموت • 2 رسالة تفجير • 3 مصلح أسطوري • 2 مصلح كبير • 2 حظ!',
+      'success'
+    );
+    const actorName = getEffectiveUsername() || username || 'قبطان';
+    lockTribeMonsterForTribe({
+      tribeId: tribeIdRef.current || tribeId,
+      reason: 'solo_victory',
+      actorName,
+    });
+    sendSecureChatMessage(
+      'وحش القبيلة 🔱',
+      '🏆',
+      `🏆 تمكن القبطان @${actorName} من القضاء على وحش القبيلة بميناء الوحش وفاز بالمكافآت الأسطورية!`
+    );
+  };
+
+  const grantTribeGroupRaidRewardsToSelf = (params: {
+    rewardKey: string;
+    defeatedLvl?: number;
+    killerName?: string;
+    expGain?: number;
+    announceInChat?: boolean;
+  }) => {
+    const key = String(params.rewardKey || '').trim();
+    if (!key) return false;
+    if (claimedTribeRaidRewardsRef.current.includes(key)) return false;
+
+    const nextClaimed = [...claimedTribeRaidRewardsRef.current, key].slice(-60);
+    claimedTribeRaidRewardsRef.current = nextClaimed;
+
+    const curWeapons = weaponsRef.current || weapons || {};
+    const curCrewInv = crewInventoryRef.current || crewInventory || {};
+    const curCrewServices = crewServicesRef.current || crewServices || {};
+
+    const nextAtomic = ((curWeapons.atomicBomb !== undefined ? curWeapons.atomicBomb : curWeapons.nuke_bomb) || 0) + 1;
+    const nextAd = ((curWeapons.adBomb !== undefined ? curWeapons.adBomb : curWeapons.emp_bomb) || 0) + 1;
+    const nextLargeRepair = (curWeapons.largeRepair || 0) + 1;
+    const nextLegendaryRepair = (curWeapons.legendaryRepair || 0) + 1;
+
+    const nextWeapons: Record<string, number> = {
+      ...curWeapons,
+      atomicBomb: nextAtomic,
+      nuke_bomb: nextAtomic,
+      adBomb: nextAd,
+      emp_bomb: nextAd,
+      largeRepair: nextLargeRepair,
+      legendaryRepair: nextLegendaryRepair,
+    };
+
+    const nextCrewInventory: Record<string, number> = {
+      ...curCrewInv,
+      fixer_epic: (curCrewInv.fixer_epic || 0) + 1,
+      fixer_lg: (curCrewInv.fixer_lg || 0) + 1,
+      luck: (curCrewInv.luck || 0) + 1,
+    };
+
+    const nextCrewServices: Record<string, any> = {
+      ...curCrewServices,
+      repairer_legendary: (curCrewServices.repairer_legendary || 0) + 1,
+      repairer_large: (curCrewServices.repairer_large || 0) + 1,
+      fixer_epic: true,
+      fixer_lg: true,
+    };
+
+    weaponsRef.current = nextWeapons;
+    crewInventoryRef.current = nextCrewInventory;
+    crewServicesRef.current = nextCrewServices;
+    setWeapons(nextWeapons);
+    setCrewInventory(nextCrewInventory);
+    setCrewServices(nextCrewServices);
+
+    const expGain = Math.max(0, Number(params.expGain || 0));
+    if (expGain > 0) {
+      setExp((prev) => prev + expGain);
+    }
+
+    if (lastDbData.current) {
+      lastDbData.current = {
+        ...lastDbData.current,
+        weapons: nextWeapons,
+        crewInventory: nextCrewInventory,
+        crewServices: nextCrewServices,
+        claimedTribeRaidRewards: nextClaimed,
+      };
+    }
+
+    const uid = auth.currentUser?.uid || activeAuthUidRef.current;
+    if (uid && isLoadedFromFirebase.current && !isDeletingAccount.current && !isSessionTerminated.current) {
+      void runSerializedUserDocOp(uid, () =>
+        upsertUserDoc(
+          uid,
+          {
+            weapons: nextWeapons,
+            crewInventory: nextCrewInventory,
+            crewServices: nextCrewServices,
+            claimedTribeRaidRewards: nextClaimed,
+          },
+          expGain > 0 ? { mustExist: true, increments: { exp: expGain } } : { mustExist: true }
+        )
+      ).catch((err) => {
+        console.error('[Supabase Tribe Group Raid Reward Save Error]:', err);
+      });
+    }
+
+    const lvlText = params.defeatedLvl ? ` (المستوى ${params.defeatedLvl})` : '';
+    const killerText = params.killerName ? ` بقيادة @${params.killerName}` : '';
+    showToast(
+      `🏆 تم القضاء على وحش القبيلة في النفير الجماعي${lvlText}! حصلت على: 1 قنبلة الموت الأسود • 1 رسالة التفجير • 1 مصلح يصلح كل السفن • 1 مصلح كبير • 1 حظ!`,
+      'success'
+    );
+    queueNotification({
+      id: 'tribe_raid_win_' + key,
+      type: 'MILESTONE',
+      title: '🏆 مكافأة نفير القبيلة الجماعي!',
+      message: `تم القضاء على وحش القبيلة${lvlText}${killerText}! حصلت على: 1 قنبلة الموت الأسود • 1 رسالة التفجير • 1 مصلح يصلح كل السفن • 1 مصلح كبير • 1 حظ.`,
+      icon: '🔱',
+      createdAt: new Date().toISOString(),
+    });
+
+    if (params.announceInChat) {
+      const actorName = getEffectiveUsername() || username || 'قبطان';
+      sendSecureChatMessage(
+        'وحش القبيلة 🔱',
+        '🏆',
+        `🏆 قضت القبيلة في النفير الجماعي بضربة حاسمة من @${actorName} على وحش القبيلة${lvlText}، وحصل كل عضو في القبيلة على مكافأة النفير الجماعي!`
+      );
+    }
+    return true;
+  };
+
+  const grantTribeGroupRaidRewardsToSelfRef = useRef(grantTribeGroupRaidRewardsToSelf);
+  grantTribeGroupRaidRewardsToSelfRef.current = grantTribeGroupRaidRewardsToSelf;
+
+  const broadcastTribeMonsterRaidVictory = (params: {
+    raidId: string;
+    defeatedLevel: number;
+    killerName: string;
+  }) => {
+    const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
+    if (!activeTribeId) return;
+
+    const activeTribe = tribesRef.current.find((t) => t.id === activeTribeId);
+    const activeUser = auth.currentUser || currentUser;
+    const currentUid = activeUser?.uid || '';
+    if (!currentUid) return;
+
+    const selfIdSet = new Set([currentUid, ...myAliasUids].filter(Boolean));
+    const otherMemberIds = new Set<string>();
+    const allEligibleIds = new Set<string>([currentUid, ...myAliasUids].filter(Boolean));
+
+    const rawMembers = Array.isArray(activeTribe?.members) ? activeTribe.members : [];
+    rawMembers.forEach((rawId: any) => {
+      const rawStr = String(rawId || '').trim();
+      if (!rawStr) return;
+      const canonical = resolveCanonicalUid(rawStr);
+      if (!rawStr.startsWith('rival_')) allEligibleIds.add(rawStr);
+      if (canonical && !canonical.startsWith('rival_')) {
+        allEligibleIds.add(canonical);
+        if (!selfIdSet.has(canonical)) {
+          otherMemberIds.add(canonical);
+        }
+      }
+    });
+
+    realPlayersRef.current.forEach((p: any) => {
+      if (String(p?.tribeId || '').trim() !== activeTribeId) return;
+      const canonical = getTargetDefenderId(p);
+      if (canonical && !canonical.startsWith('rival_')) {
+        allEligibleIds.add(canonical);
+        if (!selfIdSet.has(canonical)) {
+          otherMemberIds.add(canonical);
+        }
+      }
+    });
+
+    const victoryRecord = {
+      raidId: params.raidId,
+      defeatedLevel: params.defeatedLevel,
+      killerName: params.killerName,
+      victoryAt: Date.now(),
+      eligibleMemberIds: Array.from(allEligibleIds),
+    };
+
+    setTribes((prev) =>
+      prev.map((t) =>
+        t.id === activeTribeId
+          ? { ...t, lastTribeMonsterRaidVictory: victoryRecord }
+          : t
+      )
+    );
+    void updateTribeDoc(activeTribeId, {
+      lastTribeMonsterRaidVictory: victoryRecord,
+    }).catch((err) => {
+      console.error('[Supabase Tribe Monster Raid Victory Save Error]:', err);
+    });
+
+    otherMemberIds.forEach((memberUid) => {
+      const playerObj = realPlayersRef.current.find(
+        (p) => getTargetDefenderId(p) === memberUid || p.id === memberUid || p.userId === memberUid
+      );
+      const targetName =
+        resolveRealUsername(playerObj?.username, playerObj?.name, extractEmailUsername(playerObj?.email)) || '';
+      const targetEmail = (playerObj?.email || '').toLowerCase().trim();
+
+      void insertHarborEvent({
+        type: 'MONSTER_TRIBE_RAID_VICTORY',
+        attackerId: currentUid,
+        attackerName: params.killerName,
+        attackerAvatar: avatar || '🏆',
+        defenderId: memberUid,
+        payload: {
+          raidId: params.raidId,
+          defeatedLevel: params.defeatedLevel,
+          killerName: params.killerName,
+          tribeId: activeTribeId,
+          tribeName: activeTribe?.name || tribeName || '',
+          ...(targetName ? { targetName } : {}),
+          ...(targetEmail ? { targetEmail } : {}),
+        },
+        status: 'PENDING',
+      }).catch((err) => {
+        console.error('[Supabase Tribe Monster Raid Victory Dispatch Error]:', err);
+      });
+    });
+  };
+
+  useEffect(() => {
+    if (!isLoggedIn || !currentUser || userDocReadyUid !== currentUser.uid) return;
+    const activeTribeId = (tribeId || '').trim();
+    if (!activeTribeId) return;
+    const activeTribe = tribes.find((t) => t.id === activeTribeId);
+    const victory = activeTribe?.lastTribeMonsterRaidVictory;
+    if (!victory || typeof victory !== 'object') return;
+    const raidId = String(victory.raidId || '').trim();
+    if (!raidId) return;
+    if (claimedTribeRaidRewardsRef.current.includes(raidId)) return;
+
+    const selfIdSet = new Set([currentUser.uid, ...myAliasUids].filter(Boolean));
+    const eligibleList = Array.isArray(victory.eligibleMemberIds) ? victory.eligibleMemberIds : null;
+    const isEligible = eligibleList
+      ? eligibleList.some((id: any) => {
+          const raw = String(id || '').trim();
+          return selfIdSet.has(raw) || selfIdSet.has(resolveCanonicalUid(raw));
+        })
+      : Boolean(
+          Array.isArray(activeTribe?.members) &&
+            activeTribe.members.some((id: any) => {
+              const raw = String(id || '').trim();
+              return selfIdSet.has(raw) || selfIdSet.has(resolveCanonicalUid(raw));
+            })
+        );
+    if (!isEligible) return;
+
+    grantTribeGroupRaidRewardsToSelfRef.current({
+      rewardKey: raidId,
+      defeatedLvl: Number(victory.defeatedLevel || 1),
+      killerName: String(victory.killerName || '').trim(),
+      expGain: 0,
+      announceInChat: false,
+    });
+  }, [isLoggedIn, currentUser, userDocReadyUid, tribeId, tribes, myAliasUids]);
 
   const handleLaunchSmallRocket = (targetShipOverride?: any) => {
     if (!inspectedPlayer) return;
@@ -3966,6 +4483,7 @@ export default function App() {
     sharedMonster: activeTribeMonsterState,
     portDestroyed,
     tribeId,
+    isTribeRaid: isTribeMonsterRaid,
     hasTribe: Boolean((tribeId || '').trim()),
     onSoloAttackPerformed: handleSoloMonsterAttackPerformed,
     canAttackMonsterToday: () => {
@@ -4089,8 +4607,35 @@ export default function App() {
     onMonsterStrike: (strike) => {
       // Solo harbor battle: monster attacks local player only (no tribe broadcast)
     },
-    onMonsterDefeated: (defeatedLvl, rewards) => {
+    onMonsterDefeated: (defeatedLvl, rewards, didKillLocally) => {
       handleSoloMonsterAttackPerformed();
+      if (isTribeMonsterRaidRef.current) {
+        const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
+        const activeTribe = tribesRef.current.find((t) => t.id === activeTribeId);
+        const rewardKey =
+          activeTribeRaidIdRef.current ||
+          String(activeTribe?.activeTribeMonsterRaidId || '').trim() ||
+          `tribe_raid_win_${activeTribeId || 'solo'}_lvl_${defeatedLvl}`;
+        const actorName = getEffectiveUsername() || username || 'قبطان';
+
+        grantTribeGroupRaidRewardsToSelf({
+          rewardKey,
+          defeatedLvl,
+          killerName: didKillLocally ? actorName : undefined,
+          expGain: rewards.exp,
+          announceInChat: Boolean(didKillLocally),
+        });
+
+        if (didKillLocally) {
+          broadcastTribeMonsterRaidVictory({
+            raidId: rewardKey,
+            defeatedLevel: defeatedLvl,
+            killerName: actorName,
+          });
+        }
+        return;
+      }
+
       if (rewards.exp > 0) {
         setExp((prev) => prev + rewards.exp);
       }
@@ -4227,7 +4772,7 @@ export default function App() {
     }
     
     // JSON stringify comparison for structured objects/arrays, normalizing undefined/null to defaults
-    const arrayKeys = ['ships', 'crew', 'quests', 'battleReports', 'attackLogs', 'supportGifts', 'friends', 'friendRequests'];
+    const arrayKeys = ['ships', 'crew', 'quests', 'battleReports', 'attackLogs', 'supportGifts', 'friends', 'friendRequests', 'claimedTribeRaidRewards'];
     const objectKeys = ['fishInventory', 'discoveredFish', 'weapons', 'crewServices', 'crewInventory', 'crewExpirations', 'shieldInventory', 'settings', 'tribeSnapshot', 'harborSign', 'shipTowerUpgrade', 'fishStorageUpgrade'];
     for (const key of arrayKeys) {
       const valA = Array.isArray(a[key]) ? a[key] : [];
@@ -4292,6 +4837,7 @@ export default function App() {
       lastSoloMonsterAttackAt: Math.max(lastSoloMonsterAttackAt || 0, lastSoloMonsterAttackAtRef.current || 0, lastMonsterAttackAtRef.current || 0),
       lastMonsterAttackAt: Math.max(lastSoloMonsterAttackAt || 0, lastSoloMonsterAttackAtRef.current || 0, lastMonsterAttackAtRef.current || 0),
       lastTribeMonsterByTribe: lastTribeMonsterByTribeRef.current,
+      claimedTribeRaidRewards: claimedTribeRaidRewardsRef.current.slice(-60),
       processedHarborEventIds: Array.from(processedHarborEventIdsRef.current).slice(-120),
       lastActiveTime: lastActiveTimeRef.current || Date.now(),
       stealCooldowns: stealCooldownsRef.current,
@@ -4591,6 +5137,19 @@ export default function App() {
       lastTribeMonsterByTribeRef.current = { ...data.lastTribeMonsterByTribe };
     } else if (isInitial) {
       lastTribeMonsterByTribeRef.current = {};
+    }
+
+    if (Array.isArray(data.claimedTribeRaidRewards)) {
+      const cleanClaimed = data.claimedTribeRaidRewards.filter((id: any) => typeof id === 'string');
+      if (isInitial) {
+        claimedTribeRaidRewardsRef.current = cleanClaimed.slice(-60);
+      } else {
+        claimedTribeRaidRewardsRef.current = Array.from(
+          new Set([...claimedTribeRaidRewardsRef.current, ...cleanClaimed])
+        ).slice(-60);
+      }
+    } else if (isInitial) {
+      claimedTribeRaidRewardsRef.current = [];
     }
 
     if (data.tribeSnapshot && typeof data.tribeSnapshot === 'object' && data.tribeSnapshot.id) {
@@ -6463,6 +7022,68 @@ export default function App() {
                 createdAt: new Date().toISOString(),
               });
               showToast(`🔱 أعلن القائد @${leaderName} بدء الهجوم الشامل على وحش القبيلة! انضم للمعركة فوراً!`, 'success');
+            }
+          } else if (ev.type === 'MONSTER_TRIBE_RAID_VICTORY') {
+            const raidTribeId = String(ev.payload?.tribeId || '').trim();
+            const curTribeId = (tribeIdRef.current || '').trim();
+            const incomingRaidId = String(ev.payload?.raidId || `ev_${evId}`).trim();
+            const killerName = resolveRealUsername(ev.payload?.killerName, ev.attackerName) || '';
+            const defeatedLvl = Number(ev.payload?.defeatedLevel || 1);
+
+            if (!raidTribeId || !curTribeId || raidTribeId === curTribeId) {
+              grantTribeGroupRaidRewardsToSelfRef.current({
+                rewardKey: incomingRaidId,
+                defeatedLvl,
+                killerName,
+                expGain: 0,
+                announceInChat: false,
+              });
+            }
+          } else if (ev.type === 'MONSTER_TRIBE_LOCKED') {
+            const lockedTribeId = String(ev.payload?.tribeId || '').trim();
+            const lockedTribeName = String(ev.payload?.tribeName || 'القبيلة').trim();
+            const actorNameStr = resolveRealUsername(ev.payload?.actorName, ev.attackerName) || 'عضو في القبيلة';
+            const lockedAt = Number(ev.payload?.lockedAt || Date.now()) || Date.now();
+            const lockId = String(ev.payload?.lockId || `lock_${evId}`).trim();
+            const reason = String(ev.payload?.reason || 'solo_defeat');
+
+            if (lockedTribeId) {
+              const nextByTribe = {
+                ...lastTribeMonsterByTribeRef.current,
+                [lockedTribeId]: Math.max(Number(lastTribeMonsterByTribeRef.current[lockedTribeId] || 0), lockedAt),
+              };
+              lastTribeMonsterByTribeRef.current = nextByTribe;
+              setTribes((prev) =>
+                prev.map((t) =>
+                  t.id === lockedTribeId
+                    ? {
+                        ...t,
+                        lastTribeMonsterRaidAt: Math.max(Number(t.lastTribeMonsterRaidAt || 0), lockedAt),
+                        lastTribeMonsterRaidLeader: actorNameStr,
+                        activeTribeMonsterRaidId: lockId,
+                        lastTribeMonsterLockReason: reason,
+                      }
+                    : t
+                )
+              );
+            }
+
+            const curTribeId = (tribeIdRef.current || '').trim();
+            if (!lockedTribeId || !curTribeId || lockedTribeId === curTribeId) {
+              const lockMsg =
+                reason === 'solo_defeat'
+                  ? `💀 فجّر وحش القبيلة سفينة @${actorNameStr} واختفى! تم قفل وحش القبيلة (الهجوم الفردي ونفير القبيلة الجماعي) على قبيلة [${lockedTribeName}] حتى الغد.`
+                  : `🔒 تم قفل وحش القبيلة على قبيلة [${lockedTribeName}] بعد مواجهة @${actorNameStr} حتى الغد.`;
+
+              queueNotification({
+                id: 'tml_' + evId,
+                type: 'ATTACK',
+                title: '🔒 تم قفل وحش القبيلة!',
+                message: lockMsg,
+                icon: '🔒',
+                createdAt: new Date().toISOString(),
+              });
+              showToast(lockMsg, 'warning');
             }
           } else if (ev.type === 'DISABLE_DEFENSE') {
             const attackerId = ev.attackerId || '';
@@ -12898,6 +13519,152 @@ export default function App() {
         />
       )}
 
+      {/* Solo Member Single-Ship Tribe Monster Harbor ("ميناء وحش القبيلة") */}
+      <TribeMonsterHarborBattle
+        isOpen={isTribeMonsterSoloOpen && activeTab === 'harbor' && !inspectedPlayerShipVisit && !portDestroyed}
+        onClose={() => {
+          setIsTribeMonsterSoloOpen(false);
+          setTribeMonsterSoloShipId('');
+        }}
+        selectedShipId={tribeMonsterSoloShipId}
+        ships={ships}
+        shipsRef={shipsRef}
+        setShips={setShips}
+        weapons={weapons}
+        setWeapons={setWeapons}
+        tribeId={tribeId}
+        tribeName={tribeName}
+        monsterLevel={activeTribeMonsterState ? activeTribeMonsterState.level : 1}
+        showToast={showToast}
+        onWeaponConsumed={({ nextWeapons }) => {
+          weaponsRef.current = nextWeapons;
+          if (lastDbData.current) {
+            lastDbData.current = {
+              ...lastDbData.current,
+              weapons: nextWeapons,
+            };
+          }
+          const uid = auth.currentUser?.uid;
+          if (uid && isLoadedFromFirebase.current && !isDeletingAccount.current && !isSessionTerminated.current) {
+            void runSerializedUserDocOp(uid, () =>
+              upsertUserDoc(uid, { weapons: nextWeapons }, { mustExist: true })
+            ).catch((err) => {
+              console.error('[Supabase Tribe Monster Solo Weapon Consume Error]:', err);
+            });
+          }
+        }}
+        onMonsterWeaponContribution={({ weaponKey, weaponName, damage, pointsEarned, isKill }) => {
+          const activeTribeId = (tribeIdRef.current || '').trim();
+          const attackerUid = auth.currentUser?.uid || '';
+          if (!activeTribeId || !attackerUid || pointsEarned <= 0) return;
+
+          const attackerName = getEffectiveUsername() || username || 'قبطان';
+          const nowIso = new Date().toISOString();
+
+          setRealPlayers((prev) =>
+            prev.map((p) => {
+              const pId = p.userId || p.id;
+              if (pId === attackerUid) {
+                const cur = Math.max(0, Number(p.tribeDonations ?? p.donations ?? 0) || 0);
+                return { ...p, tribeDonations: cur + pointsEarned };
+              }
+              return p;
+            })
+          );
+
+          setTribes((prev) =>
+            prev.map((t) => {
+              if (t.id !== activeTribeId) return t;
+              const { nextMonster } = applyMonsterAttackToState({
+                rawMonster: t.monster,
+                attackerId: attackerUid,
+                attackerName,
+                attackerAvatar: avatar,
+                weaponKey,
+                weaponLabel: weaponName,
+                damage,
+                pointsEarned,
+                applyHpDamage: false,
+                isKillOverride: isKill,
+              });
+              const curDonations = Math.max(0, Number(t.donations) || 0);
+              return {
+                ...t,
+                donations: curDonations + pointsEarned,
+                monster: nextMonster,
+                lastUpdated: nowIso,
+              };
+            })
+          );
+
+          void runSerializedUserDocOp(attackerUid, () =>
+            upsertUserDoc(attackerUid, {}, { increments: { tribeDonations: pointsEarned } })
+          ).catch((err) => {
+            console.error('[Supabase Tribe Monster Solo Contribution Error]:', err);
+          });
+
+          harborMonsterContribQueueRef.current = harborMonsterContribQueueRef.current
+            .then(async () => {
+              const updatedTribe = await recordTribeMonsterContributionInDb({
+                tribeId: activeTribeId,
+                attackerId: attackerUid,
+                attackerName,
+                attackerAvatar: avatar,
+                weaponKey,
+                weaponLabel: weaponName,
+                damage,
+                pointsEarned,
+                applyHpDamage: false,
+                isKillOverride: isKill,
+              });
+              if (updatedTribe) {
+                setTribes((prev) => prev.map((t) => (t.id === activeTribeId ? updatedTribe : t)));
+              }
+            })
+            .catch((err) => {
+              console.error('[Supabase Tribe Monster Solo Contribution Save Error]:', err);
+            });
+        }}
+        onShipDamaged={(_shipId, _damage, updatedShips) => {
+          const cleanShips = updatedShips.map((s) => ({ ...s, moving: false }));
+          if (lastDbData.current) {
+            lastDbData.current = {
+              ...lastDbData.current,
+              ships: cleanShips,
+            };
+          }
+          const uid = auth.currentUser?.uid;
+          if (uid && isLoadedFromFirebase.current && !isDeletingAccount.current && !isSessionTerminated.current) {
+            void runSerializedUserDocOp(uid, () =>
+              upsertUserDoc(uid, { ships: cleanShips }, { mustExist: true })
+            ).catch((err) => {
+              console.error('[Supabase Tribe Monster Solo Ship Damage Save Error]:', err);
+            });
+          }
+        }}
+        onSoloVictoryRewards={handleTribeMonsterSoloVictory}
+        onSoloDefeatLockTribe={() => {
+          const actorName = getEffectiveUsername() || username || 'قبطان';
+          lockTribeMonsterForTribe({
+            tribeId: tribeIdRef.current || tribeId,
+            reason: 'solo_defeat',
+            actorName,
+          });
+        }}
+        canStartOrContinueSolo={() => {
+          const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
+          const tribeCooldown = getTribeMonsterRaidCooldownRemaining(activeTribeId);
+          if (tribeCooldown) {
+            showToast(
+              `🔒 وحش القبيلة مقفل حالياً على قبيلتك [${tribeCooldown.tribeName}]! المتبقي: ${tribeCooldown.hours} ساعة و ${tribeCooldown.mins} دقيقة`,
+              'warning'
+            );
+            return false;
+          }
+          return true;
+        }}
+      />
+
 
 
       {/* ----------------- INVENTORY TAB (المخزن - العتاد والمعدات والأسلحة وسجل المكتشفات) ----------------- */}
@@ -14632,6 +15399,8 @@ export default function App() {
           }}
           onLeaderTriggerMonsterRaid={handleLeaderTriggerMonsterRaid}
           onOpenHarborMonsterBattle={handleLeaderTriggerMonsterRaid}
+          onStartTribeMonsterSoloHarbor={handleStartTribeMonsterSoloHarbor}
+          tribeMonsterCooldown={getTribeMonsterRaidCooldownRemaining(tribeId)}
         />
       )}
 
