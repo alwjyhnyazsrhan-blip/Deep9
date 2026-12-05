@@ -168,6 +168,8 @@ export interface UseDeepSeaMonsterBattleParams {
   }) => void;
   onMonsterStrike?: (strike: MonsterShipStrikeState) => void;
   sharedMonster?: { level: number; hp: number; maxHp: number } | null;
+  hasTribe?: boolean;
+  onSoloAttackPerformed?: () => void;
 }
 
 export const getMonsterWeaponQty = (
@@ -206,9 +208,11 @@ export function useDeepSeaMonsterBattle({
   onAllShipsDestroyed,
   showToast,
   tribeId,
+  hasTribe,
   onWeaponConsumed,
   onMonsterWeaponContribution,
   onMonsterStrike,
+  onSoloAttackPerformed,
   sharedMonster = null,
 }: UseDeepSeaMonsterBattleParams) {
   // Snapshot the active encounter level ONLY when the battle opens so defeating
@@ -258,6 +262,10 @@ export function useDeepSeaMonsterBattle({
   onMonsterWeaponContributionRef.current = onMonsterWeaponContribution;
   const onMonsterStrikeRef = useRef(onMonsterStrike);
   onMonsterStrikeRef.current = onMonsterStrike;
+  const onSoloAttackPerformedRef = useRef(onSoloAttackPerformed);
+  onSoloAttackPerformedRef.current = onSoloAttackPerformed;
+  const hasTribeRef = useRef(hasTribe);
+  hasTribeRef.current = hasTribe;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -702,6 +710,12 @@ export function useDeepSeaMonsterBattle({
 
   const handleFireWeapon = useCallback(
     (weapon: MonsterWeaponOption) => {
+      const activeTribeId = (tribeIdRef.current || '').trim();
+      if (!activeTribeId && !hasTribeRef.current) {
+        showToast('⚠️ لا يمكن مواجهة أو مهاجمة وحش الأعماق إلا إذا كنت منضماً إلى قبيلة!', 'warning');
+        return;
+      }
+
       if (battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
 
       const now = Date.now();
@@ -729,6 +743,7 @@ export function useDeepSeaMonsterBattle({
         legacyKey: weapon.legacyKey,
         nextWeapons,
       });
+      onSoloAttackPerformedRef.current?.();
 
       holdMoveUntilRef.current = Math.max(holdMoveUntilRef.current, now + weapon.flightMs + 260);
 

@@ -891,6 +891,7 @@ interface TribeViewProps {
     attacksCount: number;
   }) => void;
   onOpenHarborMonsterBattle?: () => void;
+  onLeaderTriggerMonsterRaid?: () => void;
   onMonsterXpEarned?: (xp: number) => void;
 }
 
@@ -929,6 +930,7 @@ export default function TribeView({
   initialManageTab = 'info',
   onTribeMonsterCounterattack,
   onOpenHarborMonsterBattle,
+  onLeaderTriggerMonsterRaid,
   onMonsterXpEarned,
 }: TribeViewProps) {
   const hasJoinedTribe = Boolean(tribeId && tribeId.trim().length > 0);
@@ -1182,6 +1184,14 @@ export default function TribeView({
   }, [tribes, currentTribe]);
 
   const invitationsCount = incomingTribeInvitations.filter((i) => i.status === 'PENDING').length;
+
+  const isCurrentLeader = useMemo(() => {
+    if (!currentTribe) return false;
+    const currentUid = currentUser?.uid;
+    if (currentUid && currentTribe.leaderId && currentTribe.leaderId === currentUid) return true;
+    if (username && currentTribe.leaderName && currentTribe.leaderName === username) return true;
+    return false;
+  }, [currentTribe, currentUser?.uid, username]);
 
   const totalBalancePoints = currentTribePower;
   const totalDailyAddition = currentTribeTarget;
@@ -2609,7 +2619,7 @@ export default function TribeView({
                 {(
                   [
                     { id: 'info', label: 'بيانات القبيلة' },
-                    { id: 'monster', label: '🐙 وحش الأعماق' },
+                    { id: 'monster', label: 'وحش الأعماق' },
                     { id: 'members', label: 'الأعضاء' },
                     { id: 'requests', label: 'قبول الأعضاء', count: incomingTribeJoinRequests.length },
                     { id: 'message', label: 'شات القبيلة' },
@@ -2620,7 +2630,13 @@ export default function TribeView({
                     <button
                       key={tab.id}
                       type="button"
-                      onClick={() => setManageTab(tab.id)}
+                      onClick={() => {
+                        if (tab.id === 'monster' && isCurrentLeader && onLeaderTriggerMonsterRaid) {
+                          onLeaderTriggerMonsterRaid();
+                        } else {
+                          setManageTab(tab.id);
+                        }
+                      }}
                       style={{
                         position: 'relative',
                         height: '64px',
@@ -2645,7 +2661,31 @@ export default function TribeView({
                         textOverflow: 'ellipsis',
                       }}
                     >
-                      {tab.label}
+                      {tab.id === 'monster' ? (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+                          <img
+                            src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
+                            alt="وحش الأعماق"
+                            width={26}
+                            height={26}
+                            loading="eager"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            style={{
+                              width: '26px',
+                              height: '26px',
+                              borderRadius: '50%',
+                              border: '1.5px solid #facc15',
+                              objectFit: 'cover',
+                              display: 'block',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <span>{tab.label}</span>
+                        </div>
+                      ) : (
+                        tab.label
+                      )}
                       {tab.count !== undefined && tab.count > 0 && (
                         <span
                           style={{
@@ -3194,23 +3234,68 @@ export default function TribeView({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setManageTab('monster')}
+                          onClick={() => {
+                            if (isCurrentLeader && onLeaderTriggerMonsterRaid) {
+                              onLeaderTriggerMonsterRaid();
+                            } else {
+                              setManageTab('monster');
+                            }
+                          }}
+                          title={isCurrentLeader ? 'إعلان النفير العام ونقل جميع أعضاء القبيلة تلقائياً للمهاجمة' : 'وحش الأعماق'}
                           style={{
                             minWidth: '175px',
                             height: '58px',
-                            padding: '0 22px',
+                            padding: '0 16px',
                             borderRadius: '10px',
-                            border: '2.5px solid #c084fc',
-                            background: 'linear-gradient(180deg, #7e22ce 0%, #581c87 55%, #3b0764 100%)',
-                            boxShadow: '0 8px 18px rgba(0,0,0,0.8), 0 0 14px rgba(168, 85, 247, 0.45)',
-                            color: '#f5d0fe',
+                            border: isCurrentLeader ? '2.5px solid #facc15' : '2.5px solid #38bdf8',
+                            background: 'linear-gradient(180deg, #0c4a6e 0%, #075985 55%, #082f49 100%)',
+                            boxShadow: isCurrentLeader
+                              ? '0 0 16px rgba(250, 204, 21, 0.5), 0 8px 18px rgba(0,0,0,0.8)'
+                              : '0 8px 18px rgba(0,0,0,0.8), 0 0 14px rgba(56, 189, 248, 0.45)',
+                            color: '#e0f2fe',
                             fontFamily: 'inherit',
-                            fontSize: '23px',
+                            fontSize: '22px',
                             fontWeight: '900',
                             cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '8px',
                           }}
                         >
-                          🐙 وحش الأعماق
+                          <img
+                            src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
+                            alt="وحش الأعماق"
+                            width={38}
+                            height={38}
+                            loading="eager"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            style={{
+                              width: '38px',
+                              height: '38px',
+                              borderRadius: '50%',
+                              border: '2px solid #facc15',
+                              objectFit: 'cover',
+                              display: 'block',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <span>وحش الأعماق</span>
+                          {isCurrentLeader && (
+                            <span
+                              style={{
+                                fontSize: '13px',
+                                color: '#fef08a',
+                                background: 'rgba(234, 179, 8, 0.25)',
+                                border: '1px solid #facc15',
+                                borderRadius: '4px',
+                                padding: '1px 5px',
+                              }}
+                            >
+                              نفير 👑
+                            </span>
+                          )}
                         </button>
                       </div>
                     </div>
@@ -3390,30 +3475,49 @@ export default function TribeView({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                      <div
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isCurrentLeader && onLeaderTriggerMonsterRaid) {
+                            onLeaderTriggerMonsterRaid();
+                          } else if (onOpenHarborMonsterBattle) {
+                            onOpenHarborMonsterBattle();
+                          } else {
+                            showToast?.('👑 شيخ القبيلة هو المخول بإعلان النفير العام ونقل جميع الأعضاء تلقائياً للمهاجمة!', 'info');
+                          }
+                        }}
+                        title={isCurrentLeader ? 'اضغط كشيخ للقبيلة لإعلان النفير ونقل جميع أعضاء القبيلة تلقائياً للمهاجمة' : 'وحش الأعماق'}
                         style={{
-                          width: '92px',
-                          height: '92px',
+                          position: 'relative',
+                          width: '96px',
+                          height: '96px',
                           borderRadius: '50%',
-                          border: '2.5px solid #facc15',
-                          background: 'linear-gradient(180deg, #0c4a6e 0%, #082f49 100%)',
+                          border: isCurrentLeader ? '3.5px solid #facc15' : '2.5px solid #38bdf8',
+                          background: '#061a38',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           overflow: 'hidden',
                           transform: isMonsterHitAnimating ? 'scale(0.9) rotate(-6deg)' : 'scale(1)',
-                          transition: 'transform 0.16s ease',
+                          transition: 'transform 0.16s ease, box-shadow 0.2s ease',
                           boxShadow: isMonsterHitAnimating
                             ? '0 0 26px rgba(239, 68, 68, 0.9)'
+                            : isCurrentLeader
+                            ? '0 0 22px rgba(250, 204, 21, 0.75), 0 6px 18px rgba(0,0,0,0.8)'
                             : '0 6px 18px rgba(0,0,0,0.8), 0 0 14px rgba(56, 189, 248, 0.35)',
                           flexShrink: 0,
+                          cursor: 'pointer',
+                          padding: 0,
                         }}
                       >
                         <img
                           src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
                           alt="وحش الأعماق"
-                          width={92}
-                          height={92}
+                          width={96}
+                          height={96}
+                          loading="eager"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
                           style={{
                             width: '100%',
                             height: '100%',
@@ -3421,7 +3525,26 @@ export default function TribeView({
                             display: 'block',
                           }}
                         />
-                      </div>
+                        {isCurrentLeader && (
+                          <div
+                            style={{
+                              position: 'absolute',
+                              bottom: '2px',
+                              background: 'rgba(0, 0, 0, 0.85)',
+                              color: '#fef08a',
+                              border: '1px solid #facc15',
+                              borderRadius: '6px',
+                              fontSize: '11px',
+                              padding: '1px 6px',
+                              fontWeight: '900',
+                              whiteSpace: 'nowrap',
+                              pointerEvents: 'none',
+                            }}
+                          >
+                            👑 نفير
+                          </div>
+                        )}
+                      </button>
                       <div>
                         <div style={{ fontSize: '29px', fontWeight: '900', color: '#e0f2fe' }}>
                           وحش الأعماق
@@ -3429,6 +3552,11 @@ export default function TribeView({
                         <div style={{ fontSize: '20px', fontWeight: '800', color: '#bae6fd', marginTop: '4px' }}>
                           وحش المستوى {currentTribeMonster.level} • هُزم {currentTribeMonster.defeatsCount} مرات • ضرر هجومه 10,000
                         </div>
+                        {isCurrentLeader && (
+                          <div style={{ fontSize: '15px', fontWeight: '800', color: '#fde047', marginTop: '6px' }}>
+                            👑 انقر على أيقونة الوحش لإعلان النفير ونقل جميع الأعضاء فوراً للمهاجمة
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -3446,186 +3574,6 @@ export default function TribeView({
                         ☢️ +210 • 📡 +135 • 💥 +10 • 🚀 +5 • 🚀 +1
                       </div>
                     </div>
-                  </div>
-
-                  {/* Monster HP Bar */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '22px', fontWeight: '900' }}>
-                      <span style={{ color: '#fca5a5' }}>❤️ طاقة وحش الأعماق:</span>
-                      <span style={{ color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
-                        {currentTribeMonster.hp.toLocaleString('en-US')} / {currentTribeMonster.maxHp.toLocaleString('en-US')}
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        width: '100%',
-                        height: '22px',
-                        borderRadius: '999px',
-                        background: '#090d16',
-                        border: '2px solid #f87171',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: `${Math.min(100, Math.max(2, (currentTribeMonster.hp / Math.max(1, currentTribeMonster.maxHp)) * 100))}%`,
-                          height: '100%',
-                          borderRadius: '999px',
-                          background: 'linear-gradient(90deg, #dc2626 0%, #f97316 55%, #facc15 100%)',
-                          transition: 'width 0.3s ease',
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  {lastMonsterHitText && (
-                    <div
-                      style={{
-                        padding: '10px 16px',
-                        borderRadius: '10px',
-                        background: 'rgba(22, 163, 74, 0.22)',
-                        border: '1.5px solid #4ade80',
-                        color: '#dcfce7',
-                        fontSize: '20px',
-                        fontWeight: '900',
-                        textAlign: 'center',
-                      }}
-                    >
-                      {lastMonsterHitText}
-                    </div>
-                  )}
-
-                  {/* Launch Live Animated Deep Sea Monster Battle Directly in Harbor */}
-                  {onOpenHarborMonsterBattle && (
-                    <button
-                      type="button"
-                      onClick={onOpenHarborMonsterBattle}
-                      style={{
-                        width: '100%',
-                        height: '64px',
-                        borderRadius: '12px',
-                        border: '2.5px solid #38bdf8',
-                        background: 'linear-gradient(180deg, #0284c7 0%, #0369a1 55%, #0c4a6e 100%)',
-                        boxShadow: '0 8px 20px rgba(2, 132, 199, 0.45)',
-                        color: '#ffffff',
-                        fontFamily: 'inherit',
-                        fontSize: '22px',
-                        fontWeight: '900',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '10px',
-                      }}
-                    >
-                      <span>🌊 مواجهة وحش الأعماق مباشرة في الميناء (نفس الطاقة والمستوى)</span>
-                    </button>
-                  )}
-
-                  {/* All 5 Real Weapons Grid with Exact Per-Player Contribution Points */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '8px' }}>
-                    {(
-                      [
-                        {
-                          mode: 'smallRocket' as const,
-                          label: 'صاروخ صغير',
-                          icon: WEAPON_SMALL_MISSILE_ICON,
-                          dmg: 1000,
-                          pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.smallRocket,
-                          qty: weapons.smallRocket || weapons.small_missile || 0,
-                          accent: '#fb923c',
-                        },
-                        {
-                          mode: 'mediumRocket' as const,
-                          label: 'صاروخ متوسط',
-                          icon: WEAPON_MEDIUM_MISSILE_ICON,
-                          dmg: 5000,
-                          pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.mediumRocket,
-                          qty: weapons.mediumRocket || weapons.medium_missile || 0,
-                          accent: '#fde047',
-                        },
-                        {
-                          mode: 'largeRocket' as const,
-                          label: 'صاروخ كبير',
-                          icon: WEAPON_LARGE_MISSILE_ICON,
-                          dmg: 10000,
-                          pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.largeRocket,
-                          qty: weapons.largeRocket || weapons.large_missile || 0,
-                          accent: '#38bdf8',
-                        },
-                        {
-                          mode: 'adBomb' as const,
-                          label: 'رسالة التفجير',
-                          icon: WEAPON_MEDIA_BOMB_ICON,
-                          dmg: 45000,
-                          pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.adBomb,
-                          qty: weapons.adBomb || weapons.emp_bomb || 0,
-                          accent: '#4ade80',
-                        },
-                        {
-                          mode: 'atomicBomb' as const,
-                          label: 'الموت الأسود (الذرية)',
-                          icon: WEAPON_ATOMIC_BOMB_ICON,
-                          dmg: 70000,
-                          pts: MONSTER_WEAPON_CONTRIBUTION_POINTS.atomicBomb,
-                          qty: weapons.atomicBomb || weapons.nuke_bomb || 0,
-                          accent: '#f87171',
-                        },
-                      ]
-                    ).map((opt) => (
-                      <button
-                        key={opt.mode}
-                        type="button"
-                        onClick={() => handleAttackTribeMonster(opt.mode)}
-                        disabled={opt.qty < 1}
-                        style={{
-                          padding: '10px 6px',
-                          borderRadius: '12px',
-                          border: opt.qty > 0 ? `2px solid ${opt.accent}` : '1.5px solid #475569',
-                          background:
-                            opt.qty > 0
-                              ? 'linear-gradient(180deg, rgba(30, 41, 59, 0.96) 0%, rgba(15, 23, 42, 0.98) 100%)'
-                              : 'rgba(15, 23, 42, 0.65)',
-                          color: opt.qty > 0 ? '#ffffff' : '#94a3b8',
-                          fontFamily: 'inherit',
-                          cursor: opt.qty > 0 ? 'pointer' : 'not-allowed',
-                          opacity: opt.qty > 0 ? 1 : 0.58,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <img
-                          src={opt.icon}
-                          alt={opt.label}
-                          width={44}
-                          height={44}
-                          referrerPolicy="no-referrer"
-                          style={{ width: '44px', height: '44px', objectFit: 'contain' }}
-                        />
-                        <span style={{ fontSize: '15px', fontWeight: '900', lineHeight: 1.15, textAlign: 'center' }}>{opt.label}</span>
-                        <span style={{ fontSize: '13.5px', fontWeight: '800', color: opt.accent }}>
-                          ضرر -{opt.dmg.toLocaleString('en-US')}
-                        </span>
-                        <span
-                          style={{
-                            fontSize: '13.5px',
-                            fontWeight: '900',
-                            color: '#fde047',
-                            background: 'rgba(202, 138, 4, 0.2)',
-                            border: '1px solid rgba(250, 204, 21, 0.45)',
-                            borderRadius: '8px',
-                            padding: '1px 7px',
-                          }}
-                        >
-                          +{opt.pts} نقطة لك
-                        </span>
-                        <span style={{ fontSize: '13px', fontWeight: '800', color: opt.qty > 0 ? '#86efac' : '#f87171' }}>
-                          المملوك: {opt.qty}x
-                        </span>
-                      </button>
-                    ))}
                   </div>
                 </div>
 
