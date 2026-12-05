@@ -3,6 +3,7 @@ import seaMonsterSpriteRaw from '../assets/images/sea_monster_sprite_17964182060
 import seaMonsterWalkRaw from '../assets/images/sea_monster_walk_1796419184149.jpg';
 import seaMonsterRoarRaw from '../assets/images/sea_monster_roar_1796419183833.jpg';
 import seaMonsterStrikeRaw from '../assets/images/sea_monster_strike_1796419184674.jpg';
+import tribeMonsterIconImg from '../assets/images/tribe_monster_icon_1796481600139.jpg';
 
 const TRIBE_MONSTER_SPRITE_SRC = '/assets/aistudio/IMG-20261205-WA0016_a3267eb3.jpg';
 import {
@@ -1415,8 +1416,8 @@ export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
             <img
-              src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
-              alt="وحش الأعماق"
+              src={isTribeRaid ? tribeMonsterIconImg : '/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg'}
+              alt={isTribeRaid ? 'وحش القبيلة' : 'وحش الأعماق'}
               width={40}
               height={40}
               referrerPolicy="no-referrer"

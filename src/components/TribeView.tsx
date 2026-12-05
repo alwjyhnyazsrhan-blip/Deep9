@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import tribeMonsterIconImg from '../assets/images/tribe_monster_icon_1796481600139.jpg';
 import { supabase } from '../supabase';
 import {
   findTribeByName,
@@ -1672,12 +1673,12 @@ export default function TribeView({
     if (showToast) {
       if (isKill) {
         showToast(
-          `🏆 قضيت على وحش الأعماق (المستوى ${monster.level}) بـ ${weaponLabel} وحصلت على +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة للقبيلة!`,
+          `🏆 قضيت على وحش القبيلة (المستوى ${monster.level}) بـ ${weaponLabel} وحصلت على +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة للقبيلة!`,
           'success'
         );
       } else {
         showToast(
-          `⚔️ هاجمت وحش الأعماق بـ ${weaponLabel} (-${actualDamage.toLocaleString('en-US')}) واحتُسبت لك +${pointsEarned.toLocaleString('en-US')} نقطة!`,
+          `⚔️ هاجمت وحش القبيلة بـ ${weaponLabel} (-${actualDamage.toLocaleString('en-US')}) واحتُسبت لك +${pointsEarned.toLocaleString('en-US')} نقطة!`,
           'success'
         );
       }
@@ -1690,7 +1691,7 @@ export default function TribeView({
       if (monsterRetaliationHitsRef.current >= 2 && onTribeMonsterCounterattack) {
         onTribeMonsterCounterattack({
           monsterLevel: monster.level,
-          monsterName: 'وحش الأعماق',
+          monsterName: 'وحش القبيلة',
           damage: 10_000,
           attacksCount: monsterRetaliationHitsRef.current,
         });
@@ -1699,9 +1700,9 @@ export default function TribeView({
 
     if (isKill && sendChatMessage) {
       sendChatMessage(
-        'وحش الأعماق 🌊',
+        'وحش القبيلة 🔱',
         '🏆',
-        `🏆 أسقط القبطان @${attackerDisplay} وحش الأعماق (المستوى ${monster.level}) لصالح قبيلة [${currentTribe.name}] بضربة [${weaponLabel}] واحتُسبت له +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة!`
+        `🏆 أسقط القبطان @${attackerDisplay} وحش القبيلة (المستوى ${monster.level}) لصالح قبيلة [${currentTribe.name}] بضربة [${weaponLabel}] واحتُسبت له +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة!`
       );
     }
   };
@@ -2582,7 +2583,7 @@ export default function TribeView({
                 {manageTab === 'members'
                   ? 'تحالف الاعضاء'
                   : manageTab === 'monster'
-                  ? 'وحش الأعماق'
+                  ? 'وحش القبيلة'
                   : manageTab === 'requests'
                   ? 'قبول الأعضاء'
                   : manageTab === 'message'
@@ -2621,7 +2622,7 @@ export default function TribeView({
                 {(
                   [
                     { id: 'info', label: 'بيانات القبيلة' },
-                    { id: 'monster', label: 'وحش الأعماق' },
+                    { id: 'monster', label: 'وحش القبيلة' },
                     { id: 'members', label: 'الأعضاء' },
                     { id: 'requests', label: 'قبول الأعضاء', count: incomingTribeJoinRequests.length },
                     { id: 'message', label: 'شات القبيلة' },
@@ -2666,8 +2667,8 @@ export default function TribeView({
                       {tab.id === 'monster' ? (
                         <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
                           <img
-                            src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
-                            alt="وحش الأعماق"
+                            src={tribeMonsterIconImg}
+                            alt="وحش القبيلة"
                             width={26}
                             height={26}
                             loading="eager"
@@ -2891,8 +2892,8 @@ export default function TribeView({
                           setManageTab('monster');
                         }
                       }}
-                      title="وحش الأعماق"
-                      aria-label="وحش الأعماق"
+                      title="وحش القبيلة"
+                      aria-label="وحش القبيلة"
                       className="transition-transform duration-200 hover:scale-105 active:scale-95"
                       style={{
                         width: '176px',
@@ -2909,8 +2910,8 @@ export default function TribeView({
                       }}
                     >
                       <img
-                        src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
-                        alt="وحش الأعماق"
+                        src={tribeMonsterIconImg}
+                        alt="وحش القبيلة"
                         width={176}
                         height={176}
                         loading="eager"
