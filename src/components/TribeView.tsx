@@ -907,6 +907,7 @@ interface TribeViewProps {
     mins: number;
     tribeName: string;
     leaderName: string;
+    reason?: string;
   } | null;
   onMonsterXpEarned?: (xp: number) => void;
 }
@@ -1211,8 +1212,9 @@ export default function TribeView({
       mins: Math.ceil((remainingMs % (60 * 60 * 1000)) / (60 * 1000)),
       tribeName: String(currentTribe?.name || tribeName || 'القبيلة').trim(),
       leaderName: String(currentTribe?.lastTribeMonsterRaidLeader || '').trim(),
+      reason: String(currentTribe?.lastTribeMonsterLockReason || '').trim(),
     };
-  }, [tribeMonsterCooldown, currentTribe?.lastTribeMonsterRaidAt, currentTribe?.name, currentTribe?.lastTribeMonsterRaidLeader, tribeName]);
+  }, [tribeMonsterCooldown, currentTribe?.lastTribeMonsterRaidAt, currentTribe?.lastTribeMonsterLockReason, currentTribe?.name, currentTribe?.lastTribeMonsterRaidLeader, tribeName]);
   const currentTribeRank = useMemo(() => {
     if (!currentTribe || tribes.length === 0) return 50;
     const sorted = [...tribes].sort((a, b) => (b.power || 0) - (a.power || 0));
@@ -3504,8 +3506,14 @@ export default function TribeView({
                         type="button"
                         onClick={() => {
                           if (activeTribeMonsterLock) {
+                            const reasonNotice =
+                              activeTribeMonsterLock.reason === 'deep_sea_attack'
+                                ? ` (سبب القفل: مهاجمة وحش الأعماق بواسطة @${activeTribeMonsterLock.leaderName || 'أحد الأعضاء'})`
+                                : activeTribeMonsterLock.leaderName
+                                ? ` (آخر مواجهة: @${activeTribeMonsterLock.leaderName})`
+                                : '';
                             showToast?.(
-                              `🔒 وحش القبيلة مقفل حالياً على قبيلتك [${activeTribeMonsterLock.tribeName}]! المتبقي: ${activeTribeMonsterLock.hours} ساعة و ${activeTribeMonsterLock.mins} دقيقة`,
+                              `🔒 وحش القبيلة مقفل حالياً على قبيلتك [${activeTribeMonsterLock.tribeName}]${reasonNotice}! المتبقي: ${activeTribeMonsterLock.hours} ساعة و ${activeTribeMonsterLock.mins} دقيقة`,
                               'info'
                             );
                             return;
@@ -3606,7 +3614,9 @@ export default function TribeView({
                     >
                       <span>
                         🔒 وحش القبيلة مقفل على قبيلتك الآن (الهجوم الفردي ونفير القبيلة الجماعي)
-                        {activeTribeMonsterLock.leaderName ? ` • آخر مواجهة: @${activeTribeMonsterLock.leaderName}` : ''}
+                        {activeTribeMonsterLock.reason === 'deep_sea_attack'
+                          ? ` • سبب القفل: مهاجمة وحش الأعماق بواسطة @${activeTribeMonsterLock.leaderName || 'أحد الأعضاء'}`
+                          : activeTribeMonsterLock.leaderName ? ` • آخر مواجهة: @${activeTribeMonsterLock.leaderName}` : ''}
                       </span>
                       <span style={{ color: '#fde047', fontVariantNumeric: 'tabular-nums' }}>
                         ⏳ المتبقي: {activeTribeMonsterLock.hours} ساعة و {activeTribeMonsterLock.mins} دقيقة
@@ -3627,8 +3637,14 @@ export default function TribeView({
                       type="button"
                       onClick={() => {
                         if (activeTribeMonsterLock) {
+                          const reasonNotice =
+                            activeTribeMonsterLock.reason === 'deep_sea_attack'
+                              ? ` (سبب القفل: مهاجمة وحش الأعماق بواسطة @${activeTribeMonsterLock.leaderName || 'أحد الأعضاء'})`
+                              : activeTribeMonsterLock.leaderName
+                              ? ` (آخر مواجهة: @${activeTribeMonsterLock.leaderName})`
+                              : '';
                           showToast?.(
-                            `🔒 وحش القبيلة مقفل حالياً على قبيلتك [${activeTribeMonsterLock.tribeName}]! المتبقي: ${activeTribeMonsterLock.hours} ساعة و ${activeTribeMonsterLock.mins} دقيقة`,
+                            `🔒 وحش القبيلة مقفل حالياً على قبيلتك [${activeTribeMonsterLock.tribeName}]${reasonNotice}! المتبقي: ${activeTribeMonsterLock.hours} ساعة و ${activeTribeMonsterLock.mins} دقيقة`,
                             'info'
                           );
                           return;

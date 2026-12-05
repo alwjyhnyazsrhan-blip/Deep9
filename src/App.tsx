@@ -1975,6 +1975,7 @@ export default function App() {
       tribeName: String(activeTribe?.name || tribeName || 'القبيلة').trim(),
       leaderName: String(activeTribe?.lastTribeMonsterRaidLeader || '').trim(),
       activeRaidId: String(activeTribe?.activeTribeMonsterRaidId || '').trim(),
+      reason: String(activeTribe?.lastTribeMonsterLockReason || '').trim(),
     };
   };
 
@@ -2069,7 +2070,7 @@ export default function App() {
 
   const lockTribeMonsterForTribe = (params: {
     tribeId?: string;
-    reason: 'solo_defeat' | 'solo_victory';
+    reason: 'solo_defeat' | 'solo_victory' | 'deep_sea_attack';
     actorName?: string;
   }) => {
     const activeTribeId = (params.tribeId || tribeIdRef.current || tribeId || '').trim();
@@ -4463,6 +4464,21 @@ export default function App() {
       ).catch((err) => {
         console.error('[Supabase Last Monster Attack Save Error]:', err);
       });
+    }
+
+    // إذا هاجم العضو وحش الأعماق، يتم قفل وحش القبيلة على قبيلتي وأعضاء القبيلة أيضاً لمدة 24 ساعة
+    const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
+    if (activeTribeId) {
+      const actorDisplay = getEffectiveUsername() || username || 'قبطان';
+      lockTribeMonsterForTribe({
+        tribeId: activeTribeId,
+        reason: 'deep_sea_attack',
+        actorName: actorDisplay,
+      });
+      showToast(
+        `🔒 تم قفل وحش القبيلة على قبيلتك وأعضاء القبيلة لمدة 24 ساعة بسبب مهاجمة وحش الأعماق!`,
+        'info'
+      );
     }
   }, [currentUser?.uid, tribeId, username]);
 
@@ -7073,6 +7089,8 @@ export default function App() {
               const lockMsg =
                 reason === 'solo_defeat'
                   ? `💀 فجّر وحش القبيلة سفينة @${actorNameStr} واختفى! تم قفل وحش القبيلة (الهجوم الفردي ونفير القبيلة الجماعي) على قبيلة [${lockedTribeName}] حتى الغد.`
+                  : reason === 'deep_sea_attack'
+                  ? `🌊 هاجم القبطان @${actorNameStr} وحش الأعماق! تم قفل وحش القبيلة (الهجوم الفردي ونفير القبيلة الجماعي) على قبيلة [${lockedTribeName}] حتى الغد.`
                   : `🔒 تم قفل وحش القبيلة على قبيلة [${lockedTribeName}] بعد مواجهة @${actorNameStr} حتى الغد.`;
 
               queueNotification({
