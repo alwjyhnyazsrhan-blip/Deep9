@@ -221,3 +221,308 @@ export function useCutoutSpriteUrl(src: string): string {
 
   return cutoutUrl;
 }
+
+const monsterCutoutCache = new Map<string, Promise<string>>();
+
+/**
+ * Extracts the Deep Sea Monster character from the full portrait screenshot by
+ * cropping out the top phone status bar/UI icon and lower water reflection,
+ * flood-filling the smooth dusk sky, distant violet hills, and enclosed
+ * arm/tentacle pockets, feathering edge pixels, and trimming to a tight frame.
+ */
+export function removeDarkSkyAndCropMonster(src: string): Promise<string> {
+  const existing = monsterCutoutCache.get(src);
+  if (existing) return existing;
+
+  const promise = new Promise<string>((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.referrerPolicy = 'no-referrer';
+
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) {
+          resolve(src);
+          return;
+        }
+
+        // Crop out top mobile status bar / UI button and bottom reflection
+        const yStart = Math.floor(h * 0.295);
+        const yEnd = Math.floor(h * 0.772);
+        const cropH = Math.max(1, yEnd - yStart);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = cropH;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) {
+          resolve(src);
+          return;
+        }
+
+        ctx.drawImage(img, 0, yStart, w, cropH, 0, 0, w, cropH);
+        const imageData = ctx.getImageData(0, 0, w, cropH);
+        const data = imageData.data;
+        const total = w * cropH;
+        const bgMask = new Uint8Array(total);
+
+        const isSkyOrDuskBg = (x: number, cy: number): boolean => {
+          const i = (cy * w + x) * 4;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const yNorm = (cy + yStart) / h;
+
+          // Preserve bright white/cyan sea foam, face highlights, and bright armor
+          if (g >= 108 && r + g + b > 370) return false;
+          if (r >= 170 && r + g + b > 415) return false;
+          // Preserve warm skin tones, golden armor spikes, and red wristbands
+          if (r > b + 5) return false;
+          if (r > g + 35 && r > 90 && b < 110) return false;
+          // Preserve glowing electric blue/cyan armor & tentacle highlights
+          if (g - r >= 34 && b >= 115) return false;
+          if (g >= 100 && b >= 165 && g > r + 20) return false;
+
+          // Smooth indigo-to-violet sunset sky
+          if (yNorm < 0.57) {
+            if (b >= 115 && b <= 188 && g >= 40 && g <= 104 && r >= 20 && r <= 162 && g - r < 34) {
+              return true;
+            }
+          }
+          // Distant purple shoreline hills & calm dusk water
+          if (yNorm >= 0.46) {
+            if (r >= g - 6 && b - g >= 45 && b >= 65 && b <= 185 && g <= 102 && r <= 162) {
+              return true;
+            }
+            if (yNorm >= 0.67 && r <= 55 && g <= 60 && b >= (yNorm >= 0.72 ? 35 : 55) && b <= 135 && g - r <= 25) {
+              return true;
+            }
+          }
+          return false;
+        };
+
+        const queue = new Int32Array(total);
+        let head = 0;
+        let tail = 0;
+
+        const trySeed = (x: number, cy: number) => {
+          const p = cy * w + x;
+          if (bgMask[p] === 0 && isSkyOrDuskBg(x, cy)) {
+            bgMask[p] = 1;
+            queue[tail++] = p;
+          }
+        };
+
+        // 1. Seed top sky border, upper-left border above tentacles, full right border, and bottom-right calm water
+        for (let x = 0; x < w; x++) trySeed(x, 0);
+        for (let cy = 0; cy < cropH; cy++) {
+          const yNorm = (cy + yStart) / h;
+          if (yNorm < 0.59) {
+            trySeed(0, cy);
+            trySeed(1, cy);
+          }
+          trySeed(w - 1, cy);
+          trySeed(w - 2, cy);
+        }
+        for (let x = Math.floor(w * 0.82); x < w; x++) {
+          trySeed(x, cropH - 1);
+        }
+
+        const colorDist = (p1: number, p2: number) => {
+          const i1 = p1 * 4;
+          const i2 = p2 * 4;
+          return (
+            Math.abs(data[i1] - data[i2]) +
+            Math.abs(data[i1 + 1] - data[i2 + 1]) +
+            Math.abs(data[i1 + 2] - data[i2 + 2])
+          );
+        };
+
+        while (head < tail) {
+          const p = queue[head++];
+          const x = p % w;
+          const cy = (p - x) / w;
+          const nbs = [
+            x > 0 ? p - 1 : -1,
+            x + 1 < w ? p + 1 : -1,
+            cy > 0 ? p - w : -1,
+            cy + 1 < cropH ? p + w : -1,
+          ];
+
+          for (let i = 0; i < 4; i++) {
+            const np = nbs[i];
+            if (np < 0 || bgMask[np] !== 0) continue;
+            const nx = np % w;
+            const ncy = (np - nx) / w;
+            if (isSkyOrDuskBg(nx, ncy)) {
+              bgMask[np] = 1;
+              queue[tail++] = np;
+            } else {
+              const ni = np * 4;
+              const r = data[ni];
+              const g = data[ni + 1];
+              const b = data[ni + 2];
+              if (
+                colorDist(p, np) <= 16 &&
+                g - r < 28 &&
+                b >= 65 &&
+                b <= 185 &&
+                g <= 104 &&
+                r <= 162 &&
+                (ncy + yStart) / h < 0.72
+              ) {
+                bgMask[np] = 1;
+                queue[tail++] = np;
+              }
+            }
+          }
+        }
+
+        // 2. Clean enclosed sunset/hill loops between arms, torso, and tentacle curls
+        const pocketMinY = Math.max(0, Math.floor(h * 0.47) - yStart);
+        const pocketMaxY = Math.min(cropH, Math.floor(h * 0.65) - yStart);
+        const pocketVisited = new Uint8Array(total);
+
+        for (let cy = pocketMinY; cy < pocketMaxY; cy++) {
+          for (let x = Math.floor(w * 0.08); x < Math.floor(w * 0.82); x++) {
+            if (x > w * 0.36 && x < w * 0.60) continue; // Keep central chest/neck untouched
+            const start = cy * w + x;
+            if (bgMask[start] !== 0 || pocketVisited[start] !== 0 || !isSkyOrDuskBg(x, cy)) continue;
+
+            const pocket: number[] = [start];
+            pocketVisited[start] = 1;
+            let ph = 0;
+            while (ph < pocket.length && pocket.length < 15000) {
+              const cur = pocket[ph++];
+              const cx = cur % w;
+              const ccy = (cur - cx) / w;
+              const nbs = [
+                cx > 0 ? cur - 1 : -1,
+                cx + 1 < w ? cur + 1 : -1,
+                ccy > 0 ? cur - w : -1,
+                ccy + 1 < cropH ? cur + w : -1,
+              ];
+              for (let i = 0; i < 4; i++) {
+                const nb = nbs[i];
+                if (nb >= 0 && bgMask[nb] === 0 && pocketVisited[nb] === 0) {
+                  const nbx = nb % w;
+                  const nbcy = (nb - nbx) / w;
+                  if (isSkyOrDuskBg(nbx, nbcy)) {
+                    pocketVisited[nb] = 1;
+                    pocket.push(nb);
+                  }
+                }
+              }
+            }
+
+            if (pocket.length >= 100) {
+              for (let i = 0; i < pocket.length; i++) {
+                bgMask[pocket[i]] = 1;
+              }
+            }
+          }
+        }
+
+        // 3. Apply transparency, 1px dusk-halo edge feathering, bottom wave fade, and compute tight bounding box
+        let minX = w;
+        let maxX = -1;
+        let minY = cropH;
+        let maxY = -1;
+        const bottomFadeStart = cropH - 22;
+
+        for (let p = 0; p < total; p++) {
+          const i4 = p * 4;
+          if (bgMask[p] === 1) {
+            data[i4 + 3] = 0;
+            continue;
+          }
+
+          const x = p % w;
+          const cy = (p - x) / w;
+          const touchesBg =
+            (x > 0 && bgMask[p - 1] === 1) ||
+            (x + 1 < w && bgMask[p + 1] === 1) ||
+            (cy > 0 && bgMask[p - w] === 1) ||
+            (cy + 1 < cropH && bgMask[p + w] === 1);
+
+          let alpha = 255;
+          if (touchesBg) {
+            const r = data[i4];
+            const g = data[i4 + 1];
+            const b = data[i4 + 2];
+            // Soften residual violet/indigo sky fringe pixels on the silhouette boundary
+            if (b > g + 35 && g < 115 && r < 165) {
+              alpha = 115;
+            } else {
+              alpha = 215;
+            }
+          }
+
+          if (cy >= bottomFadeStart) {
+            const fadeRatio = Math.max(0, (cropH - 1 - cy) / 22);
+            alpha = Math.round(alpha * fadeRatio);
+          }
+
+          data[i4 + 3] = alpha;
+          if (alpha > 16) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+          }
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+
+        if (maxX <= minX || maxY <= minY) {
+          resolve(canvas.toDataURL('image/png'));
+          return;
+        }
+
+        const pad = 4;
+        const trimX = Math.max(0, minX - pad);
+        const trimY = Math.max(0, minY - pad);
+        const trimW = Math.min(w - trimX, maxX - minX + 1 + pad * 2);
+        const trimH = Math.min(cropH - trimY, maxY - minY + 1 + pad * 2);
+
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = trimW;
+        outCanvas.height = trimH;
+        const outCtx = outCanvas.getContext('2d');
+        if (!outCtx) {
+          resolve(canvas.toDataURL('image/png'));
+          return;
+        }
+        outCtx.drawImage(canvas, trimX, trimY, trimW, trimH, 0, 0, trimW, trimH);
+        resolve(outCanvas.toDataURL('image/png'));
+      } catch {
+        resolve(src);
+      }
+    };
+
+    img.onerror = () => resolve(src);
+    img.src = src;
+  });
+
+  monsterCutoutCache.set(src, promise);
+  return promise;
+}
+
+export function useMonsterCutoutUrl(src: string): string {
+  const [cutoutUrl, setCutoutUrl] = useState<string>(src);
+
+  useEffect(() => {
+    let active = true;
+    removeDarkSkyAndCropMonster(src).then((result) => {
+      if (active) setCutoutUrl(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [src]);
+
+  return cutoutUrl;
+}
+

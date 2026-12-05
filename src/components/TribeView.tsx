@@ -20,6 +20,7 @@ import {
 } from '../data';
 import { TribeJoinRequest, TribeInvitation } from '../types';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
+import { useMonsterCutoutUrl } from '../utils/transparentSprite';
 import {
   MAX_TRIBE_LEVEL,
   TRIBE_LEVEL_RULES,
@@ -933,6 +934,7 @@ export default function TribeView({
   onLeaderTriggerMonsterRaid,
   onMonsterXpEarned,
 }: TribeViewProps) {
+  const tribeMonsterPortraitUrl = useMonsterCutoutUrl('/assets/aistudio/IMG-20261205-WA0016_a3267eb3.jpg');
   const hasJoinedTribe = Boolean(tribeId && tribeId.trim().length > 0);
   const [screenMode, setScreenMode] = useState<TribeScreenMode>(() => (hasJoinedTribe ? 'manage' : 'menu'));
   const [manageTab, setManageTab] = useState<TribeManageTab>(() => initialManageTab);
@@ -3466,8 +3468,8 @@ export default function TribeView({
                             showToast?.('👑 شيخ القبيلة هو المخول بإعلان النفير العام ونقل جميع الأعضاء تلقائياً للمهاجمة!', 'info');
                           }
                         }}
-                        title="وحش الأعماق"
-                        aria-label="وحش الأعماق"
+                        title="وحش القبيلة"
+                        aria-label="وحش القبيلة"
                         className="transition-transform duration-200 hover:scale-105 active:scale-95"
                         style={{
                           width: '160px',
@@ -3475,7 +3477,7 @@ export default function TribeView({
                           padding: 0,
                           borderRadius: '50%',
                           border: '3px solid rgba(250, 204, 21, 0.95)',
-                          background: '#061a38',
+                          background: 'radial-gradient(circle at 50% 35%, #0ea5e9 0%, #07224d 65%, #030d24 100%)',
                           boxShadow: isMonsterHitAnimating
                             ? '0 0 26px rgba(239, 68, 68, 0.9)'
                             : '0 10px 26px rgba(0, 0, 0, 0.85), 0 0 22px rgba(56, 189, 248, 0.45)',
@@ -3487,8 +3489,8 @@ export default function TribeView({
                         }}
                       >
                         <img
-                          src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
-                          alt="وحش الأعماق"
+                          src={tribeMonsterPortraitUrl}
+                          alt="وحش القبيلة"
                           width={160}
                           height={160}
                           loading="eager"
@@ -3498,6 +3500,7 @@ export default function TribeView({
                             width: '100%',
                             height: '100%',
                             objectFit: 'cover',
+                            objectPosition: '50% 22%',
                             display: 'block',
                             pointerEvents: 'none',
                           }}
@@ -3505,7 +3508,7 @@ export default function TribeView({
                       </button>
                       <div>
                         <div style={{ fontSize: '29px', fontWeight: '900', color: '#e0f2fe' }}>
-                          وحش الأعماق
+                          وحش القبيلة
                         </div>
                         <div style={{ fontSize: '20px', fontWeight: '800', color: '#bae6fd', marginTop: '4px' }}>
                           وحش المستوى {currentTribeMonster.level} • هُزم {currentTribeMonster.defeatsCount} مرات • ضرر هجومه 10,000

@@ -802,7 +802,9 @@ export default function App() {
   const [seaMonsterLevel, setSeaMonsterLevel] = useState<number>(1);
   const [lastSoloMonsterAttackAt, setLastSoloMonsterAttackAt] = useState<number>(0);
   const lastSoloMonsterAttackAtRef = useRef<number>(0);
+  const lastMonsterAttackAtRef = useRef<number>(0);
   const isSoloMonsterBattleRef = useRef<boolean>(false);
+  const [isTribeMonsterRaid, setIsTribeMonsterRaid] = useState<boolean>(false);
   const [inventoryInitialTab, setInventoryInitialTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>('crew');
   const [inventoryTabTrigger, setInventoryTabTrigger] = useState<number>(0);
   const [inventoryOnlyPokedex, setInventoryOnlyPokedex] = useState<boolean>(false);
@@ -1925,7 +1927,36 @@ export default function App() {
     showToast(`🐙 تم إعلان النفير العام والهجوم الشامل على وحش الأعماق! تم فتح المعركة لجميع أعضاء القبيلة!`, 'success');
   };
 
-  const handleLeaderTriggerMonsterRaid = useCallback(() => {
+  const MONSTER_DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+  const getMonsterDailyCooldownRemaining = () => {
+    const lastAt = Math.max(
+      lastMonsterAttackAtRef.current || 0,
+      lastSoloMonsterAttackAtRef.current || 0
+    );
+    if (lastAt <= 0) return null;
+    const elapsedMs = Date.now() - lastAt;
+    if (elapsedMs >= MONSTER_DAILY_COOLDOWN_MS) return null;
+    const remainingMs = MONSTER_DAILY_COOLDOWN_MS - elapsedMs;
+    const hours = Math.floor(remainingMs / (60 * 60 * 1000));
+    const mins = Math.ceil((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
+    return { remainingMs, hours, mins };
+  };
+
+  const handleLeaderTriggerMonsterRaid = () => {
+    const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
+    if (!activeTribeId) {
+      showToast('⚠️ لا يمكن مواجهة أو مهاجمة وحش الأعماق إلا إذا كنت منضماً إلى قبيلة!', 'warning');
+      return;
+    }
+    const cooldown = getMonsterDailyCooldownRemaining();
+    if (cooldown) {
+      showToast(
+        `⏳ وحش الأعماق يمكن مهاجمته مرة واحدة فقط في اليوم! (المتبقي: ${cooldown.hours} ساعة و ${cooldown.mins} دقيقة)`,
+        'warning'
+      );
+      return;
+    }
     const hasLivingShip = shipsRef.current.some(
       (s) => s?.exists !== false && (typeof s.heart !== 'number' || s.heart > 0)
     );
@@ -1934,11 +1965,12 @@ export default function App() {
       return;
     }
     isSoloMonsterBattleRef.current = false;
+    setIsTribeMonsterRaid(true);
     broadcastTribeMonsterRaidStart();
     setOpenTribeMonsterOnEntry(false);
     setActiveTab('harbor');
     setIsSeaMonsterBattleOpen(true);
-  }, []);
+  };
 
   const handleLaunchSmallRocket = (targetShipOverride?: any) => {
     if (!inspectedPlayer) return;
@@ -3291,6 +3323,7 @@ export default function App() {
       '/assets/icon_chat_bubble.png',
       '/assets/icon_settings_wheel.png',
       '/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg',
+      '/assets/aistudio/IMG-20261205-WA0016_a3267eb3.jpg',
       getHarborImageUrl(shipTowerLevel || 1),
       getHarborImageUrl(Math.min(35, (shipTowerLevel || 1) + 1)),
       getFishHouseImageUrl(fishStorageLevel || 1),
@@ -3755,16 +3788,23 @@ export default function App() {
   }, [tribes, tribeId]);
 
   const handleSoloMonsterAttackPerformed = useCallback(() => {
-    if (!isSoloMonsterBattleRef.current) return;
     const now = Date.now();
     lastSoloMonsterAttackAtRef.current = now;
+    lastMonsterAttackAtRef.current = now;
     setLastSoloMonsterAttackAt(now);
+    if (lastDbData.current) {
+      lastDbData.current = {
+        ...lastDbData.current,
+        lastSoloMonsterAttackAt: now,
+        lastMonsterAttackAt: now,
+      };
+    }
     const activeUid = auth.currentUser?.uid || currentUser?.uid;
     if (activeUid) {
       void runSerializedUserDocOp(activeUid, () =>
-        upsertUserDoc(activeUid, { lastSoloMonsterAttackAt: now })
+        upsertUserDoc(activeUid, { lastSoloMonsterAttackAt: now, lastMonsterAttackAt: now }, { mustExist: true })
       ).catch((err) => {
-        console.error('[Supabase Last Solo Monster Attack Save Error]:', err);
+        console.error('[Supabase Last Monster Attack Save Error]:', err);
       });
     }
   }, [currentUser?.uid]);
@@ -3774,6 +3814,7 @@ export default function App() {
     onClose: () => {
       setIsSeaMonsterBattleOpen(false);
       isSoloMonsterBattleRef.current = false;
+      setIsTribeMonsterRaid(false);
     },
     shipsRef,
     setShips,
@@ -3786,6 +3827,17 @@ export default function App() {
     tribeId,
     hasTribe: Boolean((tribeId || '').trim()),
     onSoloAttackPerformed: handleSoloMonsterAttackPerformed,
+    canAttackMonsterToday: () => {
+      const cooldown = getMonsterDailyCooldownRemaining();
+      if (cooldown) {
+        showToast(
+          `⏳ وحش الأعماق يمكن مهاجمته مرة واحدة فقط في اليوم! (المتبقي: ${cooldown.hours} ساعة و ${cooldown.mins} دقيقة)`,
+          'warning'
+        );
+        return false;
+      }
+      return true;
+    },
     showToast,
     onWeaponConsumed: ({ nextWeapons }) => {
       weaponsRef.current = nextWeapons;
@@ -4004,7 +4056,8 @@ export default function App() {
     const primitives = [
       'username', 'avatar', 'server', 'pirateClass', 'gold', 'gems', 'exp',
       'redGems', 'fishStorageLevel', 'shipTowerLevel', 'portDestroyed',
-      'activeAd', 'tribeId', 'tribeName', 'bgTheme', 'profileTheme'
+      'activeAd', 'tribeId', 'tribeName', 'bgTheme', 'profileTheme',
+      'lastSoloMonsterAttackAt', 'lastMonsterAttackAt'
     ];
     for (const key of primitives) {
       const valA = a[key];
@@ -4078,6 +4131,8 @@ export default function App() {
       ...(activeTribeSnapshot ? { tribeSnapshot: activeTribeSnapshot } : {}),
       bgTheme,
       profileTheme,
+      lastSoloMonsterAttackAt: Math.max(lastSoloMonsterAttackAt || 0, lastSoloMonsterAttackAtRef.current || 0, lastMonsterAttackAtRef.current || 0),
+      lastMonsterAttackAt: Math.max(lastSoloMonsterAttackAt || 0, lastSoloMonsterAttackAtRef.current || 0, lastMonsterAttackAtRef.current || 0),
       processedHarborEventIds: Array.from(processedHarborEventIdsRef.current).slice(-120),
       lastActiveTime: lastActiveTimeRef.current || Date.now(),
       stealCooldowns: stealCooldownsRef.current,
@@ -4359,11 +4414,17 @@ export default function App() {
       setTribeName('');
     }
 
-    if (typeof data.lastSoloMonsterAttackAt === 'number' && data.lastSoloMonsterAttackAt > 0) {
-      lastSoloMonsterAttackAtRef.current = data.lastSoloMonsterAttackAt;
-      setLastSoloMonsterAttackAt(data.lastSoloMonsterAttackAt);
+    const syncedMonsterAttackAt = Math.max(
+      typeof data.lastMonsterAttackAt === 'number' ? data.lastMonsterAttackAt : 0,
+      typeof data.lastSoloMonsterAttackAt === 'number' ? data.lastSoloMonsterAttackAt : 0
+    );
+    if (syncedMonsterAttackAt > 0) {
+      lastSoloMonsterAttackAtRef.current = syncedMonsterAttackAt;
+      lastMonsterAttackAtRef.current = syncedMonsterAttackAt;
+      setLastSoloMonsterAttackAt(syncedMonsterAttackAt);
     } else if (isInitial) {
       lastSoloMonsterAttackAtRef.current = 0;
+      lastMonsterAttackAtRef.current = 0;
       setLastSoloMonsterAttackAt(0);
     }
 
@@ -4920,7 +4981,7 @@ export default function App() {
     fishStorageLevel, fishStorageUpgrade, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
     attackLogs, supportGifts, fishInventory, discoveredFish, weapons, crewServices,
     crewInventory, crewExpirations, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
-    tribeId, tribeName, tribes, bgTheme, profileTheme,
+    tribeId, tribeName, tribes, bgTheme, profileTheme, lastSoloMonsterAttackAt,
     language, showDeathBanners, showAttackNotifications, showChestNotifications,
     showPopupAlerts, disableAnimatedBackground, powerSaver, showSoundTones,
     customizeIconFunctions, showRelatedAlerts, disableQuickChat, powerSaverLogin,
@@ -5032,7 +5093,7 @@ export default function App() {
     fishStorageLevel, fishStorageUpgrade, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
     attackLogs, supportGifts, fishInventory, discoveredFish, weapons, crewServices,
     crewInventory, crewExpirations, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
-    tribeId, tribeName, tribes, bgTheme, profileTheme,
+    tribeId, tribeName, tribes, bgTheme, profileTheme, lastSoloMonsterAttackAt,
     language, showDeathBanners, showAttackNotifications, showChestNotifications,
     showPopupAlerts, disableAnimatedBackground, powerSaver, showSoundTones,
     customizeIconFunctions, showRelatedAlerts, disableQuickChat, powerSaverLogin,
@@ -6190,25 +6251,42 @@ export default function App() {
             const leaderName = ev.attackerName || 'قائد القبيلة';
             const tribeNameStr = ev.payload?.tribeName || 'القبيلة';
 
-            const hasLivingShip = shipsRef.current.some(
-              (s) => s?.exists !== false && (typeof s.heart !== 'number' || s.heart > 0)
-            );
-            if (hasLivingShip && !portDestroyed) {
-              isSoloMonsterBattleRef.current = false;
-              setOpenTribeMonsterOnEntry(false);
-              setActiveTab('harbor');
-              setIsSeaMonsterBattleOpen(true);
-            }
+            const raidCooldown = getMonsterDailyCooldownRemaining();
+            if (raidCooldown) {
+              queueNotification({
+                id: 'raid_' + evId,
+                type: 'ATTACK',
+                title: '🐙 نفير عام وهجوم على وحش الأعماق!',
+                message: `أعلن القائد @${leaderName} الهجوم على وحش الأعماق لصالح قبيلة [${tribeNameStr}]، لكنك هاجمت الوحش اليوم بالفعل (مرة واحدة في اليوم فقط).`,
+                icon: '🐙',
+                createdAt: new Date().toISOString(),
+              });
+              showToast(
+                `⏳ أعلن القائد @${leaderName} الهجوم على وحش الأعماق، لكن وحش الأعماق يمكن مهاجمته مرة واحدة فقط في اليوم! (المتبقي: ${raidCooldown.hours} ساعة و ${raidCooldown.mins} دقيقة)`,
+                'warning'
+              );
+            } else {
+              const hasLivingShip = shipsRef.current.some(
+                (s) => s?.exists !== false && (typeof s.heart !== 'number' || s.heart > 0)
+              );
+              if (hasLivingShip && !portDestroyed) {
+                isSoloMonsterBattleRef.current = false;
+                setIsTribeMonsterRaid(true);
+                setOpenTribeMonsterOnEntry(false);
+                setActiveTab('harbor');
+                setIsSeaMonsterBattleOpen(true);
+              }
 
-            queueNotification({
-              id: 'raid_' + evId,
-              type: 'ATTACK',
-              title: '🐙 نفير عام وهجوم على وحش الأعماق!',
-              message: `أعلن القائد @${leaderName} بدء الهجوم الشامل على وحش الأعماق لصالح قبيلة [${tribeNameStr}]! انضم للمعركة الآن!`,
-              icon: '🐙',
-              createdAt: new Date().toISOString(),
-            });
-            showToast(`🐙 أعلن القائد @${leaderName} بدء الهجوم الشامل على وحش الأعماق! انضم للمعركة فوراً!`, 'success');
+              queueNotification({
+                id: 'raid_' + evId,
+                type: 'ATTACK',
+                title: '🐙 نفير عام وهجوم على وحش الأعماق!',
+                message: `أعلن القائد @${leaderName} بدء الهجوم الشامل على وحش الأعماق لصالح قبيلة [${tribeNameStr}]! انضم للمعركة الآن!`,
+                icon: '🐙',
+                createdAt: new Date().toISOString(),
+              });
+              showToast(`🐙 أعلن القائد @${leaderName} بدء الهجوم الشامل على وحش الأعماق! انضم للمعركة فوراً!`, 'success');
+            }
           } else if (ev.type === 'DISABLE_DEFENSE') {
             const attackerId = ev.attackerId || '';
             const attackerName = resolveRealUsername(ev.attackerName, realPlayersRef.current.find(p => p.id === attackerId || p.userId === attackerId)?.username) || '';
@@ -12559,6 +12637,7 @@ export default function App() {
                 isMonsterShaking={seaMonsterBattle.isMonsterShaking}
                 monsterHitPopups={seaMonsterBattle.monsterHitPopups}
                 monsterStrike={seaMonsterBattle.monsterStrike}
+                isTribeRaid={isTribeMonsterRaid}
               />
             </>
           )}
@@ -19608,6 +19687,14 @@ export default function App() {
                 showToast('⚠️ لا يمكن مواجهة أو مهاجمة وحش الأعماق إلا إذا كنت منضماً إلى قبيلة!', 'warning');
                 return;
               }
+              const cooldown = getMonsterDailyCooldownRemaining();
+              if (cooldown) {
+                showToast(
+                  `⏳ وحش الأعماق يمكن مهاجمته مرة واحدة فقط في اليوم! (المتبقي: ${cooldown.hours} ساعة و ${cooldown.mins} دقيقة)`,
+                  'warning'
+                );
+                return;
+              }
               const hasLivingShip = shipsRef.current.some(
                 (s) => s?.exists !== false && (typeof s.heart !== 'number' || s.heart > 0)
               );
@@ -19615,18 +19702,8 @@ export default function App() {
                 showToast('⚠️ جميع سفن أسطولك مدمرة حالياً! قم بإصلاحها أولاً لمواجهة وحش الأعماق.', 'error');
                 return;
               }
-              const nowMs = Date.now();
-              const lastSoloAt = lastSoloMonsterAttackAtRef.current || 0;
-              const elapsedMs = nowMs - lastSoloAt;
-              const SOLO_MONSTER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-              if (lastSoloAt > 0 && elapsedMs < SOLO_MONSTER_COOLDOWN_MS) {
-                const remainingMs = SOLO_MONSTER_COOLDOWN_MS - elapsedMs;
-                const hours = Math.floor(remainingMs / (60 * 60 * 1000));
-                const mins = Math.ceil((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
-                showToast(`⏳ هاجمت وحش الأعماق بمفردك! لا يمكنك مهاجمته بمفردك مرة أخرى إلا بعد انقضاء 24 ساعة (المتبقي: ${hours} ساعة و ${mins} دقيقة)`, 'warning');
-                return;
-              }
               isSoloMonsterBattleRef.current = true;
+              setIsTribeMonsterRaid(false);
               setIsSeaMonsterBattleOpen(true);
             }}
             title="وحش الأعماق"
@@ -19685,6 +19762,7 @@ export default function App() {
         hasTribe={seaMonsterBattle.hasTribe}
         sessionTribePoints={seaMonsterBattle.sessionTribePoints}
         playerAttackCount={seaMonsterBattle.playerAttackCount}
+        isTribeRaid={isTribeMonsterRaid}
       />
 
       <ProfileAvatarModal

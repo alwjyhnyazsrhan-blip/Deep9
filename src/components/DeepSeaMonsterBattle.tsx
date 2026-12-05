@@ -3,6 +3,8 @@ import seaMonsterSpriteRaw from '../assets/images/sea_monster_sprite_17964182060
 import seaMonsterWalkRaw from '../assets/images/sea_monster_walk_1796419184149.jpg';
 import seaMonsterRoarRaw from '../assets/images/sea_monster_roar_1796419183833.jpg';
 import seaMonsterStrikeRaw from '../assets/images/sea_monster_strike_1796419184674.jpg';
+
+const TRIBE_MONSTER_SPRITE_SRC = '/assets/aistudio/IMG-20261205-WA0016_a3267eb3.jpg';
 import {
   getShipMaxHeart,
   HarborThemeLayout,
@@ -25,7 +27,12 @@ import {
   playSmallRocketIncomingSound,
   playWaterPlungeSound,
 } from '../utils/explosionSound';
-import { removeWhiteBackground, useCutoutSpriteUrl } from '../utils/transparentSprite';
+import {
+  removeDarkSkyAndCropMonster,
+  removeWhiteBackground,
+  useCutoutSpriteUrl,
+  useMonsterCutoutUrl,
+} from '../utils/transparentSprite';
 import { MONSTER_WEAPON_CONTRIBUTION_POINTS } from '../utils/tribeProgression';
 import { AtomicBombExplosion } from './AtomicBombExplosion';
 import { LargeRocketExplosion } from './LargeRocketExplosion';
@@ -170,6 +177,7 @@ export interface UseDeepSeaMonsterBattleParams {
   sharedMonster?: { level: number; hp: number; maxHp: number } | null;
   hasTribe?: boolean;
   onSoloAttackPerformed?: () => void;
+  canAttackMonsterToday?: () => boolean;
 }
 
 export const getMonsterWeaponQty = (
@@ -213,6 +221,7 @@ export function useDeepSeaMonsterBattle({
   onMonsterWeaponContribution,
   onMonsterStrike,
   onSoloAttackPerformed,
+  canAttackMonsterToday,
   sharedMonster = null,
 }: UseDeepSeaMonsterBattleParams) {
   // Snapshot the active encounter level ONLY when the battle opens so defeating
@@ -264,18 +273,25 @@ export function useDeepSeaMonsterBattle({
   onMonsterStrikeRef.current = onMonsterStrike;
   const onSoloAttackPerformedRef = useRef(onSoloAttackPerformed);
   onSoloAttackPerformedRef.current = onSoloAttackPerformed;
+  const canAttackMonsterTodayRef = useRef(canAttackMonsterToday);
+  canAttackMonsterTodayRef.current = canAttackMonsterToday;
+  const hasFiredInCurrentBattleRef = useRef<boolean>(false);
   const hasTribeRef = useRef(hasTribe);
   hasTribeRef.current = hasTribe;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  // Preload & process all 4 transparent character poses so hand-attack frame transitions have 0ms lag
+  // Preload & process all 4 Deep Sea Monster poses plus the Tribe Monster cutout so battle entry has 0ms lag
   useEffect(() => {
     [seaMonsterSpriteRaw, seaMonsterWalkRaw, seaMonsterRoarRaw, seaMonsterStrikeRaw].forEach((src) => {
       void removeWhiteBackground(src).then((cutout) => {
         const img = new Image();
         img.src = cutout;
       });
+    });
+    void removeDarkSkyAndCropMonster(TRIBE_MONSTER_SPRITE_SRC).then((cutout) => {
+      const img = new Image();
+      img.src = cutout;
     });
   }, []);
 
@@ -310,11 +326,13 @@ export function useDeepSeaMonsterBattle({
       setSessionTribePoints(0);
       playerAttackCountRef.current = 0;
       setPlayerAttackCount(0);
+      hasFiredInCurrentBattleRef.current = false;
       return;
     }
 
     if (!wasOpen && isOpen) {
       clearAllScheduledTimers();
+      hasFiredInCurrentBattleRef.current = false;
       const activeLevel = sharedMonster ? sharedMonster.level : monsterLevel;
       encounterLevelRef.current = activeLevel;
       setEncounterLevel(activeLevel);
@@ -718,6 +736,11 @@ export function useDeepSeaMonsterBattle({
 
       if (battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
 
+      if (!hasFiredInCurrentBattleRef.current && canAttackMonsterTodayRef.current && !canAttackMonsterTodayRef.current()) {
+        onCloseRef.current?.();
+        return;
+      }
+
       const now = Date.now();
       if (now - attackLockRef.current < 180) return;
       attackLockRef.current = now;
@@ -743,6 +766,7 @@ export function useDeepSeaMonsterBattle({
         legacyKey: weapon.legacyKey,
         nextWeapons,
       });
+      hasFiredInCurrentBattleRef.current = true;
       onSoloAttackPerformedRef.current?.();
 
       holdMoveUntilRef.current = Math.max(holdMoveUntilRef.current, now + weapon.flightMs + 260);
@@ -864,6 +888,7 @@ interface DeepSeaMonsterMapSpriteProps {
   isMonsterShaking: boolean;
   monsterHitPopups: MonsterHitPopup[];
   monsterStrike: MonsterShipStrikeState | null;
+  isTribeRaid?: boolean;
 }
 
 export const DeepSeaMonsterMapSprite: React.FC<DeepSeaMonsterMapSpriteProps> = ({
@@ -879,23 +904,26 @@ export const DeepSeaMonsterMapSprite: React.FC<DeepSeaMonsterMapSpriteProps> = (
   isMonsterShaking,
   monsterHitPopups,
   monsterStrike,
+  isTribeRaid = false,
 }) => {
   const idleUrl = useCutoutSpriteUrl(seaMonsterSpriteRaw);
   const walkUrl = useCutoutSpriteUrl(seaMonsterWalkRaw);
   const roarUrl = useCutoutSpriteUrl(seaMonsterRoarRaw);
   const strikeUrl = useCutoutSpriteUrl(seaMonsterStrikeRaw);
+  const tribeMonsterUrl = useMonsterCutoutUrl(TRIBE_MONSTER_SPRITE_SRC);
 
   if (!isOpen) return null;
 
   const isDefeated = battleOutcome === 'victory' || monsterHp <= 0 || monsterAction === 'dying';
-  const currentPoseUrl =
-    monsterAction === 'walking'
-      ? walkUrl
-      : monsterAction === 'windup'
-      ? roarUrl
-      : monsterAction === 'strike'
-      ? strikeUrl
-      : idleUrl;
+  const currentPoseUrl = isTribeRaid
+    ? tribeMonsterUrl
+    : monsterAction === 'walking'
+    ? walkUrl
+    : monsterAction === 'windup'
+    ? roarUrl
+    : monsterAction === 'strike'
+    ? strikeUrl
+    : idleUrl;
 
   const lungeOffsetPx =
     monsterAction === 'strike'
@@ -970,8 +998,8 @@ export const DeepSeaMonsterMapSprite: React.FC<DeepSeaMonsterMapSpriteProps> = (
             : 'left 0.98s ease-in-out, top 0.98s ease-in-out, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
           zIndex: 20,
           pointerEvents: 'none',
-          width: '275px',
-          height: '275px',
+          width: isTribeRaid ? '285px' : '275px',
+          height: isTribeRaid ? '295px' : '275px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -1040,7 +1068,7 @@ export const DeepSeaMonsterMapSprite: React.FC<DeepSeaMonsterMapSpriteProps> = (
                 fontFamily: 'Cairo, sans-serif',
               }}
             >
-              <span>🌊 وحش الأعماق (م.{monsterLevel})</span>
+              <span>{isTribeRaid ? `🔱 وحش القبيلة (م.${monsterLevel})` : `🌊 وحش الأعماق (م.${monsterLevel})`}</span>
               <span style={{ color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
                 {monsterHpPct}%
               </span>
@@ -1094,8 +1122,8 @@ export const DeepSeaMonsterMapSprite: React.FC<DeepSeaMonsterMapSpriteProps> = (
         >
           <div
             style={{
-              width: '265px',
-              height: '265px',
+              width: isTribeRaid ? '275px' : '265px',
+              height: isTribeRaid ? '285px' : '265px',
               animation: isMonsterShaking
                 ? 'sea-monster-hit-shake 0.35s ease-in-out'
                 : monsterAction === 'walking'
@@ -1114,9 +1142,9 @@ export const DeepSeaMonsterMapSprite: React.FC<DeepSeaMonsterMapSpriteProps> = (
           >
             <img
               src={currentPoseUrl}
-              alt="وحش الأعماق"
-              width={265}
-              height={265}
+              alt={isTribeRaid ? 'وحش القبيلة' : 'وحش الأعماق'}
+              width={isTribeRaid ? 275 : 265}
+              height={isTribeRaid ? 285 : 265}
               draggable={false}
               referrerPolicy="no-referrer"
               style={{
@@ -1326,6 +1354,7 @@ interface DeepSeaMonsterHudProps {
   hasTribe?: boolean;
   sessionTribePoints?: number;
   playerAttackCount?: number;
+  isTribeRaid?: boolean;
 }
 
 export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
@@ -1344,6 +1373,7 @@ export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
   hasTribe = false,
   sessionTribePoints = 0,
   playerAttackCount = 0,
+  isTribeRaid = false,
 }) => {
   if (!isOpen) return null;
 
@@ -1401,7 +1431,7 @@ export const DeepSeaMonsterHud: React.FC<DeepSeaMonsterHudProps> = ({
             />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '20px', fontWeight: '900', color: '#fde047', lineHeight: 1.15 }}>
-                وحش الأعماق في الميناء • المستوى {monsterLevel}
+                {isTribeRaid ? `وحش القبيلة في الميناء • المستوى ${monsterLevel}` : `وحش الأعماق في الميناء • المستوى ${monsterLevel}`}
               </div>
               <div
                 style={{
