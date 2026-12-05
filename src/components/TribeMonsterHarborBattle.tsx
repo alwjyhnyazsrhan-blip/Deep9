@@ -1358,7 +1358,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
               gap: '6px',
             }}
           >
-            <div style={{ fontSize: '14.5px', fontWeight: '900', color: '#fef08a', textAlign: 'center' }}>
+            <div style={{ fontSize: '17px', fontWeight: '900', color: '#fef08a', textAlign: 'center' }}>
               {shipArrived
                 ? '🎯 اضغط على السلاح لقصف وحش القبيلة بسفينتك المختارة'
                 : '⛵ جاري تحرك السفينة إلى موقع القتال في ميناء وحش القبيلة...'}
@@ -1367,7 +1367,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-                gap: '7px',
+                gap: '8px',
               }}
             >
               {MONSTER_WEAPON_OPTIONS.map((w) => {
@@ -1381,56 +1381,56 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                     onClick={() => handleFireWeapon(w)}
                     style={{
                       background: w.bgGradient,
-                      border: `2px solid ${qty > 0 && shipArrived ? w.border : '#475569'}`,
-                      borderRadius: '12px',
-                      padding: '6px 4px',
+                      border: `2.5px solid ${qty > 0 && shipArrived ? w.border : '#475569'}`,
+                      borderRadius: '14px',
+                      padding: '8px 6px',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      gap: '3px',
+                      gap: '4px',
                       cursor: isDisabled ? 'not-allowed' : 'pointer',
                       opacity: isDisabled ? 0.52 : 1,
-                      boxShadow: qty > 0 && shipArrived ? `0 4px 12px rgba(0,0,0,0.6), 0 0 10px ${w.border}44` : 'none',
+                      boxShadow: qty > 0 && shipArrived ? `0 4px 14px rgba(0,0,0,0.7), 0 0 12px ${w.border}55` : 'none',
                       fontFamily: 'inherit',
                     }}
                   >
                     <img
                       src={w.icon}
                       alt={w.name}
-                      width={40}
-                      height={40}
+                      width={50}
+                      height={50}
                       referrerPolicy="no-referrer"
-                      style={{ width: '40px', height: '40px', objectFit: 'contain' }}
+                      style={{ width: '50px', height: '50px', objectFit: 'contain', filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.8))' }}
                     />
-                    <div style={{ fontSize: '13px', fontWeight: '900', color: '#ffffff', lineHeight: 1.1 }}>
+                    <div style={{ fontSize: '15px', fontWeight: '900', color: '#ffffff', lineHeight: 1.15 }}>
                       {w.name}
                     </div>
-                    <div style={{ fontSize: '12px', fontWeight: '900', color: w.accent }}>
+                    <div style={{ fontSize: '14px', fontWeight: '900', color: w.accent }}>
                       -{w.damage.toLocaleString('en-US')} 💥
                     </div>
                     <div
                       style={{
-                        fontSize: '11px',
+                        fontSize: '13px',
                         fontWeight: '900',
                         color: '#bae6fd',
-                        background: 'rgba(14, 116, 144, 0.35)',
-                        border: '1px solid rgba(56, 189, 248, 0.45)',
-                        borderRadius: '6px',
-                        padding: '0 5px',
+                        background: 'rgba(14, 116, 144, 0.45)',
+                        border: '1px solid rgba(56, 189, 248, 0.55)',
+                        borderRadius: '7px',
+                        padding: '1px 6px',
                       }}
                     >
                       +{tribePts} قبيلة
                     </div>
                     <div
                       style={{
-                        fontSize: '12px',
+                        fontSize: '14px',
                         fontWeight: '900',
                         color: qty > 0 ? '#dcfce7' : '#fca5a5',
-                        background: qty > 0 ? 'rgba(22, 163, 74, 0.35)' : 'rgba(127, 29, 29, 0.45)',
-                        border: `1px solid ${qty > 0 ? '#4ade80' : '#ef4444'}`,
-                        borderRadius: '8px',
-                        padding: '1px 7px',
+                        background: qty > 0 ? 'rgba(22, 163, 74, 0.4)' : 'rgba(127, 29, 29, 0.5)',
+                        border: `1.5px solid ${qty > 0 ? '#4ade80' : '#ef4444'}`,
+                        borderRadius: '9px',
+                        padding: '2px 8px',
                       }}
                     >
                       {qty.toLocaleString('en-US')}x
@@ -1449,38 +1449,38 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(2, 6, 16, 0.78)',
-            backdropFilter: 'blur(4px)',
-            WebkitBackdropFilter: 'blur(4px)',
+            background: 'rgba(2, 6, 16, 0.82)',
+            backdropFilter: 'blur(5px)',
+            WebkitBackdropFilter: 'blur(5px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: '18px',
+            padding: '20px',
             zIndex: 115,
           }}
         >
           <div
             style={{
               width: '100%',
-              maxWidth: '560px',
-              background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(7, 13, 28, 0.99) 100%)',
-              border: battleOutcome === 'victory' ? '3px solid #facc15' : '3px solid #ef4444',
-              borderRadius: '22px',
-              padding: '22px 20px',
+              maxWidth: '600px',
+              background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.99) 0%, rgba(7, 13, 28, 0.99) 100%)',
+              border: battleOutcome === 'victory' ? '3.5px solid #facc15' : '3.5px solid #ef4444',
+              borderRadius: '24px',
+              padding: '26px 22px',
               textAlign: 'center',
-              boxShadow: '0 16px 48px rgba(0, 0, 0, 0.94)',
+              boxShadow: '0 20px 60px rgba(0, 0, 0, 0.95)',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: '14px',
+              gap: '16px',
             }}
           >
             {battleOutcome === 'victory' ? (
               <>
-                <div style={{ fontSize: '28px', fontWeight: '900', color: '#fde047' }}>
+                <div style={{ fontSize: '32px', fontWeight: '900', color: '#fde047' }}>
                   🏆 تم القضاء على وحش القبيلة بنجاح!
                 </div>
-                <div style={{ fontSize: '17px', fontWeight: '800', color: '#bae6fd' }}>
+                <div style={{ fontSize: '20px', fontWeight: '800', color: '#bae6fd' }}>
                   تمت إضافة المكافآت التالية إلى مخزنك مباشرة:
                 </div>
 
@@ -1488,45 +1488,45 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   style={{
                     width: '100%',
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))',
-                    gap: '10px',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))',
+                    gap: '12px',
                   }}
                 >
                   {TRIBE_MONSTER_SOLO_REWARDS.map((r) => (
                     <div
                       key={r.key}
                       style={{
-                        padding: '14px 10px',
-                        borderRadius: '16px',
-                        background: 'rgba(15, 35, 68, 0.92)',
-                        border: `2.5px solid ${r.accent}`,
+                        padding: '16px 12px',
+                        borderRadius: '18px',
+                        background: 'rgba(15, 35, 68, 0.95)',
+                        border: `3px solid ${r.accent}`,
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
-                        gap: '8px',
-                        boxShadow: '0 8px 22px rgba(0,0,0,0.6)',
+                        gap: '10px',
+                        boxShadow: '0 10px 26px rgba(0,0,0,0.7)',
                       }}
                     >
                       <img
                         src={r.icon}
                         alt={r.label}
-                        width={62}
-                        height={62}
+                        width={72}
+                        height={72}
                         referrerPolicy="no-referrer"
-                        style={{ width: '62px', height: '62px', objectFit: 'contain', filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.75))' }}
+                        style={{ width: '72px', height: '72px', objectFit: 'contain', filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.85))' }}
                       />
-                      <div style={{ fontSize: '17px', fontWeight: '900', color: '#ffffff', textShadow: '0 2px 4px rgba(0,0,0,0.8)' }}>
+                      <div style={{ fontSize: '19px', fontWeight: '900', color: '#ffffff', textShadow: '0 2px 4px rgba(0,0,0,0.9)' }}>
                         {r.label}
                       </div>
                       <div
                         style={{
-                          fontSize: '18px',
+                          fontSize: '21px',
                           fontWeight: '900',
                           color: r.accent,
-                          background: 'rgba(0, 0, 0, 0.55)',
+                          background: 'rgba(0, 0, 0, 0.65)',
                           borderRadius: '999px',
-                          padding: '2px 14px',
-                          border: `1px solid ${r.accent}55`,
+                          padding: '3px 16px',
+                          border: `1.5px solid ${r.accent}66`,
                         }}
                       >
                         ×{r.qty}
@@ -1539,16 +1539,17 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   type="button"
                   onClick={onClose}
                   style={{
-                    marginTop: '4px',
-                    padding: '10px 28px',
-                    borderRadius: '12px',
-                    border: '2px solid #86efac',
+                    marginTop: '6px',
+                    padding: '12px 32px',
+                    borderRadius: '14px',
+                    border: '2.5px solid #86efac',
                     background: 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)',
                     color: '#ffffff',
                     fontFamily: 'inherit',
-                    fontSize: '19px',
+                    fontSize: '22px',
                     fontWeight: '900',
                     cursor: 'pointer',
+                    boxShadow: '0 6px 18px rgba(22, 163, 74, 0.4)',
                   }}
                 >
                   ⚓ العودة إلى الميناء
@@ -1556,26 +1557,27 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
               </>
             ) : (
               <>
-                <div style={{ fontSize: '27px', fontWeight: '900', color: '#fca5a5' }}>
+                <div style={{ fontSize: '30px', fontWeight: '900', color: '#fca5a5' }}>
                   💀 فجّر وحش القبيلة سفينتك واختفى!
                 </div>
-                <div style={{ fontSize: '17px', fontWeight: '800', color: '#e2e8f0', lineHeight: 1.55 }}>
+                <div style={{ fontSize: '19px', fontWeight: '800', color: '#e2e8f0', lineHeight: 1.6 }}>
                   انتهت الجولة وتم قفل وحش القبيلة على بقية أعضاء القبيلة وعلى نفير القبيلة الجماعي حتى الغد.
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
                   style={{
-                    marginTop: '4px',
-                    padding: '10px 28px',
-                    borderRadius: '12px',
-                    border: '2px solid #fca5a5',
+                    marginTop: '6px',
+                    padding: '12px 32px',
+                    borderRadius: '14px',
+                    border: '2.5px solid #fca5a5',
                     background: 'linear-gradient(180deg, #dc2626 0%, #991b1b 100%)',
                     color: '#ffffff',
                     fontFamily: 'inherit',
-                    fontSize: '19px',
+                    fontSize: '22px',
                     fontWeight: '900',
                     cursor: 'pointer',
+                    boxShadow: '0 6px 18px rgba(220, 38, 38, 0.4)',
                   }}
                 >
                   ⚓ العودة إلى الميناء

@@ -1462,9 +1462,23 @@ export default function TribeView({
   };
 
   const handleRealDonate = async (amount: number) => {
-    if (amount <= 0) return;
-    if (gold < amount) {
-      if (showToast) showToast('⚠️ الذهب غير كافٍ لإتمام التبرع!', 'error');
+    if (amount !== 50) {
+      if (showToast) showToast('⚠️ التبرع مخصص بمبلغ 50 ذهب (50 نقطة) فقط!', 'error');
+      return;
+    }
+
+    const lastDonate = Number(localStorage.getItem('tribe_donate_time_' + (currentUser?.uid || username)) || 0);
+    const now = Date.now();
+    const twentyFourHours = 24 * 60 * 60 * 1000;
+    if (now - lastDonate < twentyFourHours) {
+      const remainingMs = twentyFourHours - (now - lastDonate);
+      const remainingHours = Math.ceil(remainingMs / (1000 * 60 * 60));
+      if (showToast) showToast(`⚠️ لقد قمت بالتبرع للقبيلة اليوم! يمكنك التبرع مرة أخرى بعد ${remainingHours} ساعة.`, 'error');
+      return;
+    }
+
+    if (gold < 50) {
+      if (showToast) showToast('⚠️ الذهب غير كافٍ لإتمام التبرع (يتطلب 50 ذهب)!', 'error');
       return;
     }
 
@@ -1473,12 +1487,14 @@ export default function TribeView({
       return;
     }
 
-    setGold((prev) => Math.max(0, prev - amount));
-    setMyTribeDonations((prev) => prev + amount);
+    localStorage.setItem('tribe_donate_time_' + (currentUser?.uid || username), String(now));
+
+    setGold((prev) => Math.max(0, prev - 50));
+    setMyTribeDonations((prev) => prev + 50);
 
     const prevPower = Math.max(0, Number(currentTribe.power) || 0);
-    const nextDonations = (currentTribe.donations || 0) + amount;
-    const nextPower = prevPower + amount;
+    const nextDonations = (currentTribe.donations || 0) + 50;
+    const nextPower = prevPower + 50;
     const curLvl = getTribeLevelFromPower(prevPower);
     const nextLevel = getTribeLevelFromPower(nextPower);
     const nextMaxMembers = getTribeMaxMembers(nextLevel);
@@ -1505,8 +1521,8 @@ export default function TribeView({
       try {
         await upsertUserDoc(currentUser.uid, {}, {
           increments: {
-            gold: -amount,
-            tribeDonations: amount,
+            gold: -50,
+            tribeDonations: 50,
           },
         });
       } catch (err) {
@@ -1523,8 +1539,8 @@ export default function TribeView({
           lastUpdated: nowIso,
         },
         {
-          donations: amount,
-          power: amount,
+          donations: 50,
+          power: 50,
         }
       );
     } catch (err) {
@@ -1534,12 +1550,12 @@ export default function TribeView({
     if (showToast) {
       if (nextLevel > curLvl) {
         showToast(
-          `🎉 تم التبرع بـ ${amount.toLocaleString('en-US')} 🪙 (+${amount.toLocaleString('en-US')} نقطة قوة) وارتقت القبيلة إلى المستوى ${nextLevel} (السعة: ${nextMaxMembers} أعضاء)!`,
+          `🎉 تم التبرع بـ 50 ذهب 🪙 (+50 نقطة قوة) وارتقت القبيلة إلى المستوى ${nextLevel} (السعة: ${nextMaxMembers} أعضاء)!`,
           'success'
         );
       } else {
         showToast(
-          `🎉 تم التبرع بـ ${amount.toLocaleString('en-US')} 🪙 وإضافة +${amount.toLocaleString('en-US')} نقطة لقوة القبيلة!`,
+          `🎉 تم التبرع بـ 50 ذهب 🪙 وإضافة +50 نقطة لقوة القبيلة!`,
           'success'
         );
       }
@@ -1549,7 +1565,7 @@ export default function TribeView({
       sendChatMessage(
         'نظام القبيلة 🛡️',
         '🪙',
-        `تبرع القبطان @${username} بمبلغ ${amount.toLocaleString('en-US')} 🪙 لصالح قبيلة [${currentTribe.name}] (+${amount.toLocaleString('en-US')} نقطة قبيلة)!`
+        `تبرع القبطان @${username} بمبلغ 50 ذهب 🪙 لصالح قبيلة [${currentTribe.name}] (+50 نقطة قبيلة)!`
       );
     }
   };
@@ -2686,7 +2702,7 @@ export default function TribeView({
                           : '0 4px 10px rgba(0, 0, 0, 0.7), inset 0 1.5px 0 rgba(147, 197, 253, 0.25)',
                         color: isActive ? '#fef08a' : '#f3ebd8',
                         fontFamily: 'inherit',
-                        fontSize: 'clamp(12px, 1.85vw, 18px)',
+                        fontSize: 'clamp(15px, 2.2vw, 21px)',
                         fontWeight: '900',
                         cursor: 'pointer',
                         whiteSpace: 'nowrap',
@@ -2695,20 +2711,20 @@ export default function TribeView({
                       }}
                     >
                       {tab.id === 'monster' ? (
-                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
                           <img
                             src={tribeMonsterIconImg}
                             alt="وحش القبيلة"
-                            width={26}
-                            height={26}
+                            width={32}
+                            height={32}
                             loading="eager"
                             decoding="async"
                             referrerPolicy="no-referrer"
                             style={{
-                              width: '26px',
-                              height: '26px',
+                              width: '32px',
+                              height: '32px',
                               borderRadius: '50%',
-                              border: '1.5px solid #facc15',
+                              border: '2px solid #facc15',
                               objectFit: 'cover',
                               display: 'block',
                               flexShrink: 0,
@@ -3695,10 +3711,10 @@ export default function TribeView({
                       gap: '8px',
                     }}
                   >
-                    <div style={{ fontSize: '15.5px', fontWeight: '900', color: '#fde047' }}>
+                    <div style={{ fontSize: '18px', fontWeight: '900', color: '#fde047' }}>
                       🎁 مكافأة العضو عند القضاء على وحش القبيلة في ميناء الوحش:
                     </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                       {[
                         { label: '2 قنبلة الموت', icon: WEAPON_ATOMIC_BOMB_ICON, color: '#fca5a5' },
                         { label: '2 رسالة تفجير', icon: WEAPON_MEDIA_BOMB_ICON, color: '#86efac' },
@@ -3711,23 +3727,24 @@ export default function TribeView({
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: '6px',
-                            padding: '4px 10px',
-                            borderRadius: '10px',
-                            background: 'rgba(15, 23, 42, 0.9)',
-                            border: '1px solid rgba(148, 163, 184, 0.35)',
-                            fontSize: '14px',
+                            gap: '8px',
+                            padding: '6px 12px',
+                            borderRadius: '12px',
+                            background: 'rgba(15, 23, 42, 0.95)',
+                            border: '1.5px solid rgba(148, 163, 184, 0.45)',
+                            fontSize: '16px',
                             fontWeight: '900',
                             color: rew.color,
+                            boxShadow: '0 4px 10px rgba(0,0,0,0.5)',
                           }}
                         >
                           <img
                             src={rew.icon}
                             alt={rew.label}
-                            width={22}
-                            height={22}
+                            width={30}
+                            height={30}
                             referrerPolicy="no-referrer"
-                            style={{ width: '22px', height: '22px', objectFit: 'contain' }}
+                            style={{ width: '30px', height: '30px', objectFit: 'contain', filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.8))' }}
                           />
                           <span>{rew.label}</span>
                         </div>
@@ -3738,19 +3755,19 @@ export default function TribeView({
                   {/* Group Raid (نفير القبيلة الجماعي) Victory Rewards Preview */}
                   <div
                     style={{
-                      padding: '10px 14px',
-                      borderRadius: '12px',
-                      background: 'rgba(46, 16, 101, 0.55)',
-                      border: '1.5px solid rgba(192, 132, 252, 0.55)',
+                      padding: '12px 16px',
+                      borderRadius: '14px',
+                      background: 'rgba(46, 16, 101, 0.65)',
+                      border: '2px solid rgba(192, 132, 252, 0.65)',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '8px',
+                      gap: '10px',
                     }}
                   >
-                    <div style={{ fontSize: '15.5px', fontWeight: '900', color: '#e9d5ff' }}>
+                    <div style={{ fontSize: '18px', fontWeight: '900', color: '#e9d5ff' }}>
                       👑 مكافأة نفير القبيلة الجماعي (يحصل عليها كل عضو في القبيلة):
                     </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                       {[
                         { label: '1 قنبلة الموت الأسود', icon: WEAPON_ATOMIC_BOMB_ICON, color: '#fca5a5' },
                         { label: '1 رسالة التفجير', icon: WEAPON_MEDIA_BOMB_ICON, color: '#86efac' },
@@ -3763,23 +3780,24 @@ export default function TribeView({
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: '6px',
-                            padding: '4px 10px',
-                            borderRadius: '10px',
-                            background: 'rgba(15, 23, 42, 0.9)',
-                            border: '1px solid rgba(192, 132, 252, 0.4)',
-                            fontSize: '14px',
+                            gap: '8px',
+                            padding: '6px 12px',
+                            borderRadius: '12px',
+                            background: 'rgba(15, 23, 42, 0.95)',
+                            border: '1.5px solid rgba(192, 132, 252, 0.5)',
+                            fontSize: '16px',
                             fontWeight: '900',
                             color: rew.color,
+                            boxShadow: '0 4px 10px rgba(0,0,0,0.5)',
                           }}
                         >
                           <img
                             src={rew.icon}
                             alt={rew.label}
-                            width={22}
-                            height={22}
+                            width={30}
+                            height={30}
                             referrerPolicy="no-referrer"
-                            style={{ width: '22px', height: '22px', objectFit: 'contain' }}
+                            style={{ width: '30px', height: '30px', objectFit: 'contain', filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.8))' }}
                           />
                           <span>{rew.label}</span>
                         </div>
@@ -5590,66 +5608,53 @@ export default function TribeView({
                 <span style={{ fontSize: '30px', fontWeight: '900', color: '#ffffff' }}>{gold.toLocaleString('en-US')} 🪙</span>
               </div>
 
-              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                {[500, 2000, 10000, 50000, 100000].map((amt) => (
-                  <button
-                    type="button"
-                    key={amt}
-                    onClick={() => handleRealDonate(amt)}
-                    style={{
-                      flex: 1,
-                      minWidth: '140px',
-                      padding: '14px',
-                      borderRadius: '12px',
-                      border: '2px solid #facc15',
-                      background: 'linear-gradient(180deg, #ca8a04 0%, #854d0e 100%)',
-                      color: '#fef08a',
-                      fontFamily: 'inherit',
-                      fontSize: '22px',
-                      fontWeight: '900',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    +{amt.toLocaleString('en-US')} 🪙
-                  </button>
-                ))}
-              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', alignItems: 'center', width: '100%', padding: '10px 0' }}>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#f2d382', textAlign: 'center' }}>
+                  كل عضو يمكنه التبرع للقبيلة مرة واحدة كل 24 ساعة بـ 50 نقطة (50 ذهب) فقط
+                </div>
+                {(() => {
+                  const lastDonate = Number(localStorage.getItem('tribe_donate_time_' + (currentUser?.uid || username)) || 0);
+                  const now = Date.now();
+                  const twentyFourHours = 24 * 60 * 60 * 1000;
+                  const inCooldown = now - lastDonate < twentyFourHours;
+                  const remainingMs = twentyFourHours - (now - lastDonate);
+                  const remainingHours = Math.ceil(remainingMs / (1000 * 60 * 60));
+                  const remainingMinutes = Math.ceil(remainingMs / (1000 * 60)) % 60;
 
-              <div style={{ display: 'flex', gap: '12px' }}>
-                <input
-                  type="number"
-                  min={10}
-                  value={customDonationAmount}
-                  onChange={(e) => setCustomDonationAmount(Math.max(1, Number(e.target.value) || 0))}
-                  style={{
-                    flex: 1,
-                    padding: '14px 18px',
-                    borderRadius: '12px',
-                    border: '2px solid #8a6b41',
-                    background: '#0b0e14',
-                    color: '#fff',
-                    fontFamily: 'inherit',
-                    fontSize: '26px',
-                    fontWeight: '800',
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => handleRealDonate(customDonationAmount)}
-                  style={{
-                    padding: '14px 28px',
-                    borderRadius: '12px',
-                    border: '2.5px solid #86efac',
-                    background: 'linear-gradient(180deg, #54bf36 0%, #195f0f 100%)',
-                    color: '#fff',
-                    fontFamily: 'inherit',
-                    fontSize: '26px',
-                    fontWeight: '900',
-                    cursor: 'pointer',
-                  }}
-                >
-                  تبرع الآن
-                </button>
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', width: '100%', maxWidth: '420px', alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleRealDonate(50)}
+                        disabled={inCooldown}
+                        style={{
+                          width: '100%',
+                          padding: '18px 24px',
+                          borderRadius: '14px',
+                          border: inCooldown ? '2.5px solid #64748b' : '2.5px solid #86efac',
+                          background: inCooldown ? 'linear-gradient(180deg, #334155 100%, #1e293b 100%)' : 'linear-gradient(180deg, #54bf36 100%, #195f0f 100%)',
+                          color: inCooldown ? '#94a3b8' : '#ffffff',
+                          fontFamily: 'inherit',
+                          fontSize: '26px',
+                          fontWeight: '900',
+                          cursor: inCooldown ? 'not-allowed' : 'pointer',
+                          boxShadow: inCooldown ? 'none' : '0 4px 12px rgba(84, 191, 54, 0.3)',
+                          display: 'flex',
+                          justifyContent: 'center',
+                          alignItems: 'center',
+                          gap: '10px',
+                        }}
+                      >
+                        <span>{inCooldown ? '🔒 التبرع مقفل مؤقتاً' : '🪙 تبرع بـ 50 ذهب (+50 نقطة قوة)'}</span>
+                      </button>
+                      {inCooldown && (
+                        <div style={{ fontSize: '20px', fontWeight: '800', color: '#f87171', textAlign: 'center' }}>
+                          ⏳ متاح التبرع مرة أخرى بعد: {remainingHours} ساعة {remainingMinutes > 0 ? `و ${remainingMinutes} دقيقة` : ''}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
