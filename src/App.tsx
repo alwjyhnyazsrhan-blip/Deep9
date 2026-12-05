@@ -805,6 +805,8 @@ export default function App() {
   const lastMonsterAttackAtRef = useRef<number>(0);
   const isSoloMonsterBattleRef = useRef<boolean>(false);
   const [isTribeMonsterRaid, setIsTribeMonsterRaid] = useState<boolean>(false);
+  const isTribeMonsterRaidRef = useRef<boolean>(false);
+  isTribeMonsterRaidRef.current = isTribeMonsterRaid;
   const [inventoryInitialTab, setInventoryInitialTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>('crew');
   const [inventoryTabTrigger, setInventoryTabTrigger] = useState<number>(0);
   const [inventoryOnlyPokedex, setInventoryOnlyPokedex] = useState<boolean>(false);
@@ -1929,18 +1931,36 @@ export default function App() {
 
   const MONSTER_DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
-  const getMonsterDailyCooldownRemaining = () => {
-    const lastAt = Math.max(
-      lastMonsterAttackAtRef.current || 0,
-      lastSoloMonsterAttackAtRef.current || 0
-    );
-    if (lastAt <= 0) return null;
+  const formatCooldownRemaining = (lastAt: number) => {
+    if (!lastAt || lastAt <= 0) return null;
     const elapsedMs = Date.now() - lastAt;
     if (elapsedMs >= MONSTER_DAILY_COOLDOWN_MS) return null;
     const remainingMs = MONSTER_DAILY_COOLDOWN_MS - elapsedMs;
     const hours = Math.floor(remainingMs / (60 * 60 * 1000));
     const mins = Math.ceil((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
     return { remainingMs, hours, mins };
+  };
+
+  const getMonsterDailyCooldownRemaining = () => {
+    const lastAt = Math.max(
+      lastMonsterAttackAtRef.current || 0,
+      lastSoloMonsterAttackAtRef.current || 0
+    );
+    return formatCooldownRemaining(lastAt);
+  };
+
+  const getTribeDeepSeaMonsterCooldownRemaining = () => {
+    const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
+    if (!activeTribeId) return null;
+    const activeTribe = tribesRef.current.find((t) => t.id === activeTribeId);
+    const tribeLastAt = Number(activeTribe?.lastDeepSeaMonsterAttackAt || 0) || 0;
+    const remaining = formatCooldownRemaining(tribeLastAt);
+    if (!remaining) return null;
+    return {
+      ...remaining,
+      tribeName: String(activeTribe?.name || tribeName || '').trim(),
+      attackerName: String(activeTribe?.lastDeepSeaMonsterAttackerName || '').trim(),
+    };
   };
 
   const handleLeaderTriggerMonsterRaid = () => {
@@ -3807,7 +3827,32 @@ export default function App() {
         console.error('[Supabase Last Monster Attack Save Error]:', err);
       });
     }
-  }, [currentUser?.uid]);
+
+    // Lock Deep Sea Monster ("وحش الأعماق") once per tribe per day in Supabase so other tribe members cannot re-attack
+    if (!isTribeMonsterRaidRef.current) {
+      const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
+      if (activeTribeId) {
+        const attackerDisplay = getEffectiveUsername() || username || 'قبطان';
+        setTribes((prev) =>
+          prev.map((t) =>
+            t.id === activeTribeId
+              ? {
+                  ...t,
+                  lastDeepSeaMonsterAttackAt: now,
+                  lastDeepSeaMonsterAttackerName: attackerDisplay,
+                }
+              : t
+          )
+        );
+        void updateTribeDoc(activeTribeId, {
+          lastDeepSeaMonsterAttackAt: now,
+          lastDeepSeaMonsterAttackerName: attackerDisplay,
+        }).catch((err) => {
+          console.error('[Supabase Tribe DeepSeaMonster Lock Save Error]:', err);
+        });
+      }
+    }
+  }, [currentUser?.uid, tribeId, username]);
 
   const seaMonsterBattle = useDeepSeaMonsterBattle({
     isOpen: isSeaMonsterBattleOpen && activeTab === 'harbor' && !inspectedPlayerShipVisit && !portDestroyed,
@@ -3828,6 +3873,16 @@ export default function App() {
     hasTribe: Boolean((tribeId || '').trim()),
     onSoloAttackPerformed: handleSoloMonsterAttackPerformed,
     canAttackMonsterToday: () => {
+      if (!isTribeMonsterRaidRef.current) {
+        const tribeCooldown = getTribeDeepSeaMonsterCooldownRemaining();
+        if (tribeCooldown) {
+          showToast(
+            `⏳ كل قبيلة يمكنها مهاجمة وحش الأعماق مرة واحدة فقط في اليوم!${tribeCooldown.attackerName ? ` (هاجمه @${tribeCooldown.attackerName})` : ''} (المتبقي: ${tribeCooldown.hours} ساعة و ${tribeCooldown.mins} دقيقة)`,
+            'warning'
+          );
+          return false;
+        }
+      }
       const cooldown = getMonsterDailyCooldownRemaining();
       if (cooldown) {
         showToast(
@@ -19687,6 +19742,14 @@ export default function App() {
                 showToast('⚠️ لا يمكن مواجهة أو مهاجمة وحش الأعماق إلا إذا كنت منضماً إلى قبيلة!', 'warning');
                 return;
               }
+              const tribeCooldown = getTribeDeepSeaMonsterCooldownRemaining();
+              if (tribeCooldown) {
+                showToast(
+                  `⏳ كل قبيلة يمكنها مهاجمة وحش الأعماق مرة واحدة فقط في اليوم!${tribeCooldown.attackerName ? ` (هاجمه @${tribeCooldown.attackerName})` : ''} (المتبقي: ${tribeCooldown.hours} ساعة و ${tribeCooldown.mins} دقيقة)`,
+                  'warning'
+                );
+                return;
+              }
               const cooldown = getMonsterDailyCooldownRemaining();
               if (cooldown) {
                 showToast(
@@ -19705,6 +19768,25 @@ export default function App() {
               isSoloMonsterBattleRef.current = true;
               setIsTribeMonsterRaid(false);
               setIsSeaMonsterBattleOpen(true);
+
+              // Background verification against latest Supabase tribe doc to prevent concurrent tribe-member attacks
+              void getTribeDoc(activeTribeId)
+                .then((freshTribe) => {
+                  if (!freshTribe) return;
+                  setTribes((prev) => prev.map((t) => (t.id === activeTribeId ? { ...t, ...freshTribe } : t)));
+                  const freshLastAt = Number(freshTribe.lastDeepSeaMonsterAttackAt || 0) || 0;
+                  const freshRem = formatCooldownRemaining(freshLastAt);
+                  if (freshRem) {
+                    const attackerName = String(freshTribe.lastDeepSeaMonsterAttackerName || '').trim();
+                    setIsSeaMonsterBattleOpen(false);
+                    isSoloMonsterBattleRef.current = false;
+                    showToast(
+                      `⏳ كل قبيلة يمكنها مهاجمة وحش الأعماق مرة واحدة فقط في اليوم!${attackerName ? ` (هاجمه @${attackerName})` : ''} (المتبقي: ${freshRem.hours} ساعة و ${freshRem.mins} دقيقة)`,
+                      'warning'
+                    );
+                  }
+                })
+                .catch(() => {});
             }}
             title="وحش الأعماق"
             aria-label="وحش الأعماق"
