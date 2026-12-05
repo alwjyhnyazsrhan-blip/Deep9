@@ -803,6 +803,9 @@ export default function App() {
   const [lastSoloMonsterAttackAt, setLastSoloMonsterAttackAt] = useState<number>(0);
   const lastSoloMonsterAttackAtRef = useRef<number>(0);
   const lastMonsterAttackAtRef = useRef<number>(0);
+  const lastTribeMonsterByTribeRef = useRef<Record<string, number>>({});
+  const activeTribeRaidIdRef = useRef<string>('');
+  const joinedTribeRaidIdsRef = useRef<Set<string>>(new Set());
   const isSoloMonsterBattleRef = useRef<boolean>(false);
   const [isTribeMonsterRaid, setIsTribeMonsterRaid] = useState<boolean>(false);
   const isTribeMonsterRaidRef = useRef<boolean>(false);
@@ -1870,7 +1873,7 @@ export default function App() {
     }
   };
 
-  const broadcastTribeMonsterRaidStart = () => {
+  const broadcastTribeMonsterRaidStart = (raidId: string) => {
     const activeTribeId = (tribeIdRef.current || '').trim();
     if (!activeTribeId) return;
 
@@ -1910,9 +1913,10 @@ export default function App() {
         type: 'MONSTER_TRIBE_RAID_START',
         attackerId: currentUid,
         attackerName: actorName,
-        attackerAvatar: avatar || '🐙',
+        attackerAvatar: avatar || '🔱',
         defenderId: memberUid,
         payload: {
+          raidId,
           leaderName: actorName,
           tribeId: activeTribeId,
           tribeName: activeTribe?.name || tribeName || '',
@@ -1926,7 +1930,7 @@ export default function App() {
       });
     });
 
-    showToast(`🐙 تم إعلان النفير العام والهجوم الشامل على وحش الأعماق! تم فتح المعركة لجميع أعضاء القبيلة!`, 'success');
+    showToast(`🔱 تم إعلان النفير العام والهجوم الشامل على وحش القبيلة! تم فتح المعركة لجميع أعضاء القبيلة!`, 'success');
   };
 
   const MONSTER_DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -1949,30 +1953,33 @@ export default function App() {
     return formatCooldownRemaining(lastAt);
   };
 
-  const getTribeDeepSeaMonsterCooldownRemaining = () => {
-    const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
+  const getTribeMonsterRaidCooldownRemaining = (targetTribeId?: string) => {
+    const activeTribeId = (targetTribeId || tribeIdRef.current || tribeId || '').trim();
     if (!activeTribeId) return null;
     const activeTribe = tribesRef.current.find((t) => t.id === activeTribeId);
-    const tribeLastAt = Number(activeTribe?.lastDeepSeaMonsterAttackAt || 0) || 0;
+    const tribeDocLastAt = Number(activeTribe?.lastTribeMonsterRaidAt || 0) || 0;
+    const userTribeLastAt = Number(lastTribeMonsterByTribeRef.current[activeTribeId] || 0) || 0;
+    const tribeLastAt = Math.max(tribeDocLastAt, userTribeLastAt);
     const remaining = formatCooldownRemaining(tribeLastAt);
     if (!remaining) return null;
     return {
       ...remaining,
-      tribeName: String(activeTribe?.name || tribeName || '').trim(),
-      attackerName: String(activeTribe?.lastDeepSeaMonsterAttackerName || '').trim(),
+      tribeName: String(activeTribe?.name || tribeName || 'القبيلة').trim(),
+      leaderName: String(activeTribe?.lastTribeMonsterRaidLeader || '').trim(),
+      activeRaidId: String(activeTribe?.activeTribeMonsterRaidId || '').trim(),
     };
   };
 
   const handleLeaderTriggerMonsterRaid = () => {
     const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
     if (!activeTribeId) {
-      showToast('⚠️ لا يمكن مواجهة أو مهاجمة وحش الأعماق إلا إذا كنت منضماً إلى قبيلة!', 'warning');
+      showToast('⚠️ لا يمكن مواجهة أو مهاجمة وحش القبيلة إلا إذا كنت منضماً إلى قبيلة!', 'warning');
       return;
     }
-    const cooldown = getMonsterDailyCooldownRemaining();
-    if (cooldown) {
+    const tribeCooldown = getTribeMonsterRaidCooldownRemaining(activeTribeId);
+    if (tribeCooldown) {
       showToast(
-        `⏳ وحش الأعماق يمكن مهاجمته مرة واحدة فقط في اليوم! (المتبقي: ${cooldown.hours} ساعة و ${cooldown.mins} دقيقة)`,
+        `⏳ قبيلتك [${tribeCooldown.tribeName}] هاجمت وحش القبيلة بالفعل${tribeCooldown.leaderName ? ` بقيادة @${tribeCooldown.leaderName}` : ''} — القفل خاص بهذه القبيلة فقط! (المتبقي: ${tribeCooldown.hours} ساعة و ${tribeCooldown.mins} دقيقة)`,
         'warning'
       );
       return;
@@ -1981,15 +1988,75 @@ export default function App() {
       (s) => s?.exists !== false && (typeof s.heart !== 'number' || s.heart > 0)
     );
     if (!hasLivingShip) {
-      showToast('⚠️ جميع سفن أسطولك مدمرة حالياً! قم بإصلاحها أولاً لمواجهة وحش الأعماق.', 'error');
+      showToast('⚠️ جميع سفن أسطولك مدمرة حالياً! قم بإصلاحها أولاً لمواجهة وحش القبيلة.', 'error');
       return;
     }
+
+    const now = Date.now();
+    const raidId = `tribe_raid_${now}_${Math.random().toString(36).slice(2, 6)}`;
+    const actorName = getEffectiveUsername() || username || 'قبطان';
+    activeTribeRaidIdRef.current = raidId;
+    joinedTribeRaidIdsRef.current.add(raidId);
+
+    const nextByTribe = {
+      ...lastTribeMonsterByTribeRef.current,
+      [activeTribeId]: now,
+    };
+    lastTribeMonsterByTribeRef.current = nextByTribe;
+    if (lastDbData.current) {
+      lastDbData.current = {
+        ...lastDbData.current,
+        lastTribeMonsterByTribe: nextByTribe,
+      };
+    }
+
+    setTribes((prev) =>
+      prev.map((t) =>
+        t.id === activeTribeId
+          ? {
+              ...t,
+              lastTribeMonsterRaidAt: now,
+              lastTribeMonsterRaidLeader: actorName,
+              activeTribeMonsterRaidId: raidId,
+            }
+          : t
+      )
+    );
+
     isSoloMonsterBattleRef.current = false;
     setIsTribeMonsterRaid(true);
-    broadcastTribeMonsterRaidStart();
+    broadcastTribeMonsterRaidStart(raidId);
     setOpenTribeMonsterOnEntry(false);
     setActiveTab('harbor');
     setIsSeaMonsterBattleOpen(true);
+
+    // Persist Tribe Monster lock strictly on this tribe (and check for concurrent start)
+    void getTribeDoc(activeTribeId)
+      .then((freshTribe) => {
+        if (freshTribe) {
+          const freshLastAt = Number(freshTribe.lastTribeMonsterRaidAt || 0) || 0;
+          const freshRaidId = String(freshTribe.activeTribeMonsterRaidId || '').trim();
+          const freshRem = formatCooldownRemaining(freshLastAt);
+          if (freshRem && freshRaidId && freshRaidId !== raidId) {
+            setTribes((prev) => prev.map((t) => (t.id === activeTribeId ? { ...t, ...freshTribe } : t)));
+            setIsSeaMonsterBattleOpen(false);
+            setIsTribeMonsterRaid(false);
+            showToast(
+              `⏳ قبيلتك [${String(freshTribe.name || tribeName || 'القبيلة')}] هاجمت وحش القبيلة بالفعل — القفل خاص بهذه القبيلة فقط! (المتبقي: ${freshRem.hours} ساعة و ${freshRem.mins} دقيقة)`,
+              'warning'
+            );
+            return;
+          }
+        }
+        return updateTribeDoc(activeTribeId, {
+          lastTribeMonsterRaidAt: now,
+          lastTribeMonsterRaidLeader: actorName,
+          activeTribeMonsterRaidId: raidId,
+        });
+      })
+      .catch((err) => {
+        console.error('[Supabase Tribe Monster Raid Lock Save Error]:', err);
+      });
   };
 
   const handleLaunchSmallRocket = (targetShipOverride?: any) => {
@@ -3809,6 +3876,60 @@ export default function App() {
 
   const handleSoloMonsterAttackPerformed = useCallback(() => {
     const now = Date.now();
+    const activeUid = auth.currentUser?.uid || currentUser?.uid;
+
+    // For Tribe Monster ("وحش القبيلة"): lock ONLY this specific tribe (never other tribes)
+    if (isTribeMonsterRaidRef.current) {
+      const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
+      if (activeTribeId) {
+        const nextByTribe = {
+          ...lastTribeMonsterByTribeRef.current,
+          [activeTribeId]: now,
+        };
+        lastTribeMonsterByTribeRef.current = nextByTribe;
+        if (lastDbData.current) {
+          lastDbData.current = {
+            ...lastDbData.current,
+            lastTribeMonsterByTribe: nextByTribe,
+          };
+        }
+        if (activeUid) {
+          void runSerializedUserDocOp(activeUid, () =>
+            upsertUserDoc(activeUid, { lastTribeMonsterByTribe: nextByTribe }, { mustExist: true })
+          ).catch((err) => {
+            console.error('[Supabase User Tribe Monster Map Save Error]:', err);
+          });
+        }
+
+        const actorDisplay = getEffectiveUsername() || username || 'قبطان';
+        const activeTribe = tribesRef.current.find((t) => t.id === activeTribeId);
+        const existingRaidAt = Number(activeTribe?.lastTribeMonsterRaidAt || 0) || 0;
+        if (!formatCooldownRemaining(existingRaidAt)) {
+          setTribes((prev) =>
+            prev.map((t) =>
+              t.id === activeTribeId
+                ? {
+                    ...t,
+                    lastTribeMonsterRaidAt: now,
+                    lastTribeMonsterRaidLeader: actorDisplay,
+                    ...(activeTribeRaidIdRef.current ? { activeTribeMonsterRaidId: activeTribeRaidIdRef.current } : {}),
+                  }
+                : t
+            )
+          );
+          void updateTribeDoc(activeTribeId, {
+            lastTribeMonsterRaidAt: now,
+            lastTribeMonsterRaidLeader: actorDisplay,
+            ...(activeTribeRaidIdRef.current ? { activeTribeMonsterRaidId: activeTribeRaidIdRef.current } : {}),
+          }).catch((err) => {
+            console.error('[Supabase Tribe Monster Raid Lock Save Error]:', err);
+          });
+        }
+      }
+      return;
+    }
+
+    // For Deep Sea Monster ("وحش الأعماق"): personal 24h daily limit
     lastSoloMonsterAttackAtRef.current = now;
     lastMonsterAttackAtRef.current = now;
     setLastSoloMonsterAttackAt(now);
@@ -3819,38 +3940,12 @@ export default function App() {
         lastMonsterAttackAt: now,
       };
     }
-    const activeUid = auth.currentUser?.uid || currentUser?.uid;
     if (activeUid) {
       void runSerializedUserDocOp(activeUid, () =>
         upsertUserDoc(activeUid, { lastSoloMonsterAttackAt: now, lastMonsterAttackAt: now }, { mustExist: true })
       ).catch((err) => {
         console.error('[Supabase Last Monster Attack Save Error]:', err);
       });
-    }
-
-    // Lock Deep Sea Monster ("وحش الأعماق") once per tribe per day in Supabase so other tribe members cannot re-attack
-    if (!isTribeMonsterRaidRef.current) {
-      const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
-      if (activeTribeId) {
-        const attackerDisplay = getEffectiveUsername() || username || 'قبطان';
-        setTribes((prev) =>
-          prev.map((t) =>
-            t.id === activeTribeId
-              ? {
-                  ...t,
-                  lastDeepSeaMonsterAttackAt: now,
-                  lastDeepSeaMonsterAttackerName: attackerDisplay,
-                }
-              : t
-          )
-        );
-        void updateTribeDoc(activeTribeId, {
-          lastDeepSeaMonsterAttackAt: now,
-          lastDeepSeaMonsterAttackerName: attackerDisplay,
-        }).catch((err) => {
-          console.error('[Supabase Tribe DeepSeaMonster Lock Save Error]:', err);
-        });
-      }
     }
   }, [currentUser?.uid, tribeId, username]);
 
@@ -3860,6 +3955,7 @@ export default function App() {
       setIsSeaMonsterBattleOpen(false);
       isSoloMonsterBattleRef.current = false;
       setIsTribeMonsterRaid(false);
+      activeTribeRaidIdRef.current = '';
     },
     shipsRef,
     setShips,
@@ -3873,15 +3969,22 @@ export default function App() {
     hasTribe: Boolean((tribeId || '').trim()),
     onSoloAttackPerformed: handleSoloMonsterAttackPerformed,
     canAttackMonsterToday: () => {
-      if (!isTribeMonsterRaidRef.current) {
-        const tribeCooldown = getTribeDeepSeaMonsterCooldownRemaining();
-        if (tribeCooldown) {
+      if (isTribeMonsterRaidRef.current) {
+        const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
+        const tribeCooldown = getTribeMonsterRaidCooldownRemaining(activeTribeId);
+        // Allow firing within the currently active tribe raid started for this session
+        if (
+          tribeCooldown &&
+          (!activeTribeRaidIdRef.current ||
+            (tribeCooldown.activeRaidId && tribeCooldown.activeRaidId !== activeTribeRaidIdRef.current))
+        ) {
           showToast(
-            `⏳ كل قبيلة يمكنها مهاجمة وحش الأعماق مرة واحدة فقط في اليوم!${tribeCooldown.attackerName ? ` (هاجمه @${tribeCooldown.attackerName})` : ''} (المتبقي: ${tribeCooldown.hours} ساعة و ${tribeCooldown.mins} دقيقة)`,
+            `⏳ قبيلتك [${tribeCooldown.tribeName}] هاجمت وحش القبيلة بالفعل${tribeCooldown.leaderName ? ` بقيادة @${tribeCooldown.leaderName}` : ''} — القفل خاص بهذه القبيلة فقط! (المتبقي: ${tribeCooldown.hours} ساعة و ${tribeCooldown.mins} دقيقة)`,
             'warning'
           );
           return false;
         }
+        return true;
       }
       const cooldown = getMonsterDailyCooldownRemaining();
       if (cooldown) {
@@ -4188,6 +4291,7 @@ export default function App() {
       profileTheme,
       lastSoloMonsterAttackAt: Math.max(lastSoloMonsterAttackAt || 0, lastSoloMonsterAttackAtRef.current || 0, lastMonsterAttackAtRef.current || 0),
       lastMonsterAttackAt: Math.max(lastSoloMonsterAttackAt || 0, lastSoloMonsterAttackAtRef.current || 0, lastMonsterAttackAtRef.current || 0),
+      lastTribeMonsterByTribe: lastTribeMonsterByTribeRef.current,
       processedHarborEventIds: Array.from(processedHarborEventIdsRef.current).slice(-120),
       lastActiveTime: lastActiveTimeRef.current || Date.now(),
       stealCooldowns: stealCooldownsRef.current,
@@ -4481,6 +4585,12 @@ export default function App() {
       lastSoloMonsterAttackAtRef.current = 0;
       lastMonsterAttackAtRef.current = 0;
       setLastSoloMonsterAttackAt(0);
+    }
+
+    if (data.lastTribeMonsterByTribe && typeof data.lastTribeMonsterByTribe === 'object' && !Array.isArray(data.lastTribeMonsterByTribe)) {
+      lastTribeMonsterByTribeRef.current = { ...data.lastTribeMonsterByTribe };
+    } else if (isInitial) {
+      lastTribeMonsterByTribeRef.current = {};
     }
 
     if (data.tribeSnapshot && typeof data.tribeSnapshot === 'object' && data.tribeSnapshot.id) {
@@ -6304,26 +6414,38 @@ export default function App() {
             );
           } else if (ev.type === 'MONSTER_TRIBE_RAID_START') {
             const leaderName = ev.attackerName || 'قائد القبيلة';
+            const raidTribeId = String(ev.payload?.tribeId || tribeIdRef.current || '').trim();
             const tribeNameStr = ev.payload?.tribeName || 'القبيلة';
+            const incomingRaidId = String(ev.payload?.raidId || `ev_${evId}`).trim();
+            const alreadyJoinedThisRaid = joinedTribeRaidIdsRef.current.has(incomingRaidId);
 
-            const raidCooldown = getMonsterDailyCooldownRemaining();
-            if (raidCooldown) {
-              queueNotification({
-                id: 'raid_' + evId,
-                type: 'ATTACK',
-                title: '🐙 نفير عام وهجوم على وحش الأعماق!',
-                message: `أعلن القائد @${leaderName} الهجوم على وحش الأعماق لصالح قبيلة [${tribeNameStr}]، لكنك هاجمت الوحش اليوم بالفعل (مرة واحدة في اليوم فقط).`,
-                icon: '🐙',
-                createdAt: new Date().toISOString(),
-              });
-              showToast(
-                `⏳ أعلن القائد @${leaderName} الهجوم على وحش الأعماق، لكن وحش الأعماق يمكن مهاجمته مرة واحدة فقط في اليوم! (المتبقي: ${raidCooldown.hours} ساعة و ${raidCooldown.mins} دقيقة)`,
-                'warning'
-              );
+            const tribeCooldown = getTribeMonsterRaidCooldownRemaining(raidTribeId);
+            const isDifferentOldRaid =
+              Boolean(tribeCooldown) &&
+              Boolean(tribeCooldown?.activeRaidId) &&
+              tribeCooldown?.activeRaidId !== incomingRaidId;
+
+            if (alreadyJoinedThisRaid || isDifferentOldRaid) {
+              if (tribeCooldown) {
+                queueNotification({
+                  id: 'raid_' + evId,
+                  type: 'ATTACK',
+                  title: '🔱 نفير عام وهجوم على وحش القبيلة!',
+                  message: `قبيلتك [${tribeNameStr}] هاجمت وحش القبيلة بالفعل اليوم (مرة واحدة فقط لهذه القبيلة في اليوم).`,
+                  icon: '🔱',
+                  createdAt: new Date().toISOString(),
+                });
+                showToast(
+                  `⏳ قبيلتك [${tribeNameStr}] هاجمت وحش القبيلة بالفعل اليوم — القفل خاص بهذه القبيلة فقط! (المتبقي: ${tribeCooldown.hours} ساعة و ${tribeCooldown.mins} دقيقة)`,
+                  'warning'
+                );
+              }
             } else {
               const hasLivingShip = shipsRef.current.some(
                 (s) => s?.exists !== false && (typeof s.heart !== 'number' || s.heart > 0)
               );
+              joinedTribeRaidIdsRef.current.add(incomingRaidId);
+              activeTribeRaidIdRef.current = incomingRaidId;
               if (hasLivingShip && !portDestroyed) {
                 isSoloMonsterBattleRef.current = false;
                 setIsTribeMonsterRaid(true);
@@ -6335,12 +6457,12 @@ export default function App() {
               queueNotification({
                 id: 'raid_' + evId,
                 type: 'ATTACK',
-                title: '🐙 نفير عام وهجوم على وحش الأعماق!',
-                message: `أعلن القائد @${leaderName} بدء الهجوم الشامل على وحش الأعماق لصالح قبيلة [${tribeNameStr}]! انضم للمعركة الآن!`,
-                icon: '🐙',
+                title: '🔱 نفير عام وهجوم على وحش القبيلة!',
+                message: `أعلن القائد @${leaderName} بدء الهجوم الشامل على وحش القبيلة لصالح قبيلة [${tribeNameStr}]! انضم للمعركة الآن!`,
+                icon: '🔱',
                 createdAt: new Date().toISOString(),
               });
-              showToast(`🐙 أعلن القائد @${leaderName} بدء الهجوم الشامل على وحش الأعماق! انضم للمعركة فوراً!`, 'success');
+              showToast(`🔱 أعلن القائد @${leaderName} بدء الهجوم الشامل على وحش القبيلة! انضم للمعركة فوراً!`, 'success');
             }
           } else if (ev.type === 'DISABLE_DEFENSE') {
             const attackerId = ev.attackerId || '';
@@ -19742,14 +19864,6 @@ export default function App() {
                 showToast('⚠️ لا يمكن مواجهة أو مهاجمة وحش الأعماق إلا إذا كنت منضماً إلى قبيلة!', 'warning');
                 return;
               }
-              const tribeCooldown = getTribeDeepSeaMonsterCooldownRemaining();
-              if (tribeCooldown) {
-                showToast(
-                  `⏳ كل قبيلة يمكنها مهاجمة وحش الأعماق مرة واحدة فقط في اليوم!${tribeCooldown.attackerName ? ` (هاجمه @${tribeCooldown.attackerName})` : ''} (المتبقي: ${tribeCooldown.hours} ساعة و ${tribeCooldown.mins} دقيقة)`,
-                  'warning'
-                );
-                return;
-              }
               const cooldown = getMonsterDailyCooldownRemaining();
               if (cooldown) {
                 showToast(
@@ -19768,25 +19882,6 @@ export default function App() {
               isSoloMonsterBattleRef.current = true;
               setIsTribeMonsterRaid(false);
               setIsSeaMonsterBattleOpen(true);
-
-              // Background verification against latest Supabase tribe doc to prevent concurrent tribe-member attacks
-              void getTribeDoc(activeTribeId)
-                .then((freshTribe) => {
-                  if (!freshTribe) return;
-                  setTribes((prev) => prev.map((t) => (t.id === activeTribeId ? { ...t, ...freshTribe } : t)));
-                  const freshLastAt = Number(freshTribe.lastDeepSeaMonsterAttackAt || 0) || 0;
-                  const freshRem = formatCooldownRemaining(freshLastAt);
-                  if (freshRem) {
-                    const attackerName = String(freshTribe.lastDeepSeaMonsterAttackerName || '').trim();
-                    setIsSeaMonsterBattleOpen(false);
-                    isSoloMonsterBattleRef.current = false;
-                    showToast(
-                      `⏳ كل قبيلة يمكنها مهاجمة وحش الأعماق مرة واحدة فقط في اليوم!${attackerName ? ` (هاجمه @${attackerName})` : ''} (المتبقي: ${freshRem.hours} ساعة و ${freshRem.mins} دقيقة)`,
-                      'warning'
-                    );
-                  }
-                })
-                .catch(() => {});
             }}
             title="وحش الأعماق"
             aria-label="وحش الأعماق"
