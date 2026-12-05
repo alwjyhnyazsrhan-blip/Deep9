@@ -92,6 +92,7 @@ export interface TribeMonsterHarborBattleProps {
   }) => void;
   onSoloVictoryRewards: () => void;
   onSoloDefeatLockTribe?: () => void;
+  onShipRepairClick?: (ship: any) => void;
   canStartOrContinueSolo?: () => boolean;
   onShipDamaged?: (shipId: string, damage: number, updatedShips: any[]) => void;
 }
@@ -113,6 +114,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   onMonsterWeaponContribution,
   onSoloVictoryRewards,
   onSoloDefeatLockTribe,
+  onShipRepairClick,
   canStartOrContinueSolo,
   onShipDamaged,
 }) => {
@@ -164,6 +166,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   onSoloVictoryRewardsRef.current = onSoloVictoryRewards;
   const onSoloDefeatLockTribeRef = useRef(onSoloDefeatLockTribe);
   onSoloDefeatLockTribeRef.current = onSoloDefeatLockTribe;
+  const onShipRepairClickRef = useRef(onShipRepairClick);
+  onShipRepairClickRef.current = onShipRepairClick;
   const canStartOrContinueSoloRef = useRef(canStartOrContinueSolo);
   canStartOrContinueSoloRef.current = canStartOrContinueSolo;
   const onShipDamagedRef = useRef(onShipDamaged);
@@ -820,7 +824,46 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
               plain={true}
               fill={true}
             />
-            {isShipDestroyed && <RealisticBurnEffect variant="ship" seed={`tm-solo-${selectedShip.id}`} />}
+            {isShipDestroyed && (
+              <>
+                <RealisticBurnEffect variant="ship" seed={`tm-solo-${selectedShip.id}`} />
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClose();
+                    onShipRepairClickRef.current?.(selectedShip);
+                  }}
+                  title="اضغط لفتح ورشة إصلاح السفينة"
+                  style={{
+                    position: 'absolute',
+                    bottom: '-10px',
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    zIndex: 35,
+                    padding: '4px 12px',
+                    borderRadius: '16px',
+                    border: '1.5px solid #f87171',
+                    background: 'linear-gradient(135deg, #b91c1c, #7f1d1d)',
+                    color: '#ffffff',
+                    fontSize: '12px',
+                    fontWeight: '900',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 6px 16px rgba(239, 68, 68, 0.8)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    pointerEvents: 'auto',
+                  }}
+                >
+                  <span>🔥 مدمرة</span>
+                  <span style={{ background: '#10b981', color: '#fff', padding: '1px 6px', borderRadius: '8px', fontSize: '10px' }}>
+                    🔧 إصلاح
+                  </span>
+                </button>
+              </>
+            )}
           </div>
 
           {/* Monster Claw Strike & -5,000 Damage Popup on the Ship */}
@@ -1453,35 +1496,37 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                     <div
                       key={r.key}
                       style={{
-                        padding: '10px 8px',
-                        borderRadius: '14px',
-                        background: 'rgba(15, 35, 68, 0.85)',
-                        border: `2px solid ${r.accent}`,
+                        padding: '14px 10px',
+                        borderRadius: '16px',
+                        background: 'rgba(15, 35, 68, 0.92)',
+                        border: `2.5px solid ${r.accent}`,
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
-                        gap: '6px',
+                        gap: '8px',
+                        boxShadow: '0 8px 22px rgba(0,0,0,0.6)',
                       }}
                     >
                       <img
                         src={r.icon}
                         alt={r.label}
-                        width={46}
-                        height={46}
+                        width={62}
+                        height={62}
                         referrerPolicy="no-referrer"
-                        style={{ width: '46px', height: '46px', objectFit: 'contain' }}
+                        style={{ width: '62px', height: '62px', objectFit: 'contain', filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.75))' }}
                       />
-                      <div style={{ fontSize: '15px', fontWeight: '900', color: '#ffffff' }}>
+                      <div style={{ fontSize: '17px', fontWeight: '900', color: '#ffffff', textShadow: '0 2px 4px rgba(0,0,0,0.8)' }}>
                         {r.label}
                       </div>
                       <div
                         style={{
-                          fontSize: '16px',
+                          fontSize: '18px',
                           fontWeight: '900',
                           color: r.accent,
-                          background: 'rgba(0, 0, 0, 0.45)',
+                          background: 'rgba(0, 0, 0, 0.55)',
                           borderRadius: '999px',
-                          padding: '1px 10px',
+                          padding: '2px 14px',
+                          border: `1px solid ${r.accent}55`,
                         }}
                       >
                         ×{r.qty}

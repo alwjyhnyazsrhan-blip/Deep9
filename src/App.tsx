@@ -13644,12 +13644,15 @@ export default function App() {
         }}
         onSoloVictoryRewards={handleTribeMonsterSoloVictory}
         onSoloDefeatLockTribe={() => {
-          const actorName = getEffectiveUsername() || username || 'قبطان';
+          const actorName = getEffectiveUsername() || username || 'qebtan';
           lockTribeMonsterForTribe({
             tribeId: tribeIdRef.current || tribeId,
             reason: 'solo_defeat',
             actorName,
           });
+        }}
+        onShipRepairClick={(ship) => {
+          setRepairModalShip(ship);
         }}
         canStartOrContinueSolo={() => {
           const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
