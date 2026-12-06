@@ -1252,7 +1252,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   {battleOutcome === 'victory'
                     ? '🏆 انتصار ساحق! تم القضاء على وحش القبيلة وحصلت على كامل المكافآت!'
                     : battleOutcome === 'defeat'
-                    ? '💀 فجّر وحش القبيلة سفينتك واختفى! انتهت الجولة وتم قفل وحش القبيلة على القبيلة والنفير الجماعي.'
+                    ? '💀 فجّر وحش القبيلة سفينتك واختفى! انتهت الجولة وتم قفل وحش القبيلة على القبيلة.'
                     : !shipArrived
                     ? `⛵ تتحرك سفينتك [${selectedShip?.name || 'السفينة'}] الآن إلى ميناء وحش القبيلة...`
                     : shipStrikeVisual
@@ -1561,7 +1561,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   💀 فجّر وحش القبيلة سفينتك واختفى!
                 </div>
                 <div style={{ fontSize: '19px', fontWeight: '800', color: '#e2e8f0', lineHeight: 1.6 }}>
-                  انتهت الجولة وتم قفل وحش القبيلة على بقية أعضاء القبيلة وعلى نفير القبيلة الجماعي حتى الغد.
+                  انتهت الجولة وتم قفل وحش القبيلة على بقية أعضاء القبيلة حتى الغد.
                 </div>
                 <button
                   type="button"
