@@ -27,8 +27,10 @@ import {
 import {
   cropHarborBackdrop,
   removeDarkSkyAndCropMonster,
+  segmentTribeMonsterRig,
   useCleanBackdropUrl,
   useMonsterCutoutUrl,
+  useTribeMonsterRig,
 } from '../utils/transparentSprite';
 import { MONSTER_WEAPON_CONTRIBUTION_POINTS } from '../utils/tribeProgression';
 import { AtomicBombExplosion } from './AtomicBombExplosion';
@@ -40,7 +42,7 @@ import ShipImage from './ShipImage';
 import { SmallRocketExplosion } from './SmallRocketExplosion';
 
 export type MonsterWeaponKey = 'smallRocket' | 'mediumRocket' | 'largeRocket' | 'adBomb' | 'atomicBomb';
-export type MonsterActionState = 'idle' | 'walking' | 'windup' | 'strike' | 'dying';
+export type MonsterActionState = 'idle' | 'walking' | 'windup' | 'strike' | 'recoil' | 'dying';
 
 export interface MonsterWeaponOption {
   key: MonsterWeaponKey;
@@ -128,6 +130,7 @@ export interface MonsterHitPopup {
   damage: number;
   accent: string;
   offsetX: number;
+  attackerName?: string;
 }
 
 export const getMonsterWeaponQty = (
@@ -184,7 +187,13 @@ export interface TribeMonsterHarborBattleProps {
   tribeId: string;
   tribeName: string;
   monsterLevel: number;
-  sharedMonster?: { level: number; hp: number; maxHp: number; currentRoundAttackerIds?: string[] } | null;
+  sharedMonster?: {
+    level: number;
+    hp: number;
+    maxHp: number;
+    currentRoundAttackerIds?: string[];
+    currentRoundMemberShips?: Record<string, string>;
+  } | null;
   showToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
   onWeaponConsumed?: (info: {
     weaponKey: MonsterWeaponKey;
@@ -198,7 +207,15 @@ export interface TribeMonsterHarborBattleProps {
     pointsEarned: number;
     isKill: boolean;
     monsterLevel: number;
+    nextHp: number;
   }) => void;
+  lastRemoteMonsterHit?: {
+    id: number;
+    attackerId: string;
+    attackerName: string;
+    damage: number;
+    monsterLevel: number;
+  } | null;
   onSoloVictoryRewards: (info: {
     monsterLevel: number;
     roundAttackerIds: string[];
@@ -226,6 +243,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   showToast,
   onWeaponConsumed,
   onMonsterWeaponContribution,
+  lastRemoteMonsterHit = null,
   onSoloVictoryRewards,
   onShipRepairClick,
   canStartOrContinueSolo,
@@ -233,6 +251,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
 }) => {
   const cleanBackdropUrl = useCleanBackdropUrl(TRIBE_MONSTER_HARBOR_BG_SRC, 0.175);
   const tribeMonsterUrl = useMonsterCutoutUrl(TRIBE_MONSTER_SPRITE_SRC);
+  const tribeMonsterRig = useTribeMonsterRig(TRIBE_MONSTER_SPRITE_SRC);
 
   const [encounterLevel, setEncounterLevel] = useState<number>(monsterLevel);
   const [monsterMaxHp, setMonsterMaxHp] = useState<number>(TRIBE_MONSTER_SOLO_MAX_HP);
@@ -262,7 +281,13 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   const encounterLevelRef = useRef<number>(monsterLevel);
   const monsterMaxHpRef = useRef<number>(TRIBE_MONSTER_SOLO_MAX_HP);
   const monsterHpRef = useRef<number>(TRIBE_MONSTER_SOLO_MAX_HP);
-  const sharedMonsterRef = useRef<{ level: number; hp: number; maxHp: number; currentRoundAttackerIds?: string[] } | null>(sharedMonster);
+  const sharedMonsterRef = useRef<{
+    level: number;
+    hp: number;
+    maxHp: number;
+    currentRoundAttackerIds?: string[];
+    currentRoundMemberShips?: Record<string, string>;
+  } | null>(sharedMonster);
   sharedMonsterRef.current = sharedMonster;
   const currentUserIdRef = useRef<string>(currentUserId || '');
   currentUserIdRef.current = currentUserId || '';
@@ -297,10 +322,11 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   const showToastRef = useRef(showToast);
   showToastRef.current = showToast;
 
-  // Preload cropped backdrop and Tribe Monster cutout
+  // Preload cropped backdrop, cutout, and articulated Tribe Monster rig
   useEffect(() => {
     void cropHarborBackdrop(TRIBE_MONSTER_HARBOR_BG_SRC, 0.175);
     void removeDarkSkyAndCropMonster(TRIBE_MONSTER_SPRITE_SRC);
+    void segmentTribeMonsterRig(TRIBE_MONSTER_SPRITE_SRC);
   }, []);
 
   const scheduleTimer = useCallback((fn: () => void, ms: number) => {
@@ -416,6 +442,33 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
     }
   }, [isOpen, battleOutcome, sharedMonster, scheduleTimer]);
 
+  const lastHandledRemoteHitIdRef = useRef<number>(0);
+  useEffect(() => {
+    if (!isOpen || !lastRemoteMonsterHit || battleOutcomeRef.current !== 'active') return;
+    if (lastRemoteMonsterHit.id === lastHandledRemoteHitIdRef.current) return;
+    if (lastRemoteMonsterHit.monsterLevel !== encounterLevelRef.current) return;
+    const myId = (currentUserIdRef.current || '').trim();
+    if (myId && lastRemoteMonsterHit.attackerId === myId) return;
+
+    lastHandledRemoteHitIdRef.current = lastRemoteMonsterHit.id;
+    const popupId = effectSeqRef.current++;
+    setIsMonsterShaking(true);
+    setMonsterHitPopups((prev) => [
+      ...prev.slice(-4),
+      {
+        id: popupId,
+        damage: lastRemoteMonsterHit.damage,
+        accent: '#38bdf8',
+        offsetX: Math.round((Math.random() - 0.5) * 80),
+        attackerName: lastRemoteMonsterHit.attackerName,
+      },
+    ]);
+    scheduleTimer(() => setIsMonsterShaking(false), 320);
+    scheduleTimer(() => {
+      setMonsterHitPopups((prev) => prev.filter((p) => p.id !== popupId));
+    }, 1150);
+  }, [isOpen, lastRemoteMonsterHit, scheduleTimer]);
+
   const selectedShip = useMemo(() => {
     const raw = (ships || []).find((s) => s?.exists !== false && s?.id === selectedShipId);
     return raw ? normalizeShipEnergyToCargo(raw, false) : null;
@@ -448,9 +501,10 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   }, [sharedMonster?.currentRoundAttackerIds, currentUserId]);
 
   // Monster counterattack loop: starts after player ship arrives and lands at least 1 attack
-  // Deals 5,000 damage per strike to the chosen ship!
+  // Full living cycle: coil back & raise claws -> pounce across water onto the ship -> dual claw slash -> spring back!
+  const hasAttackedMonsterOnce = playerAttackCount >= 1;
   useEffect(() => {
-    if (!isOpen || !shipArrived || battleOutcome !== 'active' || playerAttackCount < 1) return;
+    if (!isOpen || !shipArrived || battleOutcome !== 'active' || !hasAttackedMonsterOnce) return;
 
     let cancelled = false;
     let cycleTimer: number | null = null;
@@ -483,16 +537,25 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
         return;
       }
 
-      const now = Date.now();
-      const heldByIncomingWeapon = now < holdMoveUntilRef.current;
+      // Phase 1: Stalk/creep slightly forward & coil back with raised arms and glowing claws
+      setMonsterFacing(-1);
+      setMonsterAction('windup');
+      const coilX = 66;
+      const coilY = 59;
+      monsterPosRef.current = { x: coilX, y: coilY };
+      setMonsterPos({ x: coilX, y: coilY });
+      playWaterPlungeSound();
 
-      const performStrike = () => {
+      cycleTimer = window.setTimeout(() => {
         if (cancelled || battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
 
-        // Windup roar
+        // Phase 2: Surge & pounce right onto the ship with lunging claws!
+        const pounceX = 35;
+        const pounceY = 65;
+        monsterPosRef.current = { x: pounceX, y: pounceY };
+        setMonsterPos({ x: pounceX, y: pounceY });
         setMonsterFacing(-1);
-        setMonsterAction('windup');
-        playWaterPlungeSound();
+        setMonsterAction('strike');
 
         cycleTimer = window.setTimeout(() => {
           if (cancelled || battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
@@ -531,8 +594,6 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           setShips(updatedShips);
           onShipDamagedRef.current?.(selectedShipIdRef.current, strikeDamage, updatedShips);
 
-          setMonsterFacing(-1);
-          setMonsterAction('strike');
           setIsShipShaking(true);
           setShipStrikeVisual({
             id: Date.now(),
@@ -543,22 +604,18 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
 
           scheduleTimer(() => {
             if (!cancelled) setIsShipShaking(false);
-          }, 400);
-
-          scheduleTimer(() => {
-            if (!cancelled && battleOutcomeRef.current === 'active') {
-              setMonsterAction('idle');
-            }
-          }, 520);
+          }, 420);
 
           scheduleTimer(() => {
             if (!cancelled) setShipStrikeVisual(null);
-          }, 1400);
+          }, 1350);
 
           if (destroyed) {
             battleOutcomeRef.current = 'defeat';
             setBattleOutcome('defeat');
             setMonsterAction('idle');
+            monsterPosRef.current = { x: 64, y: 60 };
+            setMonsterPos({ x: 64, y: 60 });
             playWaterPlungeSound();
             scheduleTimer(() => {
               if (!cancelled) setShowOutcomeModal(true);
@@ -566,35 +623,33 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
             return;
           }
 
-          cycleTimer = window.setTimeout(runMonsterStrikeCycle, 1650);
-        }, 380);
-      };
+          // Phase 3: Spring/recoil back into the sea guard stance for the next pounce
+          cycleTimer = window.setTimeout(() => {
+            if (cancelled || battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
+            setMonsterAction('recoil');
+            const guardX = 72;
+            const guardY = 60;
+            monsterPosRef.current = { x: guardX, y: guardY };
+            setMonsterPos({ x: guardX, y: guardY });
+            playWaterPlungeSound();
 
-      const lungeX = 43;
-      const lungeY = 63;
-      const dist = Math.hypot(lungeX - monsterPosRef.current.x, lungeY - monsterPosRef.current.y);
-      if (!heldByIncomingWeapon && dist > 3) {
-        setMonsterFacing(-1);
-        setMonsterAction('walking');
-        monsterPosRef.current = { x: lungeX, y: lungeY };
-        setMonsterPos({ x: lungeX, y: lungeY });
-
-        cycleTimer = window.setTimeout(() => {
-          if (cancelled || battleOutcomeRef.current !== 'active') return;
-          performStrike();
-        }, 850);
-      } else {
-        performStrike();
-      }
+            cycleTimer = window.setTimeout(() => {
+              if (cancelled || battleOutcomeRef.current !== 'active') return;
+              setMonsterAction('idle');
+              cycleTimer = window.setTimeout(runMonsterStrikeCycle, 950);
+            }, 480);
+          }, 280);
+        }, 230);
+      }, 420);
     };
 
-    cycleTimer = window.setTimeout(runMonsterStrikeCycle, 700);
+    cycleTimer = window.setTimeout(runMonsterStrikeCycle, 650);
 
     return () => {
       cancelled = true;
       if (cycleTimer !== null) window.clearTimeout(cycleTimer);
     };
-  }, [isOpen, shipArrived, battleOutcome, playerAttackCount, shipsRef, setShips, scheduleTimer]);
+  }, [isOpen, shipArrived, battleOutcome, hasAttackedMonsterOnce, shipsRef, setShips, scheduleTimer]);
 
   const applyWeaponDamageToMonster = useCallback(
     (weapon: MonsterWeaponOption) => {
@@ -639,6 +694,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
             pointsEarned: pts,
             isKill,
             monsterLevel: encounterLevelRef.current,
+            nextHp,
           });
         }
       }
@@ -823,21 +879,78 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
         }
         @keyframes tm-monster-idle {
           0%, 100% { transform: translateY(0px) rotate(-1deg) scale(1); }
-          50% { transform: translateY(-9px) rotate(1.5deg) scale(1.03); }
+          50% { transform: translateY(-8px) rotate(1.5deg) scale(1.03); }
         }
         @keyframes tm-monster-walk {
           0% { transform: translateY(0px) rotate(-3deg) scale(1.02); }
-          50% { transform: translateY(-13px) rotate(3deg) scale(1.05); }
+          50% { transform: translateY(-13px) rotate(3deg) scale(1.06); }
           100% { transform: translateY(0px) rotate(-3deg) scale(1.02); }
         }
         @keyframes tm-monster-windup {
-          0% { transform: translateY(0px) scale(1); }
-          100% { transform: translateY(-12px) rotate(-5deg) scale(1.09); }
+          0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+          100% { transform: translate(-8%, -6%) rotate(-10deg) scale(1.08); }
         }
         @keyframes tm-monster-slam {
-          0% { transform: translateY(-12px) rotate(-5deg) scale(1.1); }
-          50% { transform: translateY(10px) rotate(10deg) scale(1.15); }
-          100% { transform: translateY(2px) rotate(5deg) scale(1.06); }
+          0% { transform: translate(-8%, -6%) rotate(-10deg) scale(1.08); }
+          45% { transform: translate(14%, 4%) rotate(18deg) scale(1.18); }
+          100% { transform: translate(8%, 2%) rotate(11deg) scale(1.11); }
+        }
+        @keyframes tm-monster-recoil {
+          0% { transform: translate(8%, 2%) rotate(11deg) scale(1.11); }
+          100% { transform: translate(0, 0) rotate(-2deg) scale(1); }
+        }
+        @keyframes tm-rig-tentacles-idle {
+          0%, 100% { transform: translateY(0px) skewX(-2deg) scaleX(1); }
+          50% { transform: translateY(3px) skewX(3deg) scaleX(1.04); }
+        }
+        @keyframes tm-rig-tentacles-lunge {
+          0% { transform: scaleY(0.95) skewX(4deg); }
+          50% { transform: scaleY(1.08) skewX(-7deg); }
+          100% { transform: scaleY(1) skewX(-2deg); }
+        }
+        @keyframes tm-rig-torso-idle {
+          0%, 100% { transform: translateY(0px) rotate(-1.5deg) scaleY(1); }
+          50% { transform: translateY(-4px) rotate(2deg) scaleY(1.03); }
+        }
+        @keyframes tm-rig-torso-windup {
+          0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+          100% { transform: translate(-5%, -4%) rotate(-13deg) scale(1.04, 1.07); }
+        }
+        @keyframes tm-rig-torso-strike {
+          0% { transform: translate(-5%, -4%) rotate(-13deg) scale(1.04, 1.07); }
+          45% { transform: translate(11%, 5%) rotate(20deg) scale(1.14, 1.05); }
+          100% { transform: translate(6%, 3%) rotate(12deg) scale(1.08, 1.03); }
+        }
+        @keyframes tm-rig-left-arm-idle {
+          0%, 100% { transform: rotate(-4deg) translate(0, 0); }
+          50% { transform: rotate(9deg) translate(-2%, -3%); }
+        }
+        @keyframes tm-rig-left-arm-windup {
+          0% { transform: rotate(0deg) translate(0, 0); }
+          100% { transform: rotate(52deg) translate(-7%, -11%) scale(1.06); }
+        }
+        @keyframes tm-rig-left-arm-strike {
+          0% { transform: rotate(52deg) translate(-7%, -11%) scale(1.06); }
+          42% { transform: rotate(-76deg) translate(16%, 9%) scale(1.18); }
+          100% { transform: rotate(-48deg) translate(10%, 5%) scale(1.1); }
+        }
+        @keyframes tm-rig-right-arm-idle {
+          0%, 100% { transform: rotate(5deg) translate(0, 0); }
+          50% { transform: rotate(-11deg) translate(3%, -3%); }
+        }
+        @keyframes tm-rig-right-arm-windup {
+          0% { transform: rotate(0deg) translate(0, 0); }
+          100% { transform: rotate(46deg) translate(-6%, -10%) scale(1.06); }
+        }
+        @keyframes tm-rig-right-arm-strike {
+          0% { transform: rotate(46deg) translate(-6%, -10%) scale(1.06); }
+          35% { transform: rotate(-84deg) translate(18%, 7%) scale(1.22); }
+          100% { transform: rotate(-56deg) translate(12%, 4%) scale(1.12); }
+        }
+        @keyframes tm-claw-gleam {
+          0% { opacity: 0.35; transform: scale(0.75) rotate(-8deg); }
+          50% { opacity: 1; transform: scale(1.22) rotate(6deg); }
+          100% { opacity: 0.85; transform: scale(1.05) rotate(0deg); }
         }
         @keyframes tm-hit-shake {
           0%, 100% { transform: translate(0, 0) scale(1); }
@@ -856,8 +969,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
         }
         @keyframes tm-claw-slash {
           0% { opacity: 0; transform: translate(-50%, -50%) scale(0.45) rotate(-18deg); }
-          25% { opacity: 1; transform: translate(-50%, -50%) scale(1.25) rotate(4deg); }
-          100% { opacity: 0; transform: translate(-50%, -68%) scale(1.35) rotate(10deg); }
+          25% { opacity: 1; transform: translate(-50%, -50%) scale(1.32) rotate(6deg); }
+          100% { opacity: 0; transform: translate(-50%, -68%) scale(1.45) rotate(14deg); }
         }
       `}</style>
 
@@ -1104,8 +1217,10 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           opacity: isMonsterVanished ? 0 : 1,
           transition: isMonsterVanished
             ? 'transform 0.95s ease-in, opacity 0.9s ease-in'
-            : 'left 0.85s ease-in-out, top 0.85s ease-in-out, transform 0.24s ease',
-          zIndex: 20,
+            : monsterAction === 'strike'
+            ? 'left 0.24s cubic-bezier(0.16, 1, 0.3, 1), top 0.24s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s ease'
+            : 'left 0.52s cubic-bezier(0.22, 1, 0.36, 1), top 0.48s ease-in-out, transform 0.24s ease',
+          zIndex: monsterAction === 'strike' ? 24 : 20,
           pointerEvents: 'none',
           width: 'clamp(220px, 28vw, 310px)',
           height: 'clamp(235px, 30vw, 325px)',
@@ -1223,37 +1338,181 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
         >
           <div
             style={{
+              position: 'relative',
               width: '94%',
               height: '94%',
               animation: isMonsterShaking
                 ? 'tm-hit-shake 0.35s ease-in-out'
                 : monsterAction === 'walking'
-                ? 'tm-monster-walk 0.68s ease-in-out infinite'
+                ? 'tm-monster-walk 0.62s ease-in-out infinite'
                 : monsterAction === 'windup'
                 ? 'tm-monster-windup 0.38s ease-out forwards'
                 : monsterAction === 'strike'
-                ? 'tm-monster-slam 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards'
+                ? 'tm-monster-slam 0.36s cubic-bezier(0.18, 0.9, 0.3, 1.15) forwards'
+                : monsterAction === 'recoil'
+                ? 'tm-monster-recoil 0.45s ease-out forwards'
                 : 'tm-monster-idle 2s ease-in-out infinite',
               filter: isMonsterShaking
                 ? 'brightness(1.6) saturate(1.45) drop-shadow(0 0 24px rgba(249, 115, 22, 0.95))'
                 : monsterAction === 'strike' || monsterAction === 'windup'
-                ? 'drop-shadow(0 0 24px rgba(239, 68, 68, 0.92)) drop-shadow(0 16px 18px rgba(0, 0, 0, 0.85))'
+                ? 'drop-shadow(0 0 26px rgba(239, 68, 68, 0.95)) drop-shadow(0 16px 18px rgba(0, 0, 0, 0.88))'
                 : 'drop-shadow(0 0 18px rgba(56, 189, 248, 0.72)) drop-shadow(0 14px 16px rgba(0, 0, 0, 0.75))',
             }}
           >
-            <img
-              src={tribeMonsterUrl}
-              alt="وحش القبيلة"
-              draggable={false}
-              referrerPolicy="no-referrer"
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'contain',
-                display: 'block',
-                userSelect: 'none',
-              }}
-            />
+            {tribeMonsterRig ? (
+              <>
+                {/* Layer 1: Writhing Lower Tentacles & Sea Foam */}
+                <img
+                  src={tribeMonsterRig.tentaclesUrl}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    transformOrigin: '50% 82%',
+                    animation:
+                      monsterAction === 'strike' || monsterAction === 'windup'
+                        ? 'tm-rig-tentacles-lunge 0.36s ease-in-out infinite'
+                        : 'tm-rig-tentacles-idle 1.8s ease-in-out infinite',
+                    userSelect: 'none',
+                  }}
+                />
+
+                {/* Layer 2: Rear Arm + Razor Energy Claws */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    transformOrigin: '36% 32%',
+                    animation:
+                      monsterAction === 'windup'
+                        ? 'tm-rig-left-arm-windup 0.36s ease-out forwards'
+                        : monsterAction === 'strike'
+                        ? 'tm-rig-left-arm-strike 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards'
+                        : 'tm-rig-left-arm-idle 1.9s ease-in-out infinite',
+                  }}
+                >
+                  <img
+                    src={tribeMonsterRig.leftArmUrl}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'contain',
+                      userSelect: 'none',
+                    }}
+                  />
+                  {(monsterAction === 'windup' || monsterAction === 'strike') && (
+                    <svg
+                      viewBox="0 0 80 80"
+                      style={{
+                        position: 'absolute',
+                        left: '14%',
+                        top: '44%',
+                        width: '28%',
+                        height: '28%',
+                        overflow: 'visible',
+                        animation: 'tm-claw-gleam 0.28s ease-out forwards',
+                        filter: 'drop-shadow(0 0 10px #38bdf8) drop-shadow(0 0 16px #ef4444)',
+                      }}
+                    >
+                      <path d="M 48,18 Q 22,30 4,56" stroke="#e0f2fe" strokeWidth="6" strokeLinecap="round" fill="none" />
+                      <path d="M 56,28 Q 30,42 12,68" stroke="#38bdf8" strokeWidth="6" strokeLinecap="round" fill="none" />
+                      <path d="M 62,40 Q 38,54 22,76" stroke="#f87171" strokeWidth="5.5" strokeLinecap="round" fill="none" />
+                    </svg>
+                  )}
+                </div>
+
+                {/* Layer 3: Muscular Torso & Head (Bends back to coil, leans forward on pounce) */}
+                <img
+                  src={tribeMonsterRig.torsoHeadUrl}
+                  alt="وحش القبيلة"
+                  draggable={false}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    transformOrigin: '50% 62%',
+                    animation:
+                      monsterAction === 'windup'
+                        ? 'tm-rig-torso-windup 0.36s ease-out forwards'
+                        : monsterAction === 'strike'
+                        ? 'tm-rig-torso-strike 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards'
+                        : 'tm-rig-torso-idle 2.1s ease-in-out infinite',
+                    userSelect: 'none',
+                  }}
+                />
+
+                {/* Layer 4: Lead Arm + Glowing Pounce Claws */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    transformOrigin: '63% 32%',
+                    animation:
+                      monsterAction === 'windup'
+                        ? 'tm-rig-right-arm-windup 0.36s ease-out forwards'
+                        : monsterAction === 'strike'
+                        ? 'tm-rig-right-arm-strike 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards'
+                        : 'tm-rig-right-arm-idle 1.75s ease-in-out infinite',
+                  }}
+                >
+                  <img
+                    src={tribeMonsterRig.rightArmUrl}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'contain',
+                      userSelect: 'none',
+                    }}
+                  />
+                  {(monsterAction === 'windup' || monsterAction === 'strike') && (
+                    <svg
+                      viewBox="0 0 80 80"
+                      style={{
+                        position: 'absolute',
+                        left: '58%',
+                        top: '44%',
+                        width: '30%',
+                        height: '30%',
+                        overflow: 'visible',
+                        animation: 'tm-claw-gleam 0.26s ease-out forwards',
+                        filter: 'drop-shadow(0 0 12px #fde047) drop-shadow(0 0 18px #ef4444)',
+                      }}
+                    >
+                      <path d="M 20,16 Q 48,28 72,54" stroke="#fef08a" strokeWidth="6.5" strokeLinecap="round" fill="none" />
+                      <path d="M 14,28 Q 42,42 66,68" stroke="#38bdf8" strokeWidth="6" strokeLinecap="round" fill="none" />
+                      <path d="M 10,42 Q 36,56 56,76" stroke="#ef4444" strokeWidth="5.5" strokeLinecap="round" fill="none" />
+                    </svg>
+                  )}
+                </div>
+              </>
+            ) : (
+              <img
+                src={tribeMonsterUrl}
+                alt="وحش القبيلة"
+                draggable={false}
+                referrerPolicy="no-referrer"
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  display: 'block',
+                  userSelect: 'none',
+                }}
+              />
+            )}
           </div>
         </div>
 
@@ -1267,14 +1526,20 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
               top: '18%',
               zIndex: 25,
               color: popup.accent,
-              fontSize: '30px',
+              fontSize: popup.attackerName ? '24px' : '30px',
               fontWeight: '900',
               textShadow: '0 3px 10px rgba(0,0,0,0.95), 0 0 16px rgba(0,0,0,0.9)',
               whiteSpace: 'nowrap',
               animation: 'tm-dmg-float 1.05s ease-out forwards',
               pointerEvents: 'none',
+              textAlign: 'center',
             }}
           >
+            {popup.attackerName && (
+              <div style={{ fontSize: '14px', color: '#bae6fd', marginBottom: '2px' }}>
+                ⚡ @{popup.attackerName}
+              </div>
+            )}
             -{popup.damage.toLocaleString('en-US')} 💥
           </div>
         ))}
@@ -1425,7 +1690,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                       ? '🤝 انتصار جماعي! تم القضاء على وحش القبيلة بمشاركة الأعضاء وحصل كل مشارك على مكافأته!'
                       : '🏆 انتصار ساحق! تم القضاء على وحش القبيلة منفرداً وحصلت على مكافأة العضو!'
                     : battleOutcome === 'defeat'
-                    ? '💀 تحطمت سفينتك! وحش القبيلة ما زال بطاقته المتبقية — أصلح سفينتك أو اختر أخرى للمواصلة.'
+                    ? '💀 تحطمت سفينتك! أصلح هذه السفينة من الورشة للمواصلة (لا يمكن استبدالها بسفينة أخرى في هذه المواجهة).'
                     : !shipArrived
                     ? `⛵ تتحرك سفينتك [${selectedShip?.name || 'السفينة'}] الآن إلى ميناء وحش القبيلة...`
                     : shipStrikeVisual
@@ -1742,7 +2007,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   💀 تحطمت سفينتك في المعركة!
                 </div>
                 <div style={{ fontSize: '19px', fontWeight: '800', color: '#e2e8f0', lineHeight: 1.6 }}>
-                  تبقى من طاقة وحش القبيلة {monsterHp.toLocaleString('en-US')} / {monsterMaxHp.toLocaleString('en-US')} — لن يُقفل الوحش ويمكنك أو لأي عضو في القبيلة مواصلة الهجوم حتى القضاء عليه.
+                  تبقى من طاقة وحش القبيلة {monsterHp.toLocaleString('en-US')} / {monsterMaxHp.toLocaleString('en-US')} — يمكنك إصلاح نفس هذه السفينة من الورشة لمواصلة الهجوم (لا يمكن استبدالها بسفينة أخرى في هذه المواجهة).
                 </div>
                 <button
                   type="button"

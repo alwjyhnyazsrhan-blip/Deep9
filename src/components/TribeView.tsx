@@ -1194,6 +1194,14 @@ export default function TribeView({
     () => normalizeTribeMonster(currentTribe?.monster),
     [currentTribe?.monster]
   );
+  const lockedRoundShipId = useMemo(() => {
+    const uid = String(currentUser?.uid || '').trim();
+    if (!uid) return '';
+    const committed = String(currentTribeMonster.currentRoundMemberShips?.[uid] || '').trim();
+    if (!committed) return '';
+    const exists = (ships || []).some((s) => s && s.exists !== false && s.id === committed);
+    return exists ? committed : '';
+  }, [currentUser?.uid, currentTribeMonster.currentRoundMemberShips, ships]);
   const activeTribeMonsterLock = useMemo(() => {
     const lockReason = String(currentTribe?.lastTribeMonsterLockReason || '').trim();
     if (lockReason === 'solo_defeat') return null;
@@ -3514,17 +3522,21 @@ export default function TribeView({
                             );
                             return;
                           }
-                          const living = (ships || []).filter((s) => {
-                            if (!s || s.exists === false) return false;
-                            const norm = normalizeShipEnergyToCargo(s, false);
-                            const maxH = getShipMaxHeart(norm);
-                            const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
-                            return curH > 0;
-                          });
-                          if (living.length > 0) {
-                            setSelectedSoloMonsterShipId(living[0].id || 's1');
+                          if (lockedRoundShipId) {
+                            setSelectedSoloMonsterShipId(lockedRoundShipId);
                           } else {
-                            setSelectedSoloMonsterShipId('');
+                            const living = (ships || []).filter((s) => {
+                              if (!s || s.exists === false) return false;
+                              const norm = normalizeShipEnergyToCargo(s, false);
+                              const maxH = getShipMaxHeart(norm);
+                              const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
+                              return curH > 0;
+                            });
+                            if (living.length > 0) {
+                              setSelectedSoloMonsterShipId(living[0].id || 's1');
+                            } else {
+                              setSelectedSoloMonsterShipId('');
+                            }
                           }
                           setShowSoloMonsterShipModal(true);
                         }}
@@ -3645,17 +3657,21 @@ export default function TribeView({
                           );
                           return;
                         }
-                        const living = (ships || []).filter((s) => {
-                          if (!s || s.exists === false) return false;
-                          const norm = normalizeShipEnergyToCargo(s, false);
-                          const maxH = getShipMaxHeart(norm);
-                          const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
-                          return curH > 0;
-                        });
-                        if (living.length > 0) {
-                          setSelectedSoloMonsterShipId(living[0].id || 's1');
+                        if (lockedRoundShipId) {
+                          setSelectedSoloMonsterShipId(lockedRoundShipId);
                         } else {
-                          setSelectedSoloMonsterShipId('');
+                          const living = (ships || []).filter((s) => {
+                            if (!s || s.exists === false) return false;
+                            const norm = normalizeShipEnergyToCargo(s, false);
+                            const maxH = getShipMaxHeart(norm);
+                            const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
+                            return curH > 0;
+                          });
+                          if (living.length > 0) {
+                            setSelectedSoloMonsterShipId(living[0].id || 's1');
+                          } else {
+                            setSelectedSoloMonsterShipId('');
+                          }
                         }
                         setShowSoloMonsterShipModal(true);
                       }}
@@ -3861,6 +3877,22 @@ export default function TribeView({
                         ستتحرك السفينة المختارة وحدها إلى ميناء وحش القبيلة (ضرر الوحش: 5,000 لكل ضربة).
                       </div>
 
+                      {lockedRoundShipId && (
+                        <div
+                          style={{
+                            padding: '10px 14px',
+                            borderRadius: '10px',
+                            background: 'rgba(127, 29, 29, 0.58)',
+                            border: '1.5px solid #f87171',
+                            color: '#fecaca',
+                            fontSize: '19px',
+                            fontWeight: '900',
+                          }}
+                        >
+                          🔒 تم تثبيت سفينتك لهذه المواجهة — لا يمكن استبدالها بسفينة أخرى حتى القضاء على وحش القبيلة.
+                        </div>
+                      )}
+
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                         {(ships || [])
                           .filter((s) => s && s.exists !== false)
@@ -3869,35 +3901,40 @@ export default function TribeView({
                             const maxH = getShipMaxHeart(norm);
                             const curH = typeof norm.heart === 'number' ? Math.max(0, Math.min(norm.heart, maxH)) : maxH;
                             const isAlive = curH > 0;
-                            const isSelected = selectedSoloMonsterShipId === norm.id;
+                            const isLockedOutByChoice = Boolean(lockedRoundShipId && lockedRoundShipId !== norm.id);
+                            const canPick = isAlive && !isLockedOutByChoice;
+                            const isSelected = lockedRoundShipId ? lockedRoundShipId === norm.id : selectedSoloMonsterShipId === norm.id;
                             const hpPct = maxH > 0 ? Math.round((curH / maxH) * 100) : 0;
 
                             return (
                               <button
                                 key={norm.id}
                                 type="button"
-                                disabled={!isAlive}
-                                onClick={() => setSelectedSoloMonsterShipId(norm.id)}
+                                disabled={!canPick}
+                                onClick={() => {
+                                  if (!canPick) return;
+                                  setSelectedSoloMonsterShipId(norm.id);
+                                }}
                                 style={{
                                   width: '100%',
                                   padding: '10px 14px',
                                   borderRadius: '12px',
                                   border: isSelected
                                     ? '2.5px solid #4ade80'
-                                    : isAlive
+                                    : canPick
                                     ? '1.5px solid rgba(56, 189, 248, 0.45)'
                                     : '1.5px solid rgba(239, 68, 68, 0.4)',
                                   background: isSelected
                                     ? 'rgba(22, 163, 74, 0.24)'
-                                    : isAlive
+                                    : canPick
                                     ? 'rgba(15, 35, 68, 0.85)'
                                     : 'rgba(69, 10, 10, 0.55)',
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'space-between',
                                   gap: '12px',
-                                  cursor: isAlive ? 'pointer' : 'not-allowed',
-                                  opacity: isAlive ? 1 : 0.65,
+                                  cursor: canPick ? 'pointer' : 'not-allowed',
+                                  opacity: isLockedOutByChoice ? 0.45 : isAlive ? 1 : 0.72,
                                   fontFamily: 'inherit',
                                   textAlign: 'right',
                                 }}
@@ -3913,6 +3950,8 @@ export default function TribeView({
                                     <div style={{ fontSize: '19px', fontWeight: '800', color: isAlive ? '#86efac' : '#fca5a5', fontVariantNumeric: 'tabular-nums' }}>
                                       {isAlive
                                         ? `❤️ الطاقة: ${curH.toLocaleString('en-US')} / ${maxH.toLocaleString('en-US')} (${hpPct}%)`
+                                        : isSelected
+                                        ? '🔥 مدمرة — أصلحها من الورشة للمواصلة (لا يمكن تبديلها)'
                                         : '🔥 مدمرة — تحتاج إصلاح من الورشة'}
                                     </div>
                                   </div>
@@ -3921,50 +3960,71 @@ export default function TribeView({
                                   style={{
                                     padding: '6px 12px',
                                     borderRadius: '8px',
-                                    background: isSelected ? '#16a34a' : 'rgba(15, 23, 42, 0.8)',
-                                    border: `1.5px solid ${isSelected ? '#86efac' : '#475569'}`,
+                                    background: isLockedOutByChoice ? 'rgba(127, 29, 29, 0.8)' : isSelected ? '#16a34a' : 'rgba(15, 23, 42, 0.8)',
+                                    border: `1.5px solid ${isLockedOutByChoice ? '#f87171' : isSelected ? '#86efac' : '#475569'}`,
                                     color: '#ffffff',
                                     fontSize: '19px',
                                     fontWeight: '900',
                                     flexShrink: 0,
                                   }}
                                 >
-                                  {isSelected ? '✓ محددة' : isAlive ? 'اختيار' : 'مدمرة'}
+                                  {isLockedOutByChoice ? '🔒 مقفلة' : isSelected ? '✓ محددة' : isAlive ? 'اختيار' : 'مدمرة'}
                                 </div>
                               </button>
                             );
                           })}
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={!selectedSoloMonsterShipId}
-                        onClick={() => {
-                          if (!selectedSoloMonsterShipId) {
-                            showToast?.('⚠️ اختر سفينة سليمة أولاً!', 'info');
-                            return;
-                          }
-                          setShowSoloMonsterShipModal(false);
-                          onStartTribeMonsterSoloHarbor?.(selectedSoloMonsterShipId);
-                        }}
-                        style={{
-                          width: '100%',
-                          padding: '13px 18px',
-                          borderRadius: '12px',
-                          border: '2px solid #86efac',
-                          background: selectedSoloMonsterShipId
-                            ? 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)'
-                            : '#334155',
-                          color: '#ffffff',
-                          fontFamily: 'inherit',
-                          fontSize: '24px',
-                          fontWeight: '900',
-                          cursor: selectedSoloMonsterShipId ? 'pointer' : 'not-allowed',
-                          boxShadow: selectedSoloMonsterShipId ? '0 6px 16px rgba(22, 163, 74, 0.4)' : 'none',
-                        }}
-                      >
-                        🚀 تحرك بالسفينة إلى ميناء وحش القبيلة
-                      </button>
+                      {(() => {
+                        const effectiveShipId = lockedRoundShipId || selectedSoloMonsterShipId;
+                        const effectiveRaw = (ships || []).find((s) => s && s.exists !== false && s.id === effectiveShipId);
+                        const effectiveNorm = effectiveRaw ? normalizeShipEnergyToCargo(effectiveRaw, false) : null;
+                        const effectiveMax = effectiveNorm ? getShipMaxHeart(effectiveNorm) : 0;
+                        const effectiveCur = effectiveNorm
+                          ? typeof effectiveNorm.heart === 'number'
+                            ? Math.max(0, Math.min(effectiveNorm.heart, effectiveMax))
+                            : effectiveMax
+                          : 0;
+                        const canLaunch = Boolean(effectiveShipId && effectiveCur > 0);
+                        return (
+                          <button
+                            type="button"
+                            disabled={!canLaunch}
+                            onClick={() => {
+                              if (!effectiveShipId || effectiveCur <= 0) {
+                                showToast?.(
+                                  lockedRoundShipId
+                                    ? '💀 سفينتك المثبتة مدمرة! أصلحها من الورشة للمواصلة.'
+                                    : '⚠️ اختر سفينة سليمة أولاً!',
+                                  'info'
+                                );
+                                return;
+                              }
+                              setShowSoloMonsterShipModal(false);
+                              onStartTribeMonsterSoloHarbor?.(effectiveShipId);
+                            }}
+                            style={{
+                              width: '100%',
+                              padding: '13px 18px',
+                              borderRadius: '12px',
+                              border: canLaunch ? '2px solid #86efac' : '2px solid #f87171',
+                              background: canLaunch
+                                ? 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)'
+                                : '#334155',
+                              color: '#ffffff',
+                              fontFamily: 'inherit',
+                              fontSize: '24px',
+                              fontWeight: '900',
+                              cursor: canLaunch ? 'pointer' : 'not-allowed',
+                              boxShadow: canLaunch ? '0 6px 16px rgba(22, 163, 74, 0.4)' : 'none',
+                            }}
+                          >
+                            {lockedRoundShipId && effectiveCur <= 0
+                              ? '🔧 أصلح السفينة المثبتة من الورشة للمواصلة'
+                              : '🚀 تحرك بالسفينة إلى ميناء وحش القبيلة'}
+                          </button>
+                        );
+                      })()}
                     </div>
                   </div>
                 )}

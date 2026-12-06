@@ -2,6 +2,7 @@ import { supabase, OperationType, handleSupabaseError } from '../supabase';
 import {
   applyMonsterAttackToState,
   MonsterAttackWeaponKey,
+  normalizeTribeMonster,
 } from '../utils/tribeProgression';
 
 /**
@@ -662,6 +663,53 @@ export async function recordTribeMonsterContributionInDb(params: {
     ...existing,
     monster: nextMonster,
     donations: Math.max(0, baseDonations + Math.max(0, params.pointsEarned)),
+    id: tribeId,
+    lastUpdated: nowIso,
+  };
+
+  const row = tribeToRow(merged);
+  const { data, error } = await supabase.from('tribes').upsert(row, { onConflict: 'id' }).select('*').single();
+  if (error) {
+    handleSupabaseError(error, OperationType.UPDATE, 'tribes');
+    throw error;
+  }
+  return rowToTribe(data) || merged;
+}
+
+export async function commitTribeMonsterMemberShipInDb(params: {
+  tribeId: string;
+  memberId: string;
+  shipId: string;
+  expectedMonsterLevel?: number;
+}): Promise<Record<string, any> | null> {
+  const tribeId = String(params.tribeId || '').trim();
+  const memberId = String(params.memberId || '').trim();
+  const shipId = String(params.shipId || '').trim();
+  if (!tribeId || !memberId || !shipId) return null;
+
+  const existing = await getTribeDoc(tribeId);
+  if (!existing) return null;
+
+  const monster = normalizeTribeMonster(existing.monster);
+  if (typeof params.expectedMonsterLevel === 'number' && monster.level > params.expectedMonsterLevel) {
+    return existing;
+  }
+
+  const currentMap = { ...(monster.currentRoundMemberShips || {}) };
+  if (currentMap[memberId]) {
+    return existing;
+  }
+
+  currentMap[memberId] = shipId;
+  const nextMonster = {
+    ...monster,
+    currentRoundMemberShips: currentMap,
+  };
+
+  const nowIso = new Date().toISOString();
+  const merged: Record<string, any> = {
+    ...existing,
+    monster: nextMonster,
     id: tribeId,
     lastUpdated: nowIso,
   };

@@ -526,6 +526,162 @@ export function useMonsterCutoutUrl(src: string): string {
   return cutoutUrl;
 }
 
+export interface TribeMonsterRig {
+  fullUrl: string;
+  tentaclesUrl: string;
+  torsoHeadUrl: string;
+  leftArmUrl: string;
+  rightArmUrl: string;
+}
+
+const monsterRigCache = new Map<string, Promise<TribeMonsterRig | null>>();
+
+/**
+ * Splits the cleaned Tribe Monster cutout into 4 overlapping, soft-feathered
+ * anatomical layers (lower tentacles, central torso+head, left arm, right arm)
+ * sharing the exact same frame dimensions so each limb can pivot and flex
+ * organically during idle breathing, coiling windup, and claw pounce strikes.
+ */
+export function segmentTribeMonsterRig(src: string): Promise<TribeMonsterRig | null> {
+  const existing = monsterRigCache.get(src);
+  if (existing) return existing;
+
+  const promise = removeDarkSkyAndCropMonster(src)
+    .then(
+      (cutoutUrl) =>
+        new Promise<TribeMonsterRig | null>((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.referrerPolicy = 'no-referrer';
+
+          img.onload = () => {
+            try {
+              const w = img.naturalWidth || img.width;
+              const h = img.naturalHeight || img.height;
+              if (!w || !h) {
+                resolve(null);
+                return;
+              }
+
+              const baseCanvas = document.createElement('canvas');
+              baseCanvas.width = w;
+              baseCanvas.height = h;
+              const baseCtx = baseCanvas.getContext('2d', { willReadFrequently: true });
+              if (!baseCtx) {
+                resolve(null);
+                return;
+              }
+              baseCtx.drawImage(img, 0, 0, w, h);
+              const srcPixels = baseCtx.getImageData(0, 0, w, h).data;
+
+              const smoothstep = (edge0: number, edge1: number, val: number): number => {
+                if (edge0 === edge1) return val >= edge1 ? 1 : 0;
+                const t = Math.max(0, Math.min(1, (val - edge0) / (edge1 - edge0)));
+                return t * t * (3 - 2 * t);
+              };
+
+              const buildLayer = (weightFn: (nx: number, ny: number) => number): string => {
+                const layerCanvas = document.createElement('canvas');
+                layerCanvas.width = w;
+                layerCanvas.height = h;
+                const layerCtx = layerCanvas.getContext('2d');
+                if (!layerCtx) return cutoutUrl;
+                const outImg = layerCtx.createImageData(w, h);
+                const dst = outImg.data;
+                for (let y = 0; y < h; y++) {
+                  const ny = y / h;
+                  const rowOff = y * w;
+                  for (let x = 0; x < w; x++) {
+                    const i4 = (rowOff + x) * 4;
+                    const srcAlpha = srcPixels[i4 + 3];
+                    if (srcAlpha === 0) continue;
+                    const wFactor = weightFn(x / w, ny);
+                    if (wFactor <= 0.01) continue;
+                    dst[i4] = srcPixels[i4];
+                    dst[i4 + 1] = srcPixels[i4 + 1];
+                    dst[i4 + 2] = srcPixels[i4 + 2];
+                    dst[i4 + 3] = Math.round(srcAlpha * Math.min(1, wFactor));
+                  }
+                }
+                layerCtx.putImageData(outImg, 0, 0);
+                return layerCanvas.toDataURL('image/png');
+              };
+
+              // Waistline curves slightly higher on the outer tentacle curls than at center belt
+              const waistLineY = (nx: number): number => {
+                const distFromCenter = Math.abs(nx - 0.5);
+                return distFromCenter > 0.24 ? 0.55 : 0.61;
+              };
+
+              // 1. Lower tentacles + sea foam skirt
+              const tentaclesUrl = buildLayer((nx, ny) => {
+                const cutY = waistLineY(nx);
+                return smoothstep(cutY - 0.055, cutY + 0.035, ny);
+              });
+
+              // 2. Central head + chest + armored abs (above waist, between shoulders)
+              const torsoHeadUrl = buildLayer((nx, ny) => {
+                const cutY = waistLineY(nx);
+                const aboveWaist = 1 - smoothstep(cutY - 0.025, cutY + 0.05, ny);
+                const leftShoulder = smoothstep(0.32, 0.39, nx);
+                const rightShoulder = 1 - smoothstep(0.60, 0.67, nx);
+                return aboveWaist * leftShoulder * rightShoulder;
+              });
+
+              // 3. Left arm + left shoulder dorsal fin + red wristband + fist
+              const leftArmUrl = buildLayer((nx, ny) => {
+                const cutY = waistLineY(nx);
+                const aboveWaist = 1 - smoothstep(cutY - 0.025, cutY + 0.045, ny);
+                const armMask = 1 - smoothstep(0.32, 0.40, nx);
+                return aboveWaist * armMask;
+              });
+
+              // 4. Right arm + right shoulder dorsal fin + red wristband + fist
+              const rightArmUrl = buildLayer((nx, ny) => {
+                const cutY = waistLineY(nx);
+                const aboveWaist = 1 - smoothstep(cutY - 0.025, cutY + 0.045, ny);
+                const armMask = smoothstep(0.59, 0.67, nx);
+                return aboveWaist * armMask;
+              });
+
+              resolve({
+                fullUrl: cutoutUrl,
+                tentaclesUrl,
+                torsoHeadUrl,
+                leftArmUrl,
+                rightArmUrl,
+              });
+            } catch {
+              resolve(null);
+            }
+          };
+
+          img.onerror = () => resolve(null);
+          img.src = cutoutUrl;
+        })
+    )
+    .catch(() => null);
+
+  monsterRigCache.set(src, promise);
+  return promise;
+}
+
+export function useTribeMonsterRig(src: string): TribeMonsterRig | null {
+  const [rig, setRig] = useState<TribeMonsterRig | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    segmentTribeMonsterRig(src).then((result) => {
+      if (active) setRig(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [src]);
+
+  return rig;
+}
+
 const backdropCropCache = new Map<string, Promise<string>>();
 
 /**

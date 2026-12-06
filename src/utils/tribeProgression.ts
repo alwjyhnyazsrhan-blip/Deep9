@@ -196,6 +196,7 @@ export interface TribeMonsterState {
   attackLog?: TribeMonsterAttackLog[];
   contributions?: Record<string, TribeMonsterMemberContribution>;
   currentRoundAttackerIds?: string[];
+  currentRoundMemberShips?: Record<string, string>;
   lastDefeatMode?: 'solo' | 'coop';
   lastDefeatParticipants?: string[];
 }
@@ -254,6 +255,19 @@ const normalizeAttackerIdList = (raw: any): string[] => {
   );
 };
 
+const normalizeMemberShipsMap = (raw: any): Record<string, string> => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, string> = {};
+  for (const [key, val] of Object.entries(raw)) {
+    const memberId = String(key || '').trim();
+    const shipId = String(val || '').trim();
+    if (memberId && shipId) {
+      result[memberId] = shipId;
+    }
+  }
+  return result;
+};
+
 export const createTribeMonster = (
   monsterLevel: number = 1,
   defeatsCount: number = 0,
@@ -273,6 +287,7 @@ export const createTribeMonster = (
     attackLog: Array.isArray(preservedLogs) ? preservedLogs.slice(0, 20) : [],
     contributions: preservedContributions ? { ...preservedContributions } : {},
     currentRoundAttackerIds: [],
+    currentRoundMemberShips: {},
   };
 };
 
@@ -297,6 +312,7 @@ export const normalizeTribeMonster = (rawMonster: any): TribeMonsterState => {
     attackLog: Array.isArray(rawMonster.attackLog) ? rawMonster.attackLog.slice(0, 20) : [],
     contributions: normalizeContributionsMap(rawMonster.contributions),
     currentRoundAttackerIds: normalizeAttackerIdList(rawMonster.currentRoundAttackerIds),
+    currentRoundMemberShips: normalizeMemberShipsMap(rawMonster.currentRoundMemberShips),
     ...(rawMonster.lastDefeatMode === 'solo' || rawMonster.lastDefeatMode === 'coop'
       ? { lastDefeatMode: rawMonster.lastDefeatMode }
       : {}),
