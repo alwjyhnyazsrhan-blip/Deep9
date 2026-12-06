@@ -103,13 +103,8 @@ import { ShipStatusBars } from './components/ShipStatusBars';
 import TopBarHud from './components/TopBarHud';
 import ProfileAvatarModal, { isImageAvatarValue } from './components/ProfileAvatarModal';
 import RealisticBurnEffect from './components/RealisticBurnEffect';
-import {
-  DeepSeaMonsterHud,
-  DeepSeaMonsterMapSprite,
-  DeepSeaMonsterWeaponsOverlay,
-  useDeepSeaMonsterBattle,
-} from './components/DeepSeaMonsterBattle';
 import { TribeMonsterHarborBattle } from './components/TribeMonsterHarborBattle';
+import tribeMonsterIconImg from './assets/images/tribe_monster_icon_1796481600139.jpg';
 // @ts-ignore
 import destroyedPortImg from './assets/images/destroyed_port_1784900250438.jpg';
 
@@ -800,14 +795,8 @@ export default function App() {
   // --- Active Tab ---
   const [activeTab, setActiveTab] = useState<'harbor' | 'battle' | 'shop' | 'tribes' | 'chat' | 'leaderboard' | 'reports' | 'settings' | 'inventory' | 'warehouse' | 'friends'>('harbor');
   const [openTribeMonsterOnEntry, setOpenTribeMonsterOnEntry] = useState<boolean>(false);
-  const [isSeaMonsterBattleOpen, setIsSeaMonsterBattleOpen] = useState<boolean>(false);
-  const [seaMonsterLevel, setSeaMonsterLevel] = useState<number>(1);
-  const [lastSoloMonsterAttackAt, setLastSoloMonsterAttackAt] = useState<number>(0);
-  const lastSoloMonsterAttackAtRef = useRef<number>(0);
-  const lastMonsterAttackAtRef = useRef<number>(0);
   const lastTribeMonsterByTribeRef = useRef<Record<string, number>>({});
   const dispatchedCoopRewardKeysRef = useRef<Set<string>>(new Set());
-  const isSoloMonsterBattleRef = useRef<boolean>(false);
   const [isTribeMonsterSoloOpen, setIsTribeMonsterSoloOpen] = useState<boolean>(false);
   const [tribeMonsterSoloShipId, setTribeMonsterSoloShipId] = useState<string>('');
   const [inventoryInitialTab, setInventoryInitialTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>('crew');
@@ -1639,7 +1628,7 @@ export default function App() {
 
     const selfIdSet = new Set([currentUid, ...myAliasUids].filter(Boolean));
     const safeDamage = Math.max(1000, Number(params.damage) || 10_000);
-    const resolvedMonsterName = params.monsterName || 'وحش الأعماق';
+    const resolvedMonsterName = params.monsterName || 'وحش القبيلة';
     const actorName = getEffectiveUsername() || username || 'قبطان';
     const nowTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
     const nowIso = new Date().toISOString();
@@ -1681,9 +1670,9 @@ export default function App() {
         const selfReportId = `monster_tribe_self_${Date.now()}`;
         const selfReport = {
           id: selfReportId,
-          opponent: 'وحش الأعماق 🌊',
-          opponentName: 'وحش الأعماق 🌊',
-          opponentAvatar: '🐙',
+          opponent: 'وحش القبيلة 🔱',
+          opponentName: 'وحش القبيلة 🔱',
+          opponentAvatar: '🔱',
           type: 'defense' as const,
           result: 'defeat' as const,
           isVictory: false,
@@ -1691,10 +1680,10 @@ export default function App() {
           time: nowTime,
           date: nowIso,
           title: shipDestroyed
-            ? '🐙🔥 أغرق وحش القبيلة إحدى سفنك بهجوم انتقامي!'
-            : '🐙 هجوم انتقامي من وحش الأعماق على جميع أعضاء القبيلة!',
+            ? '🔱🔥 أغرق وحش القبيلة إحدى سفنك بهجوم انتقامي!'
+            : '🔱 هجوم انتقامي من وحش القبيلة على جميع أعضاء القبيلة!',
           log: [
-            `🐙 هاجم ${resolvedMonsterName} جميع أعضاء قبيلة [${activeTribe?.name || tribeName || 'القبيلة'}] رداً على هجوم القبيلة!`,
+            `🔱 هاجم ${resolvedMonsterName} جميع أعضاء قبيلة [${activeTribe?.name || tribeName || 'القبيلة'}] رداً على هجوم القبيلة!`,
             `💥 أصاب الوحش سفينتك (${hitShipName}) وألحق بها ضرر ${safeDamage.toLocaleString('en-US')} طاقة${shipDestroyed ? ' وتوقفت عن الإبحار!' : '!'}`,
           ],
         };
@@ -1702,11 +1691,11 @@ export default function App() {
         const selfLog: AttackLogItem = {
           id: `mon_self_${Date.now()}`,
           attackerId: currentUid,
-          attackerName: 'وحش الأعماق 🌊',
-          attackerAvatar: '🐙',
+          attackerName: 'وحش القبيلة 🔱',
+          attackerAvatar: '🔱',
           attackerLevel: params.monsterLevel || 1,
           time: nowTime,
-          title: 'هجوم وحش الأعماق على القبيلة 🐙',
+          title: 'هجوم وحش القبيلة على القبيلة 🔱',
           description: `هاجم ${resolvedMonsterName} جميع أعضاء القبيلة وألحق ضرر ${safeDamage.toLocaleString('en-US')} طاقة بسفينتك (${hitShipName})!`,
           goldLooted: 0,
           shipsDamaged: 1,
@@ -1840,8 +1829,8 @@ export default function App() {
       void insertHarborEvent({
         type: 'MONSTER_TRIBE_ATTACK',
         attackerId: currentUid,
-        attackerName: 'وحش الأعماق 🌊',
-        attackerAvatar: '🐙',
+        attackerName: 'وحش القبيلة 🔱',
+        attackerAvatar: '🔱',
         defenderId: memberUid,
         payload: {
           damage: safeDamage,
@@ -1867,7 +1856,7 @@ export default function App() {
     if (nowMs - lastMonsterTribeNoticeAtRef.current >= 8000) {
       lastMonsterTribeNoticeAtRef.current = nowMs;
       showToast(
-        `🐙 هاجم ${resolvedMonsterName} سفن جميع أعضاء القبيلة (${targetIdsList.length + 1} أعضاء) بضرر -${safeDamage.toLocaleString('en-US')} طاقة!`,
+        `🔱 هاجم ${resolvedMonsterName} سفن جميع أعضاء القبيلة (${targetIdsList.length + 1} أعضاء) بضرر -${safeDamage.toLocaleString('en-US')} طاقة!`,
         'warning'
       );
     }
@@ -1883,14 +1872,6 @@ export default function App() {
     const hours = Math.floor(remainingMs / (60 * 60 * 1000));
     const mins = Math.ceil((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
     return { remainingMs, hours, mins };
-  };
-
-  const getMonsterDailyCooldownRemaining = () => {
-    const lastAt = Math.max(
-      lastMonsterAttackAtRef.current || 0,
-      lastSoloMonsterAttackAtRef.current || 0
-    );
-    return formatCooldownRemaining(lastAt);
   };
 
   const getTribeMonsterRaidCooldownRemaining = (targetTribeId?: string) => {
@@ -1917,7 +1898,7 @@ export default function App() {
 
   const lockTribeMonsterForTribe = (params: {
     tribeId?: string;
-    reason: 'solo_victory' | 'deep_sea_attack';
+    reason: 'solo_victory';
     actorName?: string;
   }) => {
     const activeTribeId = (params.tribeId || tribeIdRef.current || tribeId || '').trim();
@@ -2058,7 +2039,6 @@ export default function App() {
     setTribeMonsterSoloShipId(norm.id);
     setIsTribeMonsterSoloOpen(true);
     setOpenTribeMonsterOnEntry(false);
-    setIsSeaMonsterBattleOpen(false);
     setActiveTab('harbor');
 
     void harborMonsterContribQueueRef.current
@@ -3655,7 +3635,7 @@ export default function App() {
       '/assets/icon_storage_backpack.png',
       '/assets/icon_chat_bubble.png',
       '/assets/icon_settings_wheel.png',
-      '/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg',
+      tribeMonsterIconImg,
       '/assets/aistudio/IMG-20261205-WA0016_a3267eb3.jpg',
       getHarborImageUrl(shipTowerLevel || 1),
       getHarborImageUrl(Math.min(35, (shipTowerLevel || 1) + 1)),
@@ -4120,229 +4100,6 @@ export default function App() {
     return normalizeTribeMonster(found.monster);
   }, [tribes, tribeId]);
 
-  const handleSoloMonsterAttackPerformed = useCallback(() => {
-    const now = Date.now();
-    const activeUid = auth.currentUser?.uid || currentUser?.uid;
-
-    // For Deep Sea Monster ("وحش الأعماق"): personal 24h daily limit
-    lastSoloMonsterAttackAtRef.current = now;
-    lastMonsterAttackAtRef.current = now;
-    setLastSoloMonsterAttackAt(now);
-    if (lastDbData.current) {
-      lastDbData.current = {
-        ...lastDbData.current,
-        lastSoloMonsterAttackAt: now,
-        lastMonsterAttackAt: now,
-      };
-    }
-    if (activeUid) {
-      void runSerializedUserDocOp(activeUid, () =>
-        upsertUserDoc(activeUid, { lastSoloMonsterAttackAt: now, lastMonsterAttackAt: now }, { mustExist: true })
-      ).catch((err) => {
-        console.error('[Supabase Last Monster Attack Save Error]:', err);
-      });
-    }
-
-    // إذا هاجم العضو وحش الأعماق، يتم قفل وحش القبيلة على قبيلتي وأعضاء القبيلة أيضاً لمدة 24 ساعة
-    const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
-    if (activeTribeId) {
-      const actorDisplay = getEffectiveUsername() || username || 'قبطان';
-      lockTribeMonsterForTribe({
-        tribeId: activeTribeId,
-        reason: 'deep_sea_attack',
-        actorName: actorDisplay,
-      });
-      showToast(
-        `🔒 تم قفل وحش القبيلة على قبيلتك وأعضاء القبيلة لمدة 24 ساعة بسبب مهاجمة وحش الأعماق!`,
-        'info'
-      );
-    }
-  }, [currentUser?.uid, tribeId, username]);
-
-  const seaMonsterBattle = useDeepSeaMonsterBattle({
-    isOpen: isSeaMonsterBattleOpen && activeTab === 'harbor' && !inspectedPlayerShipVisit && !portDestroyed,
-    onClose: () => {
-      setIsSeaMonsterBattleOpen(false);
-      isSoloMonsterBattleRef.current = false;
-    },
-    shipsRef,
-    setShips,
-    weapons,
-    setWeapons,
-    ownHarborLayout,
-    monsterLevel: activeTribeMonsterState ? activeTribeMonsterState.level : seaMonsterLevel,
-    sharedMonster: activeTribeMonsterState,
-    portDestroyed,
-    tribeId,
-    isTribeRaid: false,
-    hasTribe: Boolean((tribeId || '').trim()),
-    onSoloAttackPerformed: handleSoloMonsterAttackPerformed,
-    canAttackMonsterToday: () => {
-      const cooldown = getMonsterDailyCooldownRemaining();
-      if (cooldown) {
-        showToast(
-          `⏳ وحش الأعماق يمكن مهاجمته مرة واحدة فقط في اليوم! (المتبقي: ${cooldown.hours} ساعة و ${cooldown.mins} دقيقة)`,
-          'warning'
-        );
-        return false;
-      }
-      return true;
-    },
-    showToast,
-    onWeaponConsumed: ({ nextWeapons }) => {
-      weaponsRef.current = nextWeapons;
-      if (lastDbData.current) {
-        lastDbData.current = {
-          ...lastDbData.current,
-          weapons: nextWeapons,
-        };
-      }
-      const uid = auth.currentUser?.uid;
-      if (uid && isLoadedFromFirebase.current && !isDeletingAccount.current && !isSessionTerminated.current) {
-        void runSerializedUserDocOp(uid, () =>
-          upsertUserDoc(uid, { weapons: nextWeapons }, { mustExist: true })
-        ).catch((err) => {
-          console.error('[Supabase DeepSeaMonster Weapon Consume Save Error]:', err);
-        });
-      }
-    },
-    onMonsterWeaponContribution: ({ weaponKey, weaponName, damage, pointsEarned, isKill }) => {
-      const activeTribeId = (tribeIdRef.current || '').trim();
-      const attackerUid = auth.currentUser?.uid || '';
-      if (!activeTribeId || !attackerUid || pointsEarned <= 0) return;
-
-      const attackerName = getEffectiveUsername() || username || 'قبطان';
-      const nowIso = new Date().toISOString();
-
-      setRealPlayers((prev) =>
-        prev.map((p) => {
-          const pId = p.userId || p.id;
-          if (pId === attackerUid) {
-            const cur = Math.max(0, Number(p.tribeDonations ?? p.donations ?? 0) || 0);
-            return { ...p, tribeDonations: cur + pointsEarned };
-          }
-          return p;
-        })
-      );
-
-      setTribes((prev) =>
-        prev.map((t) => {
-          if (t.id !== activeTribeId) return t;
-          const { nextMonster } = applyMonsterAttackToState({
-            rawMonster: t.monster,
-            attackerId: attackerUid,
-            attackerName,
-            attackerAvatar: avatar,
-            weaponKey,
-            weaponLabel: weaponName,
-            damage,
-            pointsEarned,
-            applyHpDamage: true,
-            isKillOverride: isKill,
-          });
-          const curDonations = Math.max(0, Number(t.donations) || 0);
-          return {
-            ...t,
-            donations: curDonations + pointsEarned,
-            monster: nextMonster,
-            lastUpdated: nowIso,
-          };
-        })
-      );
-
-      void runSerializedUserDocOp(attackerUid, () =>
-        upsertUserDoc(attackerUid, {}, { increments: { tribeDonations: pointsEarned } })
-      ).catch((err) => {
-        console.error('[Supabase User Monster Tribe Contribution Error]:', err);
-      });
-
-      harborMonsterContribQueueRef.current = harborMonsterContribQueueRef.current
-        .then(async () => {
-          const updatedTribe = await recordTribeMonsterContributionInDb({
-            tribeId: activeTribeId,
-            attackerId: attackerUid,
-            attackerName,
-            attackerAvatar: avatar,
-            weaponKey,
-            weaponLabel: weaponName,
-            damage,
-            pointsEarned,
-            applyHpDamage: true,
-            isKillOverride: isKill,
-          });
-          if (updatedTribe) {
-            setTribes((prev) => prev.map((t) => (t.id === activeTribeId ? updatedTribe : t)));
-          }
-        })
-        .catch((err) => {
-          console.error('[Supabase Tribe Monster Contribution Error]:', err);
-        });
-    },
-    onMonsterStrike: (strike) => {
-      // Solo harbor battle: monster attacks local player only (no tribe broadcast)
-    },
-    onMonsterDefeated: (defeatedLvl, rewards, didKillLocally) => {
-      handleSoloMonsterAttackPerformed();
-
-      if (rewards.exp > 0) {
-        setExp((prev) => prev + rewards.exp);
-      }
-      setSeaMonsterLevel(defeatedLvl + 1);
-
-      // Alternating solo reward rule based on defeat count / days:
-      // Day 1 (odd defeats count starting at 0): golden_hunter x1
-      // Day 2 (even defeats count): luck_pirate x2
-      const defeatsCount = activeTribeMonsterState?.defeatsCount || (defeatedLvl - 1);
-      const isOddDay = defeatsCount % 2 === 0; // 0th defeat = day 1 (odd)
-      const crewKey = isOddDay ? 'golden_hunter' : 'luck_pirate';
-      const crewQty = isOddDay ? 1 : 2;
-      const crewNameAr = isOddDay ? 'صياد ذهبي (Golden Hunter) ×1' : 'حظ (Luck Pirate) ×2';
-
-      setCrewInventory((prev: Record<string, number>) => {
-        const cur = prev[crewKey] || 0;
-        return {
-          ...prev,
-          [crewKey]: cur + crewQty,
-        };
-      });
-
-      showToast(
-        `🏆 قضيت على وحش الأعماق (المستوى ${defeatedLvl}) منفردًا! ربحت جائزة اليوم: ${crewNameAr}!`,
-        'success'
-      );
-      sendSecureChatMessage(
-        'وحش الأعماق 🌊',
-        '🏆',
-        `🏆 أسقط القبطان @${username} وحش الأعماق الأسطوري (المستوى ${defeatedLvl}) وحصل على مكافأة ${crewNameAr}!`
-      );
-
-      if (auth.currentUser) {
-        const uid = auth.currentUser.uid;
-        const curInventory = crewInventoryRef.current || crewInventory || {};
-        const nextCrewInventory = {
-          ...curInventory,
-          [crewKey]: (curInventory[crewKey] || 0) + crewQty,
-        };
-        crewInventoryRef.current = nextCrewInventory;
-
-        void runSerializedUserDocOp(uid, () =>
-          upsertUserDoc(uid, {
-            crewInventory: nextCrewInventory,
-          }, {
-            increments: {
-              exp: rewards.exp,
-            },
-          })
-        ).catch((err) => {
-          console.error('[Supabase DeepSeaMonster Victory Save Error]:', err);
-        });
-      }
-    },
-    onAllShipsDestroyed: () => {
-      showToast('💀 دمر وحش الأعماق جميع سفن أسطولك واختفى! عد للميناء لإصلاحها.', 'error');
-    },
-  });
-
   const sunSparklesList = [
     { id: 1, left: '55%', top: '35%', size: '6px', delay: '0s', dur: '3s' },
     { id: 2, left: '52%', top: '38%', size: '8px', delay: '0.5s', dur: '4s' },
@@ -4407,8 +4164,7 @@ export default function App() {
     const primitives = [
       'username', 'avatar', 'server', 'pirateClass', 'gold', 'gems', 'exp',
       'redGems', 'fishStorageLevel', 'shipTowerLevel', 'portDestroyed',
-      'activeAd', 'tribeId', 'tribeName', 'bgTheme', 'profileTheme',
-      'lastSoloMonsterAttackAt', 'lastMonsterAttackAt'
+      'activeAd', 'tribeId', 'tribeName', 'bgTheme', 'profileTheme'
     ];
     for (const key of primitives) {
       const valA = a[key];
@@ -4482,8 +4238,6 @@ export default function App() {
       ...(activeTribeSnapshot ? { tribeSnapshot: activeTribeSnapshot } : {}),
       bgTheme,
       profileTheme,
-      lastSoloMonsterAttackAt: Math.max(lastSoloMonsterAttackAt || 0, lastSoloMonsterAttackAtRef.current || 0, lastMonsterAttackAtRef.current || 0),
-      lastMonsterAttackAt: Math.max(lastSoloMonsterAttackAt || 0, lastSoloMonsterAttackAtRef.current || 0, lastMonsterAttackAtRef.current || 0),
       lastTribeMonsterByTribe: lastTribeMonsterByTribeRef.current,
       processedHarborEventIds: Array.from(processedHarborEventIdsRef.current).slice(-120),
       lastActiveTime: lastActiveTimeRef.current || Date.now(),
@@ -4764,20 +4518,6 @@ export default function App() {
       setTribeName(data.tribeName);
     } else if (isInitial) {
       setTribeName('');
-    }
-
-    const syncedMonsterAttackAt = Math.max(
-      typeof data.lastMonsterAttackAt === 'number' ? data.lastMonsterAttackAt : 0,
-      typeof data.lastSoloMonsterAttackAt === 'number' ? data.lastSoloMonsterAttackAt : 0
-    );
-    if (syncedMonsterAttackAt > 0) {
-      lastSoloMonsterAttackAtRef.current = syncedMonsterAttackAt;
-      lastMonsterAttackAtRef.current = syncedMonsterAttackAt;
-      setLastSoloMonsterAttackAt(syncedMonsterAttackAt);
-    } else if (isInitial) {
-      lastSoloMonsterAttackAtRef.current = 0;
-      lastMonsterAttackAtRef.current = 0;
-      setLastSoloMonsterAttackAt(0);
     }
 
     if (data.lastTribeMonsterByTribe && typeof data.lastTribeMonsterByTribe === 'object' && !Array.isArray(data.lastTribeMonsterByTribe)) {
@@ -5339,7 +5079,7 @@ export default function App() {
     fishStorageLevel, fishStorageUpgrade, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
     attackLogs, supportGifts, fishInventory, discoveredFish, weapons, crewServices,
     crewInventory, crewExpirations, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
-    tribeId, tribeName, tribes, bgTheme, profileTheme, lastSoloMonsterAttackAt,
+    tribeId, tribeName, tribes, bgTheme, profileTheme,
     language, showDeathBanners, showAttackNotifications, showChestNotifications,
     showPopupAlerts, disableAnimatedBackground, powerSaver, showSoundTones,
     customizeIconFunctions, showRelatedAlerts, disableQuickChat, powerSaverLogin,
@@ -5451,7 +5191,7 @@ export default function App() {
     fishStorageLevel, fishStorageUpgrade, shipTowerLevel, shipTowerUpgrade, ships, crew, quests, battleReports,
     attackLogs, supportGifts, fishInventory, discoveredFish, weapons, crewServices,
     crewInventory, crewExpirations, shieldInventory, portDestroyed, activeAd, harborSign, friends, friendRequests,
-    tribeId, tribeName, tribes, bgTheme, profileTheme, lastSoloMonsterAttackAt,
+    tribeId, tribeName, tribes, bgTheme, profileTheme,
     language, showDeathBanners, showAttackNotifications, showChestNotifications,
     showPopupAlerts, disableAnimatedBackground, powerSaver, showSoundTones,
     customizeIconFunctions, showRelatedAlerts, disableQuickChat, powerSaverLogin,
@@ -6497,10 +6237,10 @@ export default function App() {
             showToast(`🚨 هجوم معادٍ! هاجم القبطان @${attackerName} ميناءك بـ ${wMeta.title}!`, 'error');
           } else if (ev.type === 'MONSTER_TRIBE_ATTACK') {
             const dmg = typeof ev.payload?.damage === 'number' && ev.payload.damage > 0 ? ev.payload.damage : 10000;
-            const monsterName = ev.payload?.monsterName || 'وحش الأعماق';
+            const monsterName = ev.payload?.monsterName || 'وحش القبيلة';
             const triggeredBy = ev.payload?.triggeredByName || '';
-            const attackerAvatar = ev.attackerAvatar || '🐙';
-            const attackerName = ev.attackerName || 'وحش الأعماق 🌊';
+            const attackerAvatar = ev.attackerAvatar || '🔱';
+            const attackerName = ev.attackerName || 'وحش القبيلة 🔱';
 
             const firstLivingIdx = workingShips.findIndex((s: any) => {
               if (s?.exists === false) return false;
@@ -6556,10 +6296,10 @@ export default function App() {
               time: nowTime,
               date: new Date().toISOString(),
               title: shipDestroyed
-                ? '🐙🔥 أغرق وحش الأعماق إحدى سفنك بهجوم القبيلة!'
-                : '🐙 هجوم انتقامي من وحش الأعماق على القبيلة!',
+                ? '🔱🔥 أغرق وحش القبيلة إحدى سفنك بهجوم القبيلة!'
+                : '🔱 هجوم انتقامي من وحش القبيلة على القبيلة!',
               log: [
-                `🐙 هاجم ${monsterName} جميع أعضاء القبيلة${triggeredBy ? ` رداً على هجوم القبطان @${triggeredBy}` : ''}!`,
+                `🔱 هاجم ${monsterName} جميع أعضاء القبيلة${triggeredBy ? ` رداً على هجوم القبطان @${triggeredBy}` : ''}!`,
                 firstLivingIdx >= 0
                   ? `💥 أصاب الوحش سفينتك (${hitShipName}) وألحق بها ضرر ${dmg.toLocaleString('en-US')} من الطاقة${shipDestroyed ? ' وتوقفت عن الإبحار!' : '!'}`
                   : '⚠️ استهدف الوحش ميناءك أثناء غياب سفن نشطة.',
@@ -6575,7 +6315,7 @@ export default function App() {
               attackerAvatar,
               attackerLevel: ev.payload?.monsterLevel || 1,
               time: nowTime,
-              title: 'هجوم وحش الأعماق على القبيلة 🐙',
+              title: 'هجوم وحش القبيلة على القبيلة 🔱',
               description: firstLivingIdx >= 0
                 ? `هاجم ${monsterName} جميع أعضاء القبيلة${triggeredBy ? ` بعد هجوم @${triggeredBy}` : ''} وألحق ضرر ${dmg.toLocaleString('en-US')} طاقة بسفينتك (${hitShipName})!`
                 : `هاجم ${monsterName} جميع أعضاء القبيلة${triggeredBy ? ` بعد هجوم @${triggeredBy}` : ''}!`,
@@ -6596,17 +6336,17 @@ export default function App() {
               attackerId: ev.attackerId || '',
               attackerName,
               attackerAvatar,
-              weaponTitle: 'هجوم وحش الأعماق على القبيلة',
-              weaponIcon: '🐙',
+              weaponTitle: 'هجوم وحش القبيلة على القبيلة',
+              weaponIcon: '🔱',
               summary: firstLivingIdx >= 0
                 ? `استهدف الوحش (${hitShipName}) بضرر -${dmg.toLocaleString('en-US')} طاقة!`
-                : 'هاجم وحش الأعماق جميع سفن أعضاء القبيلة!',
+                : 'هاجم وحش القبيلة جميع سفن أعضاء القبيلة!',
               damage: dmg,
               time: nowTime,
             });
 
             showToast(
-              `🐙 هاجم ${monsterName} جميع أعضاء القبيلة وأصاب سفينتك (${hitShipName}) بضرر -${dmg.toLocaleString('en-US')} طاقة!`,
+              `🔱 هاجم ${monsterName} جميع أعضاء القبيلة وأصاب سفينتك (${hitShipName}) بضرر -${dmg.toLocaleString('en-US')} طاقة!`,
               'error'
             );
           } else if (ev.type === 'MONSTER_TRIBE_RAID_START' || ev.type === 'MONSTER_TRIBE_RAID_VICTORY') {
@@ -6694,10 +6434,7 @@ export default function App() {
 
               const curTribeId = (tribeIdRef.current || '').trim();
               if (!lockedTribeId || !curTribeId || lockedTribeId === curTribeId) {
-                const lockMsg =
-                  reason === 'deep_sea_attack'
-                    ? `🌊 هاجم القبطان @${actorNameStr} وحش الأعماق! تم قفل وحش القبيلة على قبيلة [${lockedTribeName}] حتى الغد.`
-                    : `🔒 تم قفل وحش القبيلة على قبيلة [${lockedTribeName}] بعد القضاء عليه بواسطة @${actorNameStr} حتى الغد.`;
+                const lockMsg = `🔒 تم قفل وحش القبيلة على قبيلة [${lockedTribeName}] بعد القضاء عليه بواسطة @${actorNameStr} حتى الغد.`;
 
                 queueNotification({
                   id: 'tml_' + evId,
@@ -13064,22 +12801,6 @@ export default function App() {
                 );
               })}
 
-              {/* Live Deep Sea Monster Character Walking & Attacking Ships Inside Own Harbor */}
-              <DeepSeaMonsterMapSprite
-                isOpen={seaMonsterBattle.isOpen}
-                monsterLevel={seaMonsterBattle.monsterLevel}
-                monsterHp={seaMonsterBattle.monsterHp}
-                maxHp={seaMonsterBattle.maxHp}
-                monsterHpPct={seaMonsterBattle.monsterHpPct}
-                battleOutcome={seaMonsterBattle.battleOutcome}
-                monsterPos={seaMonsterBattle.monsterPos}
-                monsterFacing={seaMonsterBattle.monsterFacing}
-                monsterAction={seaMonsterBattle.monsterAction}
-                isMonsterShaking={seaMonsterBattle.isMonsterShaking}
-                monsterHitPopups={seaMonsterBattle.monsterHitPopups}
-                monsterStrike={seaMonsterBattle.monsterStrike}
-                isTribeRaid={false}
-              />
             </>
           )}
         </div>
@@ -13151,15 +12872,6 @@ export default function App() {
             />
           )}
         </div>
-      )}
-
-      {/* Live Falling Rockets & Bombs Impacting Directly Onto the Sea Monster */}
-      {seaMonsterBattle.isOpen && (
-        <DeepSeaMonsterWeaponsOverlay
-          weaponEffects={seaMonsterBattle.weaponEffects}
-          onDetonateEffect={seaMonsterBattle.handleDetonateWeaponEffect}
-          onRemoveEffect={seaMonsterBattle.handleRemoveWeaponEffect}
-        />
       )}
 
       {/* Solo Member Single-Ship Tribe Monster Harbor ("ميناء وحش القبيلة") */}
@@ -20265,47 +19977,58 @@ export default function App() {
           !portDestroyed &&
           !isAtomicBombActive &&
           !showAtomicExplosion &&
-          !isSeaMonsterBattleOpen
+          !isTribeMonsterSoloOpen
         }
         onOpenLeaderboard={() => setActiveTab('leaderboard')}
         onOpenChat={() => setActiveTab('chat')}
       />
 
-      {/* Floating Bottom-Right Sea Monster ("وحش الأعماق") Shortcut Icon on Own Harbor */}
+      {/* Floating Bottom-Right Tribe Monster ("وحش القبيلة") Shortcut Icon on Own Harbor */}
       {activeTab === 'harbor' &&
         !inspectedPlayerShipVisit &&
         !portDestroyed &&
         !isAtomicBombActive &&
         !showAtomicExplosion &&
-        !isSeaMonsterBattleOpen && (
+        !isTribeMonsterSoloOpen && (
           <button
             type="button"
             onClick={() => {
               const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
               if (!activeTribeId) {
-                showToast('⚠️ لا يمكن مواجهة أو مهاجمة وحش الأعماق إلا إذا كنت منضماً إلى قبيلة!', 'warning');
+                showToast('⚠️ لا يمكن مواجهة وحش القبيلة إلا إذا كنت منضماً إلى قبيلة!', 'warning');
                 return;
               }
-              const cooldown = getMonsterDailyCooldownRemaining();
-              if (cooldown) {
+              const tribeCooldown = getTribeMonsterRaidCooldownRemaining(activeTribeId);
+              if (tribeCooldown) {
                 showToast(
-                  `⏳ وحش الأعماق يمكن مهاجمته مرة واحدة فقط في اليوم! (المتبقي: ${cooldown.hours} ساعة و ${cooldown.mins} دقيقة)`,
+                  `🔒 وحش القبيلة مقفل حالياً على قبيلتك [${tribeCooldown.tribeName}]${tribeCooldown.leaderName ? ` (آخر مواجهة: @${tribeCooldown.leaderName})` : ''}! المتبقي: ${tribeCooldown.hours} ساعة و ${tribeCooldown.mins} دقيقة`,
                   'warning'
                 );
                 return;
               }
-              const hasLivingShip = shipsRef.current.some(
-                (s) => s?.exists !== false && (typeof s.heart !== 'number' || s.heart > 0)
-              );
-              if (!hasLivingShip) {
-                showToast('⚠️ جميع سفن أسطولك مدمرة حالياً! قم بإصلاحها أولاً لمواجهة وحش الأعماق.', 'error');
+              if (portDestroyed) {
+                showToast('⚠️ ميناؤك مدمر حالياً! أعد إعمار الميناء أولاً.', 'error');
                 return;
               }
-              isSoloMonsterBattleRef.current = true;
-              setIsSeaMonsterBattleOpen(true);
+              const livingShips = (shipsRef.current || ships || [])
+                .filter((s) => s && s.exists !== false)
+                .map((s) => {
+                  const norm = normalizeShipEnergyToCargo(s, false);
+                  const maxH = getShipMaxHeart(norm);
+                  const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
+                  return { id: norm.id, curH };
+                })
+                .filter((s) => s.curH > 0)
+                .sort((a, b) => b.curH - a.curH);
+
+              if (livingShips.length === 0) {
+                showToast('⚠️ جميع سفنك مدمرة حالياً! قم بإصلاح سفينة واحدة على الأقل لمواجهة وحش القبيلة.', 'warning');
+                return;
+              }
+              handleStartTribeMonsterSoloHarbor(livingShips[0].id);
             }}
-            title="وحش الأعماق"
-            aria-label="وحش الأعماق"
+            title="وحش القبيلة"
+            aria-label="وحش القبيلة"
             className="transition-transform duration-200 hover:scale-105 active:scale-95"
             style={{
               position: 'fixed',
@@ -20325,8 +20048,8 @@ export default function App() {
             }}
           >
             <img
-              src="/assets/aistudio/IMG-20261204-WA0006_6d62ba68.jpg"
-              alt="وحش الأعماق"
+              src={tribeMonsterIconImg}
+              alt="وحش القبيلة"
               width={176}
               height={176}
               loading="eager"
@@ -20342,26 +20065,6 @@ export default function App() {
             />
           </button>
         )}
-
-      {/* Live Deep Sea Monster Battle Compact HUD & Weapon Arsenal */}
-      <DeepSeaMonsterHud
-        isOpen={seaMonsterBattle.isOpen}
-        onClose={seaMonsterBattle.onClose}
-        monsterLevel={seaMonsterBattle.monsterLevel}
-        monsterHp={seaMonsterBattle.monsterHp}
-        maxHp={seaMonsterBattle.maxHp}
-        monsterHpPct={seaMonsterBattle.monsterHpPct}
-        battleOutcome={seaMonsterBattle.battleOutcome}
-        showOutcomeModal={seaMonsterBattle.showOutcomeModal}
-        monsterStrike={seaMonsterBattle.monsterStrike}
-        lastRewards={seaMonsterBattle.lastRewards}
-        weapons={seaMonsterBattle.weapons}
-        onFireWeapon={seaMonsterBattle.handleFireWeapon}
-        hasTribe={seaMonsterBattle.hasTribe}
-        sessionTribePoints={seaMonsterBattle.sessionTribePoints}
-        playerAttackCount={seaMonsterBattle.playerAttackCount}
-        isTribeRaid={false}
-      />
 
       <ProfileAvatarModal
         isOpen={showProfileAvatarModal}

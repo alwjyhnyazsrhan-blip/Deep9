@@ -708,7 +708,7 @@ export default function PirateShop({
           {/* Toggle Eye Button to Hide/Show Cards & View Full Monster Art */}
           <button
             onClick={() => setHideCards(prev => !prev)}
-            title={hideCards ? "إظهار البطاقات والقوائم" : "إخفاء البطاقات لرؤية وحش الأعماق بالكامل"}
+            title={hideCards ? "إظهار البطاقات والقوائم" : "إخفاء البطاقات لرؤية المشهد بالكامل"}
             style={{
               height: '38px',
               padding: '0 14px',

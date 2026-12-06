@@ -1097,7 +1097,7 @@ export default function TribeView({
     const officialTribe = {
       id: 'official_depth_kings',
       name: 'ملوك الأعماق',
-      description: 'قبيلة ملوك الأعماق الرسمية • تعاونوا لصيد وحش الأعماق ورفع القوة',
+      description: 'قبيلة ملوك الأعماق الرسمية • تعاونوا لصيد وحش القبيلة ورفع القوة',
       emblem: '👑',
       leaderId: 'official',
       leaderName: 'ملوك الأعماق',
@@ -3478,7 +3478,7 @@ export default function TribeView({
                 </div>
               )}
 
-            {/* Sub-Tab: وحش الأعماق */}
+            {/* Sub-Tab: وحش القبيلة */}
             {manageTab === 'monster' && (
               <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 {/* Boss Arena Card */}
@@ -3505,9 +3505,7 @@ export default function TribeView({
                         onClick={() => {
                           if (activeTribeMonsterLock) {
                             const reasonNotice =
-                              activeTribeMonsterLock.reason === 'deep_sea_attack'
-                                ? ` (سبب القفل: مهاجمة وحش الأعماق بواسطة @${activeTribeMonsterLock.leaderName || 'أحد الأعضاء'})`
-                                : activeTribeMonsterLock.leaderName
+                              activeTribeMonsterLock.leaderName
                                 ? ` (آخر مواجهة: @${activeTribeMonsterLock.leaderName})`
                                 : '';
                             showToast?.(
@@ -3616,9 +3614,7 @@ export default function TribeView({
                     >
                       <span>
                         🔒 وحش القبيلة مقفل على قبيلتك الآن
-                        {activeTribeMonsterLock.reason === 'deep_sea_attack'
-                          ? ` • سبب القفل: مهاجمة وحش الأعماق بواسطة @${activeTribeMonsterLock.leaderName || 'أحد الأعضاء'}`
-                          : activeTribeMonsterLock.leaderName ? ` • آخر مواجهة: @${activeTribeMonsterLock.leaderName}` : ''}
+                        {activeTribeMonsterLock.leaderName ? ` • آخر مواجهة: @${activeTribeMonsterLock.leaderName}` : ''}
                       </span>
                       <span style={{ color: '#fde047', fontSize: '23px', fontVariantNumeric: 'tabular-nums' }}>
                         ⏳ المتبقي: {activeTribeMonsterLock.hours} ساعة و {activeTribeMonsterLock.mins} دقيقة
@@ -3640,9 +3636,7 @@ export default function TribeView({
                       onClick={() => {
                         if (activeTribeMonsterLock) {
                           const reasonNotice =
-                            activeTribeMonsterLock.reason === 'deep_sea_attack'
-                              ? ` (سبب القفل: مهاجمة وحش الأعماق بواسطة @${activeTribeMonsterLock.leaderName || 'أحد الأعضاء'})`
-                              : activeTribeMonsterLock.leaderName
+                            activeTribeMonsterLock.leaderName
                               ? ` (آخر مواجهة: @${activeTribeMonsterLock.leaderName})`
                               : '';
                           showToast?.(

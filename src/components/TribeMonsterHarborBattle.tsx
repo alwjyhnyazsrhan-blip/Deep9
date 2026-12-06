@@ -7,7 +7,10 @@ import {
   LUCK_PIRATE_ICON,
   normalizeShipEnergyToCargo,
   WEAPON_ATOMIC_BOMB_ICON,
+  WEAPON_LARGE_MISSILE_ICON,
   WEAPON_MEDIA_BOMB_ICON,
+  WEAPON_MEDIUM_MISSILE_ICON,
+  WEAPON_SMALL_MISSILE_ICON,
 } from '../data';
 import {
   playAtomicBombDropSound,
@@ -28,15 +31,6 @@ import {
   useMonsterCutoutUrl,
 } from '../utils/transparentSprite';
 import { MONSTER_WEAPON_CONTRIBUTION_POINTS } from '../utils/tribeProgression';
-import {
-  getMonsterWeaponQty,
-  MONSTER_WEAPON_OPTIONS,
-  MonsterActionState,
-  MonsterHitPopup,
-  MonsterWeaponKey,
-  MonsterWeaponOption,
-  MonsterWeaponVisualEffect,
-} from './DeepSeaMonsterBattle';
 import { AtomicBombExplosion } from './AtomicBombExplosion';
 import { LargeRocketExplosion } from './LargeRocketExplosion';
 import { MediumRocketExplosion } from './MediumRocketExplosion';
@@ -44,6 +38,110 @@ import { AdBombStrike, FlyingNavalMissile } from './NavalRocketEffects';
 import { RealisticBurnEffect } from './RealisticBurnEffect';
 import ShipImage from './ShipImage';
 import { SmallRocketExplosion } from './SmallRocketExplosion';
+
+export type MonsterWeaponKey = 'smallRocket' | 'mediumRocket' | 'largeRocket' | 'adBomb' | 'atomicBomb';
+export type MonsterActionState = 'idle' | 'walking' | 'windup' | 'strike' | 'dying';
+
+export interface MonsterWeaponOption {
+  key: MonsterWeaponKey;
+  legacyKey: string;
+  name: string;
+  damage: number;
+  icon: string;
+  accent: string;
+  border: string;
+  bgGradient: string;
+  flightMs: number;
+}
+
+export const MONSTER_WEAPON_OPTIONS: MonsterWeaponOption[] = [
+  {
+    key: 'smallRocket',
+    legacyKey: 'small_missile',
+    name: 'صاروخ صغير',
+    damage: 1000,
+    icon: WEAPON_SMALL_MISSILE_ICON,
+    accent: '#fb923c',
+    border: '#f97316',
+    bgGradient: 'linear-gradient(180deg, rgba(124, 45, 18, 0.94) 0%, rgba(41, 15, 7, 0.97) 100%)',
+    flightMs: 750,
+  },
+  {
+    key: 'mediumRocket',
+    legacyKey: 'medium_missile',
+    name: 'صاروخ متوسط',
+    damage: 5000,
+    icon: WEAPON_MEDIUM_MISSILE_ICON,
+    accent: '#fde047',
+    border: '#eab308',
+    bgGradient: 'linear-gradient(180deg, rgba(113, 63, 18, 0.94) 0%, rgba(42, 22, 6, 0.97) 100%)',
+    flightMs: 900,
+  },
+  {
+    key: 'largeRocket',
+    legacyKey: 'large_missile',
+    name: 'صاروخ كبير',
+    damage: 10000,
+    icon: WEAPON_LARGE_MISSILE_ICON,
+    accent: '#38bdf8',
+    border: '#0ea5e9',
+    bgGradient: 'linear-gradient(180deg, rgba(12, 74, 110, 0.94) 0%, rgba(7, 30, 52, 0.97) 100%)',
+    flightMs: 1200,
+  },
+  {
+    key: 'adBomb',
+    legacyKey: 'emp_bomb',
+    name: 'رسالة التفجير',
+    damage: 45000,
+    icon: WEAPON_MEDIA_BOMB_ICON,
+    accent: '#4ade80',
+    border: '#22c55e',
+    bgGradient: 'linear-gradient(180deg, rgba(20, 83, 45, 0.94) 0%, rgba(7, 34, 18, 0.97) 100%)',
+    flightMs: 850,
+  },
+  {
+    key: 'atomicBomb',
+    legacyKey: 'nuke_bomb',
+    name: 'الموت الأسود',
+    damage: 70000,
+    icon: WEAPON_ATOMIC_BOMB_ICON,
+    accent: '#f87171',
+    border: '#ef4444',
+    bgGradient: 'linear-gradient(180deg, rgba(127, 29, 29, 0.94) 0%, rgba(45, 10, 10, 0.97) 100%)',
+    flightMs: 1350,
+  },
+];
+
+export interface MonsterWeaponVisualEffect {
+  id: number;
+  weaponKey: MonsterWeaponKey;
+  phase: 'flying' | 'impact';
+  targetX: string;
+  targetY: string;
+  surfaceY: string;
+  damage: number;
+  accent: string;
+}
+
+export interface MonsterHitPopup {
+  id: number;
+  damage: number;
+  accent: string;
+  offsetX: number;
+}
+
+export const getMonsterWeaponQty = (
+  weapons: Record<string, number> | undefined | null,
+  key: MonsterWeaponKey,
+  legacyKey: string
+): number => {
+  if (!weapons) return 0;
+  const primary = Number(weapons[key]);
+  const legacy = Number(weapons[legacyKey]);
+  if (Number.isFinite(primary) && primary > 0) return primary;
+  if (Number.isFinite(legacy) && legacy > 0) return legacy;
+  return Number.isFinite(primary) ? Math.max(0, primary) : Number.isFinite(legacy) ? Math.max(0, legacy) : 0;
+};
 
 export const TRIBE_MONSTER_HARBOR_BG_SRC = '/assets/aistudio/IMG-20261205-WA0017_19227ee4.jpg';
 const TRIBE_MONSTER_SPRITE_SRC = '/assets/aistudio/IMG-20261205-WA0016_a3267eb3.jpg';

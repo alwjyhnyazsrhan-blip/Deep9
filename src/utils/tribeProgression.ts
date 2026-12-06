@@ -201,7 +201,7 @@ export interface TribeMonsterState {
 }
 
 const MONSTER_ROSTER: Array<{ name: string; icon: string }> = [
-  { name: 'وحش الأعماق', icon: '🐙' },
+  { name: 'وحش القبيلة', icon: '🔱' },
 ];
 
 const emptyWeaponCounts = (): TribeMonsterWeaponCounts => ({
