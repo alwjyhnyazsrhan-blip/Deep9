@@ -623,27 +623,16 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
             return;
           }
 
-          // Phase 3: Spring/recoil back into the sea guard stance for the next pounce
+          // Wait half a second (500ms) before starting the next strike cycle
           cycleTimer = window.setTimeout(() => {
             if (cancelled || battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
-            setMonsterAction('recoil');
-            const guardX = 72;
-            const guardY = 60;
-            monsterPosRef.current = { x: guardX, y: guardY };
-            setMonsterPos({ x: guardX, y: guardY });
-            playWaterPlungeSound();
-
-            cycleTimer = window.setTimeout(() => {
-              if (cancelled || battleOutcomeRef.current !== 'active') return;
-              setMonsterAction('idle');
-              cycleTimer = window.setTimeout(runMonsterStrikeCycle, 950);
-            }, 480);
-          }, 280);
-        }, 230);
-      }, 420);
+            runMonsterStrikeCycle();
+          }, 500);
+        }, 220);
+      }, 250);
     };
 
-    cycleTimer = window.setTimeout(runMonsterStrikeCycle, 650);
+    cycleTimer = window.setTimeout(runMonsterStrikeCycle, 250);
 
     return () => {
       cancelled = true;
