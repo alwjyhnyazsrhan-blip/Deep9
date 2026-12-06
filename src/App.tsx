@@ -5819,33 +5819,8 @@ export default function App() {
   const processRawPlayersList = useCallback((playerList: any[]) => {
     if (!currentUser) return;
 
-    const fallbackTribesMap = new Map<string, any>();
-    for (const p of playerList) {
-      if (p.tribeSnapshot && typeof p.tribeSnapshot === 'object' && p.tribeSnapshot.id) {
-        const existingT = fallbackTribesMap.get(p.tribeSnapshot.id);
-        if (!existingT || (p.tribeSnapshot.power || 0) >= (existingT.power || 0)) {
-          fallbackTribesMap.set(p.tribeSnapshot.id, p.tribeSnapshot);
-        }
-      }
-    }
+    // Fallback tribes harvesting removed per strict Supabase-only requirement
 
-    if (fallbackTribesMap.size > 0) {
-      setTribes(prev => {
-        const map = new Map<string, any>();
-        prev.forEach(t => map.set(t.id, t));
-        let changed = false;
-        fallbackTribesMap.forEach((snapT, tid) => {
-          const cur = map.get(tid);
-          const snapUpdated = String(snapT.lastUpdated || '');
-          const curUpdated = String(cur?.lastUpdated || '');
-          if (!cur || (snapT.power || 0) > (cur.power || 0) || snapUpdated > curUpdated) {
-            map.set(tid, snapT);
-            changed = true;
-          }
-        });
-        return changed ? Array.from(map.values()) : prev;
-      });
-    }
 
     const aliasMap: Record<string, string> = {};
     const supersededUids = new Set<string>();
