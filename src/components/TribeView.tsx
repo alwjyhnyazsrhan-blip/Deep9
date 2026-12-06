@@ -1082,55 +1082,7 @@ export default function TribeView({
     }
   }, [hasJoinedTribe, initialManageTab]);
 
-  // Ensure default official tribe exists in Supabase directory if missing (runs once per mount / user change)
-  const hasSeededOfficialRef = useRef(false);
-  useEffect(() => {
-    if (hasSeededOfficialRef.current) return;
-    const officialExists = tribes.some((t) => t.name === 'ملوك الأعماق' || t.id === 'official_depth_kings');
-    if (officialExists) {
-      hasSeededOfficialRef.current = true;
-      return;
-    }
-    hasSeededOfficialRef.current = true;
 
-    const realCreatedAt = new Date().toISOString();
-    const officialTribe = {
-      id: 'official_depth_kings',
-      name: 'ملوك الأعماق',
-      description: 'قبيلة ملوك الأعماق الرسمية • تعاونوا لصيد وحش القبيلة ورفع القوة',
-      emblem: '👑',
-      leaderId: 'official',
-      leaderName: 'ملوك الأعماق',
-      level: 1,
-      power: 550,
-      donations: 550,
-      membersCount: 1,
-      maxMembers: getTribeMaxMembers(1),
-      members: [],
-      monster: createTribeMonster(1, 0),
-      lastUpdated: realCreatedAt,
-      createdAt: realCreatedAt,
-    };
-
-    if (setTribes) {
-      setTribes((prev) => {
-        if (prev.some((t) => t.id === officialTribe.id || t.name === 'ملوك الأعماق')) return prev;
-        return [officialTribe, ...prev];
-      });
-    }
-
-    if (currentUser?.uid) {
-      findTribeByName('ملوك الأعماق')
-        .then((existing) => {
-          if (!existing) {
-            return createTribeDoc(officialTribe);
-          }
-        })
-        .catch((err) => {
-          console.error('[Supabase TribeView Official Tribe Sync Error]:', err);
-        });
-    }
-  }, [currentUser?.uid, setTribes]);
 
   const currentTribe = useMemo(() => {
     if (!hasJoinedTribe) return null;

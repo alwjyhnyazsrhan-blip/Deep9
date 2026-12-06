@@ -54,6 +54,13 @@ create table if not exists harbor_events (
 alter table if exists users add column if not exists tribe_id text;
 alter table if exists users add column if not exists data jsonb default '{}'::jsonb;
 alter table if exists users add column if not exists updated_at timestamp with time zone default timezone('utc'::text, now());
+alter table if exists tribes add column if not exists id text;
+alter table if exists tribes add column if not exists name text;
+alter table if exists tribes add column if not exists leader_id text;
+alter table if exists tribes add column if not exists badge text;
+alter table if exists tribes add column if not exists description text;
+alter table if exists tribes add column if not exists members jsonb default '[]'::jsonb;
+alter table if exists tribes add column if not exists requests jsonb default '[]'::jsonb;
 alter table if exists tribes add column if not exists data jsonb default '{}'::jsonb;
 alter table if exists tribes add column if not exists updated_at timestamp with time zone default timezone('utc'::text, now());
 alter table if exists harbor_events add column if not exists created_at timestamp with time zone default timezone('utc'::text, now());
