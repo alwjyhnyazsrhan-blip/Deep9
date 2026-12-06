@@ -830,6 +830,8 @@ export default function App() {
   const lastTribeMonsterByTribeRef = useRef<Record<string, number>>({});
   const dispatchedCoopRewardKeysRef = useRef<Set<string>>(new Set());
   const [isTribeMonsterSoloOpen, setIsTribeMonsterSoloOpen] = useState<boolean>(false);
+  const isTribeMonsterSoloOpenRef = useRef<boolean>(false);
+  isTribeMonsterSoloOpenRef.current = isTribeMonsterSoloOpen;
   const [tribeMonsterSoloShipId, setTribeMonsterSoloShipId] = useState<string>('');
   const [inventoryInitialTab, setInventoryInitialTab] = useState<'crew' | 'weapons' | 'shields' | 'items'>('crew');
   const [inventoryTabTrigger, setInventoryTabTrigger] = useState<number>(0);
@@ -2114,6 +2116,7 @@ export default function App() {
       );
     }
 
+    setTribeMonsterAlert(null);
     setTribeMonsterSoloShipId(norm.id);
     setIsTribeMonsterSoloOpen(true);
     setOpenTribeMonsterOnEntry(false);
@@ -2186,11 +2189,6 @@ export default function App() {
           console.error('[Supabase Tribe Monster Battle Start Notify Error]:', err);
         });
       });
-
-      showToast(
-        `⚔️ بدأت مواجهة وحش القبيلة (م.${startLevel}) — تم إشعار جميع أعضاء قبيلة [${resolvedTribeName}]!`,
-        'info'
-      );
     }
 
     harborMonsterContribQueueRef.current = harborMonsterContribQueueRef.current
@@ -5672,6 +5670,8 @@ export default function App() {
 
       const myUid = String(auth.currentUser?.uid || currentUser?.uid || '').trim();
       if (myUid && params.starterId === myUid) return;
+
+      if (isTribeMonsterSoloOpenRef.current) return;
 
       const curTribeId = String(tribeIdRef.current || '').trim();
       if (params.tribeId && curTribeId && params.tribeId !== curTribeId) return;
@@ -21165,8 +21165,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Real-time Tribe Monster Confrontation Alert Banner for All Tribe Members */}
-      {tribeMonsterAlert && (
+      {/* Real-time Tribe Monster Confrontation Alert Banner for All Tribe Members (hidden inside battleground) */}
+      {!isTribeMonsterSoloOpen && tribeMonsterAlert && (
         <div
           style={{
             position: 'fixed',
