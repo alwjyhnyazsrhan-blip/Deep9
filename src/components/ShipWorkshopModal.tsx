@@ -72,7 +72,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
     >
       {/* Centered Modal Card matching the user's preferred layout */}
       <div 
-        className="relative w-full max-w-[760px] my-auto rounded-2xl overflow-hidden text-white"
+        className="relative w-full max-w-[800px] my-auto rounded-2xl overflow-hidden text-white"
         style={{
           background: 'linear-gradient(180deg, #050f1c 0%, #030812 100%)',
           border: '2.5px solid #0284c7',
@@ -81,7 +81,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
       >
         {/* ===================== HEADER BANNER ===================== */}
         {/* Exact aspect ratio 1206x245 with object-fill so letter 'و' and 'ورشة' are 100% intact and NEVER cut off */}
-        <div className="relative w-full aspect-[1206/245] max-h-[165px] overflow-hidden select-none bg-[#020b16]">
+        <div className="relative w-full aspect-[1206/245] max-h-[175px] overflow-hidden select-none bg-[#020b16]">
           <img 
             src="/assets/ship_workshop_header.jpg" 
             alt="ورشة ملوك الأعماق" 
@@ -99,7 +99,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
           <button 
             onClick={onClose}
             aria-label="إغلاق الورشة"
-            className="absolute top-2.5 left-2.5 w-9 h-9 rounded-full flex items-center justify-center text-white text-lg font-black bg-black/70 hover:bg-black/90 border border-white/50 hover:border-white transition-all shadow-lg z-20 cursor-pointer active:scale-95"
+            className="absolute top-2.5 left-2.5 w-10 h-10 rounded-full flex items-center justify-center text-white text-[20px] font-black bg-black/70 hover:bg-black/90 border border-white/50 hover:border-white transition-all shadow-lg z-20 cursor-pointer active:scale-95"
           >
             ✕
           </button>
@@ -107,9 +107,9 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
 
         {/* Fleet quick switcher (if user has multiple ships) */}
         {allShips.length > 1 && (
-          <div className="px-4 py-2.5 flex items-center flex-wrap gap-2 border-b border-cyan-800/60 bg-black/65">
-            <span className="text-xs sm:text-sm text-amber-300 font-black whitespace-nowrap flex items-center gap-1.5">
-              <span className="text-base">⛵</span>
+          <div className="px-4 py-3 flex items-center flex-wrap gap-2.5 border-b border-cyan-800/60 bg-black/65">
+            <span className="text-[14px] sm:text-[16px] text-amber-300 font-black whitespace-nowrap flex items-center gap-1.5">
+              <span className="text-[18px]">⛵</span>
               <span>السفينة النشطة:</span>
             </span>
             {allShips.map((s, idx) => {
@@ -124,7 +124,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                 <button
                   key={s.id}
                   onClick={() => handleSelectShip(s)}
-                  className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-black transition-all whitespace-nowrap flex items-center gap-2 border cursor-pointer shadow-sm ${
+                  className={`px-3.5 py-2 rounded-lg text-[14px] sm:text-[16px] font-black transition-all whitespace-nowrap flex items-center gap-2 border cursor-pointer shadow-sm ${
                     isSelected
                       ? 'bg-gradient-to-r from-amber-500 to-amber-600 border-yellow-200 text-slate-950 shadow-amber-500/40 font-black'
                       : 'bg-slate-900/90 border-slate-600 text-slate-100 hover:border-amber-400 hover:text-white'
@@ -132,9 +132,9 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                 >
                   <span>{shipLabel}</span>
                   {isDamaged ? (
-                    <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse border border-white" title="متضررة" />
+                    <span className="w-3 h-3 rounded-full bg-red-500 animate-pulse border border-white" title="متضررة" />
                   ) : (
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 border border-white" title="جاهزة" />
+                    <span className="w-3 h-3 rounded-full bg-emerald-400 border border-white" title="جاهزة" />
                   )}
                 </button>
               );
@@ -143,7 +143,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
         )}
 
         {/* ===================== BODY CONTENT ===================== */}
-        <div className="p-3.5 sm:p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-4">
 
           {/* Ship Status & Health Card */}
           <div 
@@ -160,19 +160,19 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               {/* Left side (in RTL): Badge + HP percentage and ratio */}
               <div className="flex flex-col items-start gap-1.5">
                 {hasDamage ? (
-                  <div className="flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs sm:text-sm font-black bg-[#16a34a] text-white border border-[#4ade80] shadow-md shadow-green-500/30">
-                    <span className="text-amber-300 text-sm">⚠️</span>
+                  <div className="flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[13.5px] sm:text-[15.5px] font-black bg-[#16a34a] text-white border border-[#4ade80] shadow-md shadow-green-500/30">
+                    <span className="text-amber-300 text-[15.5px]">⚠️</span>
                     <span>عندك ضرر</span>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs sm:text-sm font-black bg-emerald-950/90 text-emerald-300 border border-emerald-500/60">
+                  <div className="flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[13.5px] sm:text-[15.5px] font-black bg-emerald-950/90 text-emerald-300 border border-emerald-500/60">
                     <span>✅ جاهزة للإبحار</span>
                   </div>
                 )}
 
                 {/* Durability (Ship Energy) ratio text */}
                 <div 
-                  className="text-amber-400 font-black text-lg sm:text-xl tracking-wide mt-0.5" 
+                  className="text-amber-400 font-black text-[20px] sm:text-[22px] tracking-wide mt-0.5" 
                   style={{ textShadow: '0 0 12px rgba(251, 191, 36, 0.65)' }}
                 >
                   {curH.toLocaleString()} / {maxH.toLocaleString()} ({healthPct}%)
@@ -182,24 +182,24 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               {/* Right side (in RTL): Ship Name + قوة التحمل + Boat render */}
               <div className="flex items-center gap-3.5">
                 <div className="text-right">
-                  <h4 className="text-amber-400 font-black text-xl sm:text-2xl tracking-wide drop-shadow-md leading-tight">
+                  <h4 className="text-amber-400 font-black text-[22px] sm:text-[26px] tracking-wide drop-shadow-md leading-tight">
                     {activeShip.name || 'قارب'}
                   </h4>
-                  <div className="text-slate-100 text-xs sm:text-sm font-bold mt-1">
+                  <div className="text-slate-100 text-[13.5px] sm:text-[15.5px] font-bold mt-1">
                     سعة التخزين (طاقة السفينة):
                   </div>
                 </div>
 
                 {/* Boat Silhouette / Render */}
-                <div className="w-24 h-16 sm:w-28 sm:h-20 flex-shrink-0 flex items-center justify-center overflow-hidden">
+                <div className="w-[106px] h-[70px] sm:w-[124px] sm:h-[88px] flex-shrink-0 flex items-center justify-center overflow-hidden">
                   {activeShip.level && activeShip.level > 0 ? (
-                    <ShipImage level={activeShip.level} width={100} plain={true} fill={true} />
+                    <ShipImage level={activeShip.level} width={110} plain={true} fill={true} />
                   ) : (
                     <img 
                       src="/assets/workshop_boat_crop.png" 
                       alt={activeShip.name}
-                      width={100}
-                      height={74}
+                      width={110}
+                      height={82}
                       loading="eager"
                       decoding="async"
                       className="max-w-full max-h-full object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.9)]"
@@ -214,7 +214,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
             </div>
 
             {/* Glowing HP Progress Bar with neon cap */}
-            <div className="relative w-full h-4 bg-[#030712] rounded-full overflow-visible border border-[#0284c7]/90 p-[1.5px] shadow-inner">
+            <div className="relative w-full h-[18px] bg-[#030712] rounded-full overflow-visible border border-[#0284c7]/90 p-[1.5px] shadow-inner">
               <div 
                 className="h-full rounded-full transition-all duration-500 relative flex items-center justify-end"
                 style={{
@@ -226,7 +226,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                 {/* Glowing orange/gold end cap */}
                 {healthPct > 0 && (
                   <span 
-                    className="w-3.5 h-3.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 shadow-[0_0_10px_#f97316] absolute -left-1"
+                    className="w-4 h-4 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 shadow-[0_0_10px_#f97316] absolute -left-1"
                     style={{ transform: 'translateX(-50%)' }}
                   />
                 )}
@@ -235,8 +235,8 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
           </div>
 
           {/* Section Title */}
-          <div className="flex items-center justify-start gap-2 pt-0.5 text-slate-100 font-black text-base sm:text-lg">
-            <span className="text-xl">📦</span>
+          <div className="flex items-center justify-start gap-2 pt-0.5 text-slate-100 font-black text-[18px] sm:text-[20px]">
+            <span className="text-[22px]">📦</span>
             <span className="text-amber-300">متوفر في ورشة ملوك الأعماق:</span>
           </div>
 
@@ -246,7 +246,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
             
             {/* CARD 1: مُصْلِح صغِير (Top Right in RTL) */}
             <div 
-              className="rounded-2xl p-4 flex items-center justify-between gap-3 min-h-[140px]"
+              className="rounded-2xl p-4 flex items-center justify-between gap-3 min-h-[148px]"
               style={{
                 background: 'linear-gradient(180deg, #091a2e 0%, #040c17 100%)',
                 border: '2px solid #0284c7',
@@ -256,10 +256,10 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               {/* Left Column (in RTL): Title, HP value, and button */}
               <div className="flex-1 flex flex-col justify-between items-start h-full py-0.5">
                 <div>
-                  <h5 className="text-amber-400 font-black text-base sm:text-lg leading-tight">
+                  <h5 className="text-amber-400 font-black text-[18px] sm:text-[20px] leading-tight">
                     مُصْلِح صغِير
                   </h5>
-                  <div className="text-cyan-300 font-bold text-xs sm:text-sm mt-1">
+                  <div className="text-cyan-300 font-bold text-[13.5px] sm:text-[15.5px] mt-1">
                     (+25% طاقة)
                   </div>
                 </div>
@@ -267,7 +267,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                 <button
                   disabled={smallCount <= 0 || !hasDamage}
                   onClick={() => onRepair(activeShip.id, 'small')}
-                  className={`mt-3 px-5 py-1.5 rounded-lg font-black text-xs sm:text-sm transition-all shadow-md flex items-center justify-center cursor-pointer min-w-[96px] ${
+                  className={`mt-3 px-5 py-1.5 rounded-lg font-black text-[13.5px] sm:text-[15.5px] transition-all shadow-md flex items-center justify-center cursor-pointer min-w-[104px] ${
                     smallCount > 0 && hasDamage
                       ? 'bg-gradient-to-b from-[#22c55e] to-[#16a34a] hover:from-[#16a34a] hover:to-[#15803d] text-white border border-[#4ade80] shadow-green-600/40 active:scale-[0.98]'
                       : 'bg-gradient-to-b from-slate-700 to-slate-800 text-slate-300 border border-slate-500 cursor-not-allowed opacity-85'
@@ -278,13 +278,13 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               </div>
 
               {/* Right Column (in RTL): Character portrait + Level */}
-              <div className="flex flex-col items-center justify-center gap-1 min-w-[88px] sm:min-w-[96px]">
-                <div className="w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center overflow-visible">
+              <div className="flex flex-col items-center justify-center gap-1 min-w-[96px] sm:min-w-[106px]">
+                <div className="w-[88px] h-[88px] sm:w-[106px] sm:h-[106px] flex items-center justify-center overflow-visible">
                   <img 
                     src="/assets/mechanic_small_photo.png" 
                     alt="مُصْلِح صغِير"
-                    width={88}
-                    height={88}
+                    width={97}
+                    height={97}
                     loading="eager"
                     decoding="async"
                     className="max-w-full max-h-full object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]"
@@ -293,15 +293,15 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                     }}
                   />
                 </div>
-                <div className="text-xs sm:text-sm font-black text-cyan-300 whitespace-nowrap">
-                  ليفل <span className={smallCount > 0 ? "text-emerald-400 font-black text-sm sm:text-base" : "text-red-400 font-black text-sm sm:text-base"}>{smallCount}</span>
+                <div className="text-[13.5px] sm:text-[15.5px] font-black text-cyan-300 whitespace-nowrap">
+                  ليفل <span className={smallCount > 0 ? "text-emerald-400 font-black text-[15.5px] sm:text-[18px]" : "text-red-400 font-black text-[15.5px] sm:text-[18px]"}>{smallCount}</span>
                 </div>
               </div>
             </div>
 
             {/* CARD 2: مُصْلِح وسِيط (Top Left in RTL) */}
             <div 
-              className="rounded-2xl p-4 flex items-center justify-between gap-3 min-h-[140px]"
+              className="rounded-2xl p-4 flex items-center justify-between gap-3 min-h-[148px]"
               style={{
                 background: 'linear-gradient(180deg, #091a2e 0%, #040c17 100%)',
                 border: '2px solid #0284c7',
@@ -311,10 +311,10 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               {/* Left Column (in RTL): Title, HP value, and button */}
               <div className="flex-1 flex flex-col justify-between items-start h-full py-0.5">
                 <div>
-                  <h5 className="text-amber-400 font-black text-base sm:text-lg leading-tight">
+                  <h5 className="text-amber-400 font-black text-[18px] sm:text-[20px] leading-tight">
                     مُصْلِح وسِيط
                   </h5>
-                  <div className="text-cyan-300 font-bold text-xs sm:text-sm mt-1">
+                  <div className="text-cyan-300 font-bold text-[13.5px] sm:text-[15.5px] mt-1">
                     (+50% طاقة)
                   </div>
                 </div>
@@ -322,7 +322,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                 <button
                   disabled={mediumCount <= 0 || !hasDamage}
                   onClick={() => onRepair(activeShip.id, 'medium')}
-                  className={`mt-3 px-5 py-1.5 rounded-lg font-black text-xs sm:text-sm transition-all shadow-md flex items-center justify-center cursor-pointer min-w-[96px] ${
+                  className={`mt-3 px-5 py-1.5 rounded-lg font-black text-[13.5px] sm:text-[15.5px] transition-all shadow-md flex items-center justify-center cursor-pointer min-w-[104px] ${
                     mediumCount > 0 && hasDamage
                       ? 'bg-gradient-to-b from-[#22c55e] to-[#16a34a] hover:from-[#16a34a] hover:to-[#15803d] text-white border border-[#4ade80] shadow-green-600/40 active:scale-[0.98]'
                       : 'bg-gradient-to-b from-slate-700 to-slate-800 text-slate-300 border border-slate-500 cursor-not-allowed opacity-85'
@@ -333,13 +333,13 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               </div>
 
               {/* Right Column (in RTL): Character portrait + Level */}
-              <div className="flex flex-col items-center justify-center gap-1 min-w-[88px] sm:min-w-[96px]">
-                <div className="w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center overflow-visible">
+              <div className="flex flex-col items-center justify-center gap-1 min-w-[96px] sm:min-w-[106px]">
+                <div className="w-[88px] h-[88px] sm:w-[106px] sm:h-[106px] flex items-center justify-center overflow-visible">
                   <img 
                     src="/assets/mechanic_medium_photo.png" 
                     alt="مُصْلِح وسِيط"
-                    width={88}
-                    height={88}
+                    width={97}
+                    height={97}
                     loading="eager"
                     decoding="async"
                     className="max-w-full max-h-full object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]"
@@ -348,15 +348,15 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                     }}
                   />
                 </div>
-                <div className="text-xs sm:text-sm font-black text-cyan-300 whitespace-nowrap">
-                  ليفل <span className={mediumCount > 0 ? "text-emerald-400 font-black text-sm sm:text-base" : "text-red-400 font-black text-sm sm:text-base"}>{mediumCount}</span>
+                <div className="text-[13.5px] sm:text-[15.5px] font-black text-cyan-300 whitespace-nowrap">
+                  ليفل <span className={mediumCount > 0 ? "text-emerald-400 font-black text-[15.5px] sm:text-[18px]" : "text-red-400 font-black text-[15.5px] sm:text-[18px]"}>{mediumCount}</span>
                 </div>
               </div>
             </div>
 
             {/* CARD 3: مُصْلِح كبِير (Bottom Right in RTL) */}
             <div 
-              className="rounded-2xl p-4 flex items-center justify-between gap-3 min-h-[140px]"
+              className="rounded-2xl p-4 flex items-center justify-between gap-3 min-h-[148px]"
               style={{
                 background: 'linear-gradient(180deg, #091a2e 0%, #040c17 100%)',
                 border: '2px solid #0284c7',
@@ -366,10 +366,10 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               {/* Left Column (in RTL): Title, HP value, and button */}
               <div className="flex-1 flex flex-col justify-between items-start h-full py-0.5">
                 <div>
-                  <h5 className="text-amber-400 font-black text-base sm:text-lg leading-tight">
+                  <h5 className="text-amber-400 font-black text-[18px] sm:text-[20px] leading-tight">
                     مُصْلِح كبِير
                   </h5>
-                  <div className="text-cyan-300 font-bold text-xs sm:text-sm mt-1">
+                  <div className="text-cyan-300 font-bold text-[13.5px] sm:text-[15.5px] mt-1">
                     (+100% كامل طاقة السفينة)
                   </div>
                 </div>
@@ -377,7 +377,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                 <button
                   disabled={largeCount <= 0 || !hasDamage}
                   onClick={() => onRepair(activeShip.id, 'large')}
-                  className={`mt-3 px-5 py-1.5 rounded-lg font-black text-xs sm:text-sm transition-all shadow-md flex items-center justify-center cursor-pointer min-w-[96px] ${
+                  className={`mt-3 px-5 py-1.5 rounded-lg font-black text-[13.5px] sm:text-[15.5px] transition-all shadow-md flex items-center justify-center cursor-pointer min-w-[104px] ${
                     largeCount > 0 && hasDamage
                       ? 'bg-gradient-to-b from-[#22c55e] to-[#16a34a] hover:from-[#16a34a] hover:to-[#15803d] text-white border border-[#4ade80] shadow-green-600/40 active:scale-[0.98]'
                       : 'bg-gradient-to-b from-slate-700 to-slate-800 text-slate-300 border border-slate-500 cursor-not-allowed opacity-85'
@@ -388,13 +388,13 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               </div>
 
               {/* Right Column (in RTL): Character portrait + Level */}
-              <div className="flex flex-col items-center justify-center gap-1 min-w-[88px] sm:min-w-[96px]">
-                <div className="w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center overflow-visible">
+              <div className="flex flex-col items-center justify-center gap-1 min-w-[96px] sm:min-w-[106px]">
+                <div className="w-[88px] h-[88px] sm:w-[106px] sm:h-[106px] flex items-center justify-center overflow-visible">
                   <img 
                     src="/assets/mechanic_large_photo.png" 
                     alt="مُصْلِح كبِير"
-                    width={88}
-                    height={88}
+                    width={97}
+                    height={97}
                     loading="eager"
                     decoding="async"
                     className="max-w-full max-h-full object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]"
@@ -403,15 +403,15 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                     }}
                   />
                 </div>
-                <div className="text-xs sm:text-sm font-black text-cyan-300 whitespace-nowrap">
-                  ليفل <span className={largeCount > 0 ? "text-emerald-400 font-black text-sm sm:text-base" : "text-red-400 font-black text-sm sm:text-base"}>{largeCount}</span>
+                <div className="text-[13.5px] sm:text-[15.5px] font-black text-cyan-300 whitespace-nowrap">
+                  ليفل <span className={largeCount > 0 ? "text-emerald-400 font-black text-[15.5px] sm:text-[18px]" : "text-red-400 font-black text-[15.5px] sm:text-[18px]"}>{largeCount}</span>
                 </div>
               </div>
             </div>
 
             {/* CARD 4: مصلح يصلح جميع سفن ملوك الأعماق (Bottom Left in RTL) */}
             <div 
-              className="rounded-2xl p-4 flex items-center justify-between gap-3 min-h-[140px]"
+              className="rounded-2xl p-4 flex items-center justify-between gap-3 min-h-[148px]"
               style={{
                 background: 'linear-gradient(180deg, #091a2e 0%, #040c17 100%)',
                 border: '2px solid #0284c7',
@@ -421,10 +421,10 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               {/* Left Column (in RTL): Title, HP value, and button */}
               <div className="flex-1 flex flex-col justify-between items-start h-full py-0.5">
                 <div>
-                  <h5 className="text-amber-400 font-black text-sm sm:text-base leading-snug">
+                  <h5 className="text-amber-400 font-black text-[15.5px] sm:text-[18px] leading-snug">
                     مصلح يصلح جميع سفن ملوك الأعماق
                   </h5>
-                  <div className="text-cyan-300 font-bold text-xs sm:text-sm mt-1">
+                  <div className="text-cyan-300 font-bold text-[13.5px] sm:text-[15.5px] mt-1">
                     (100% كامل الأسطول)
                   </div>
                 </div>
@@ -433,7 +433,7 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                 <button
                   disabled={legendaryCount <= 0 || !anyShipDamaged}
                   onClick={() => onRepair(activeShip.id, 'legendary')}
-                  className={`mt-3 px-5 py-1.5 rounded-lg font-black text-xs sm:text-sm transition-all shadow-md flex items-center justify-center min-w-[96px] ${
+                  className={`mt-3 px-5 py-1.5 rounded-lg font-black text-[13.5px] sm:text-[15.5px] transition-all shadow-md flex items-center justify-center min-w-[104px] ${
                     legendaryCount > 0 && anyShipDamaged
                       ? 'bg-gradient-to-b from-[#22c55e] to-[#16a34a] hover:from-[#16a34a] hover:to-[#15803d] text-white border border-[#4ade80] shadow-green-600/40 cursor-pointer active:scale-[0.98]'
                       : 'bg-gradient-to-b from-[#475569] to-[#334155] text-slate-200 border border-[#64748b] cursor-not-allowed opacity-90'
@@ -444,13 +444,13 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
               </div>
 
               {/* Right Column (in RTL): Character portrait + Level (0 in red!) */}
-              <div className="flex flex-col items-center justify-center gap-1 min-w-[88px] sm:min-w-[96px]">
-                <div className="w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center overflow-visible">
+              <div className="flex flex-col items-center justify-center gap-1 min-w-[96px] sm:min-w-[106px]">
+                <div className="w-[88px] h-[88px] sm:w-[106px] sm:h-[106px] flex items-center justify-center overflow-visible">
                   <img 
                     src="/assets/mechanic_legendary_photo.png" 
                     alt="مصلح يصلح جميع سفن ملوك الأعماق"
-                    width={88}
-                    height={88}
+                    width={97}
+                    height={97}
                     loading="eager"
                     decoding="async"
                     className="max-w-full max-h-full object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]"
@@ -459,8 +459,8 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
                     }}
                   />
                 </div>
-                <div className="text-xs sm:text-sm font-black text-cyan-300 whitespace-nowrap">
-                  ليفل <span className={legendaryCount > 0 ? "text-emerald-400 font-black text-sm sm:text-base" : "text-red-500 font-black text-sm sm:text-base"}>{legendaryCount}</span>
+                <div className="text-[13.5px] sm:text-[15.5px] font-black text-cyan-300 whitespace-nowrap">
+                  ليفل <span className={legendaryCount > 0 ? "text-emerald-400 font-black text-[15.5px] sm:text-[18px]" : "text-red-500 font-black text-[15.5px] sm:text-[18px]"}>{legendaryCount}</span>
                 </div>
               </div>
             </div>
@@ -469,13 +469,13 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
 
           {/* Quick emergency gold repair option if no mechanics are available in warehouse */}
           {hasDamage && smallCount === 0 && mediumCount === 0 && largeCount === 0 && legendaryCount === 0 && (
-            <div className="mt-2 p-3 rounded-xl bg-amber-950/60 border border-amber-500/60 flex items-center justify-between gap-3 text-xs sm:text-sm font-bold">
+            <div className="mt-2 p-3 rounded-xl bg-amber-950/60 border border-amber-500/60 flex items-center justify-between gap-3 text-[13.5px] sm:text-[15.5px] font-bold">
               <span className="text-amber-200">
                 ⚠️ لا يوجد طواقم صيانة في المستودع؟ يمكنك إجراء صيانة طارئة:
               </span>
               <button
                 onClick={() => onRepair(activeShip.id, 'gold')}
-                className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-black text-xs sm:text-sm cursor-pointer shadow-md transition-all whitespace-nowrap"
+                className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-black text-[13.5px] sm:text-[15.5px] cursor-pointer shadow-md transition-all whitespace-nowrap"
               >
                 صيانة بالذهب (500 🪙)
               </button>

@@ -195,6 +195,9 @@ export interface TribeMonsterState {
   lastDamage?: number;
   attackLog?: TribeMonsterAttackLog[];
   contributions?: Record<string, TribeMonsterMemberContribution>;
+  currentRoundAttackerIds?: string[];
+  lastDefeatMode?: 'solo' | 'coop';
+  lastDefeatParticipants?: string[];
 }
 
 const MONSTER_ROSTER: Array<{ name: string; icon: string }> = [
@@ -244,6 +247,13 @@ const normalizeContributionsMap = (
   return result;
 };
 
+const normalizeAttackerIdList = (raw: any): string[] => {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(raw.map((id) => String(id || '').trim()).filter(Boolean))
+  );
+};
+
 export const createTribeMonster = (
   monsterLevel: number = 1,
   defeatsCount: number = 0,
@@ -262,6 +272,7 @@ export const createTribeMonster = (
     defeatsCount,
     attackLog: Array.isArray(preservedLogs) ? preservedLogs.slice(0, 20) : [],
     contributions: preservedContributions ? { ...preservedContributions } : {},
+    currentRoundAttackerIds: [],
   };
 };
 
@@ -285,6 +296,13 @@ export const normalizeTribeMonster = (rawMonster: any): TribeMonsterState => {
     lastDamage: rawMonster.lastDamage,
     attackLog: Array.isArray(rawMonster.attackLog) ? rawMonster.attackLog.slice(0, 20) : [],
     contributions: normalizeContributionsMap(rawMonster.contributions),
+    currentRoundAttackerIds: normalizeAttackerIdList(rawMonster.currentRoundAttackerIds),
+    ...(rawMonster.lastDefeatMode === 'solo' || rawMonster.lastDefeatMode === 'coop'
+      ? { lastDefeatMode: rawMonster.lastDefeatMode }
+      : {}),
+    ...(Array.isArray(rawMonster.lastDefeatParticipants)
+      ? { lastDefeatParticipants: normalizeAttackerIdList(rawMonster.lastDefeatParticipants) }
+      : {}),
   };
 };
 
@@ -299,6 +317,7 @@ export interface RecordMonsterContributionParams {
   pointsEarned: number;
   applyHpDamage?: boolean;
   isKillOverride?: boolean;
+  expectedMonsterLevel?: number;
 }
 
 /**
@@ -316,20 +335,33 @@ export const applyMonsterAttackToState = ({
   pointsEarned,
   applyHpDamage = false,
   isKillOverride = false,
+  expectedMonsterLevel,
 }: RecordMonsterContributionParams): {
   nextMonster: TribeMonsterState;
   actualDamage: number;
   isKill: boolean;
+  roundAttackerIds: string[];
+  isCoopKill: boolean;
 } => {
   const monster = normalizeTribeMonster(rawMonster);
   const nowIso = new Date().toISOString();
   const nowTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
 
-  const actualDamage = applyHpDamage ? Math.min(monster.hp, Math.max(0, damage)) : Math.max(0, damage);
-  const remainingHp = applyHpDamage ? Math.max(0, monster.hp - actualDamage) : monster.hp;
-  const isKill = isKillOverride || (applyHpDamage && remainingHp <= 0);
+  const alreadyLeveledUp =
+    typeof expectedMonsterLevel === 'number' && monster.level > expectedMonsterLevel;
+  const shouldApplyDamage = applyHpDamage && !alreadyLeveledUp;
+  const actualDamage = shouldApplyDamage ? Math.min(monster.hp, Math.max(0, damage)) : Math.max(0, damage);
+  const remainingHp = shouldApplyDamage ? Math.max(0, monster.hp - actualDamage) : monster.hp;
+  const isKill = !alreadyLeveledUp && (isKillOverride || (shouldApplyDamage && remainingHp <= 0));
 
   const safeAttackerId = String(attackerId || 'captain').trim() || 'captain';
+  const prevRoundAttackers = normalizeAttackerIdList(monster.currentRoundAttackerIds);
+  const roundAttackerIds =
+    !alreadyLeveledUp && shouldApplyDamage
+      ? Array.from(new Set([...prevRoundAttackers, safeAttackerId]))
+      : prevRoundAttackers;
+  const isCoopKill = isKill && roundAttackerIds.length >= 2;
+
   const prevContributions = normalizeContributionsMap(monster.contributions);
   const existingMember = prevContributions[safeAttackerId] || {
     memberId: safeAttackerId,
@@ -380,7 +412,7 @@ export const applyMonsterAttackToState = ({
   const updatedLogs = [logEntry, ...(monster.attackLog || [])].slice(0, 20);
 
   const nextMonster: TribeMonsterState =
-    applyHpDamage && remainingHp <= 0
+    shouldApplyDamage && (remainingHp <= 0 || isKillOverride)
       ? {
           ...createTribeMonster(
             monster.level + 1,
@@ -391,19 +423,22 @@ export const applyMonsterAttackToState = ({
           lastAttackAt: nowIso,
           lastAttackerName: attackerName,
           lastDamage: actualDamage,
+          lastDefeatMode: isCoopKill ? 'coop' : 'solo',
+          lastDefeatParticipants: roundAttackerIds,
         }
       : {
           ...monster,
           hp: remainingHp,
-          defeatsCount: isKillOverride ? monster.defeatsCount + 1 : monster.defeatsCount,
+          defeatsCount: !alreadyLeveledUp && isKillOverride ? monster.defeatsCount + 1 : monster.defeatsCount,
           lastAttackAt: nowIso,
           lastAttackerName: attackerName,
           lastDamage: actualDamage,
           attackLog: updatedLogs,
           contributions: updatedContributions,
+          currentRoundAttackerIds: roundAttackerIds,
         };
 
-  return { nextMonster, actualDamage, isKill };
+  return { nextMonster, actualDamage, isKill, roundAttackerIds, isCoopKill };
 };
 
 export const sumTribeMonsterMemberPoints = (

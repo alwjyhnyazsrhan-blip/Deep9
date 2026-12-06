@@ -414,7 +414,7 @@ const TribeEmblemCrest: React.FC<{
 };
 
 const GoldCoinBadgeIcon: React.FC = () => (
-  <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true" style={{ flexShrink: 0, filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.75))' }}>
+  <svg width="29" height="29" viewBox="0 0 32 32" fill="none" aria-hidden="true" style={{ flexShrink: 0, filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.75))' }}>
     <circle cx="16" cy="16" r="13.5" fill="url(#coinOuter)" stroke="#78350f" strokeWidth="2" />
     <circle cx="16" cy="16" r="9.5" fill="url(#coinInner)" stroke="#fef08a" strokeWidth="1.4" />
     <path d="M16 10V22M12.5 13.5C12.5 11.8 14 11 16 11C18 11 19.5 11.8 19.5 13.2C19.5 15 16 15.5 16 17.5C16 19.5 19.5 19.5 19.5 21" stroke="#78350f" strokeWidth="2.1" strokeLinecap="round" />
@@ -434,8 +434,8 @@ const GoldCoinBadgeIcon: React.FC = () => (
 
 const RoyalLeaderCrownIcon: React.FC = () => (
   <svg
-    width="116"
-    height="72"
+    width="128"
+    height="79"
     viewBox="0 0 120 76"
     fill="none"
     aria-hidden="true"
@@ -503,8 +503,8 @@ const SpikedMemberAvatarFrame: React.FC<{ avatar?: string; photoURL?: string; na
     <div
       style={{
         position: 'relative',
-        width: '104px',
-        height: '104px',
+        width: '114px',
+        height: '114px',
         flexShrink: 0,
         display: 'flex',
         alignItems: 'center',
@@ -513,8 +513,8 @@ const SpikedMemberAvatarFrame: React.FC<{ avatar?: string; photoURL?: string; na
     >
       {/* Ornate Spiked Bronze Ring SVG */}
       <svg
-        width="104"
-        height="104"
+        width="114"
+        height="114"
         viewBox="0 0 100 100"
         fill="none"
         aria-hidden="true"
@@ -549,8 +549,8 @@ const SpikedMemberAvatarFrame: React.FC<{ avatar?: string; photoURL?: string; na
         style={{
           position: 'relative',
           zIndex: 1,
-          width: '74px',
-          height: '74px',
+          width: '81px',
+          height: '81px',
           borderRadius: '9999px',
           overflow: 'hidden',
           display: 'flex',
@@ -567,7 +567,7 @@ const SpikedMemberAvatarFrame: React.FC<{ avatar?: string; photoURL?: string; na
             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
           />
         ) : (
-          <span style={{ fontSize: '38px', lineHeight: 1 }}>{avatar || '⚓'}</span>
+          <span style={{ fontSize: '42px', lineHeight: 1 }}>{avatar || '⚓'}</span>
         )}
       </div>
     </div>
@@ -689,7 +689,7 @@ const OceanTribeHeaderArt: React.FC = () => (
 );
 
 const GoldenAnchorBadge: React.FC = () => (
-  <svg width="34" height="34" viewBox="0 0 48 48" fill="none" aria-hidden="true" style={{ flexShrink: 0, filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.85))' }}>
+  <svg width="37" height="37" viewBox="0 0 48 48" fill="none" aria-hidden="true" style={{ flexShrink: 0, filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.85))' }}>
     <defs>
       <linearGradient id="anchorGoldGrad" x1="10" y1="6" x2="38" y2="42" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stopColor="#fef9c3" />
@@ -777,7 +777,7 @@ const ShipHelmWatermark: React.FC = () => (
 );
 
 const StackedGoldCoinsIcon: React.FC = () => (
-  <svg width="44" height="40" viewBox="0 0 52 48" fill="none" aria-hidden="true" style={{ flexShrink: 0, filter: 'drop-shadow(0 3px 6px rgba(0,0,0,0.85))' }}>
+  <svg width="48" height="44" viewBox="0 0 52 48" fill="none" aria-hidden="true" style={{ flexShrink: 0, filter: 'drop-shadow(0 3px 6px rgba(0,0,0,0.85))' }}>
     <defs>
       <linearGradient id="coinStackRim" x1="6" y1="8" x2="46" y2="44" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stopColor="#fef08a" />
@@ -796,7 +796,7 @@ const StackedGoldCoinsIcon: React.FC = () => (
 );
 
 const GoldLeaderCrownBadge: React.FC = () => (
-  <svg width="32" height="32" viewBox="0 0 44 44" fill="none" aria-hidden="true" style={{ flexShrink: 0, filter: 'drop-shadow(0 2px 6px rgba(250, 204, 21, 0.5))' }}>
+  <svg width="35" height="35" viewBox="0 0 44 44" fill="none" aria-hidden="true" style={{ flexShrink: 0, filter: 'drop-shadow(0 2px 6px rgba(250, 204, 21, 0.5))' }}>
     <circle cx="22" cy="22" r="19" fill="#1b1409" stroke="#f5c451" strokeWidth="2.5" />
     <circle cx="22" cy="22" r="15.5" fill="none" stroke="#fde047" strokeOpacity="0.45" strokeWidth="1" />
     <path d="M11 28L13.5 16.5L18.5 22L22 14L25.5 22L30.5 16.5L33 28H11Z" fill="#facc15" stroke="#78350f" strokeWidth="1.4" strokeLinejoin="round" />
@@ -852,7 +852,7 @@ const ParchmentShipIllustration: React.FC = () => (
 );
 
 const CrimsonLeaveAllianceIcon: React.FC = () => (
-  <svg width="28" height="28" viewBox="0 0 36 36" fill="none" aria-hidden="true" style={{ flexShrink: 0, filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.75))' }}>
+  <svg width="31" height="31" viewBox="0 0 36 36" fill="none" aria-hidden="true" style={{ flexShrink: 0, filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.75))' }}>
     <rect x="6" y="5" width="16" height="26" rx="2.5" fill="#fbbf24" stroke="#78350f" strokeWidth="1.8" />
     <path d="M18 18H31M26 13L31 18L26 23" stroke="#fef08a" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
     <circle cx="11" cy="18" r="2" fill="#78350f" />
@@ -1195,6 +1195,8 @@ export default function TribeView({
     [currentTribe?.monster]
   );
   const activeTribeMonsterLock = useMemo(() => {
+    const lockReason = String(currentTribe?.lastTribeMonsterLockReason || '').trim();
+    if (lockReason === 'solo_defeat') return null;
     if (tribeMonsterCooldown) return tribeMonsterCooldown;
     const lastAt = Number(currentTribe?.lastTribeMonsterRaidAt || 0) || 0;
     if (!lastAt) return null;
@@ -1208,7 +1210,7 @@ export default function TribeView({
       mins: Math.ceil((remainingMs % (60 * 60 * 1000)) / (60 * 1000)),
       tribeName: String(currentTribe?.name || tribeName || 'القبيلة').trim(),
       leaderName: String(currentTribe?.lastTribeMonsterRaidLeader || '').trim(),
-      reason: String(currentTribe?.lastTribeMonsterLockReason || '').trim(),
+      reason: lockReason,
     };
   }, [tribeMonsterCooldown, currentTribe?.lastTribeMonsterRaidAt, currentTribe?.lastTribeMonsterLockReason, currentTribe?.name, currentTribe?.lastTribeMonsterRaidLeader, tribeName]);
   const currentTribeRank = useMemo(() => {
@@ -2618,7 +2620,7 @@ export default function TribeView({
               <h1
                 style={{
                   margin: 0,
-                  fontSize: '36px',
+                  fontSize: '40px',
                   fontWeight: '900',
                   color: '#f8d367',
                   textShadow: '0 3px 6px rgba(0,0,0,0.95), 0 0 14px rgba(245, 158, 11, 0.35)',
@@ -2686,8 +2688,8 @@ export default function TribeView({
                       }}
                       style={{
                         position: 'relative',
-                        height: '66px',
-                        padding: '0 6px',
+                        height: '72px',
+                        padding: '0 4px',
                         borderRadius: '10px',
                         border: isActive ? '2.5px solid #f7c95c' : '2px solid #c99940',
                         background: isActive
@@ -2700,7 +2702,7 @@ export default function TribeView({
                           : '0 4px 10px rgba(0, 0, 0, 0.7), inset 0 1.5px 0 rgba(147, 197, 253, 0.25)',
                         color: isActive ? '#fef08a' : '#f3ebd8',
                         fontFamily: 'inherit',
-                        fontSize: '20px',
+                        fontSize: '22px',
                         fontWeight: '900',
                         cursor: 'pointer',
                         whiteSpace: 'nowrap',
@@ -2713,14 +2715,14 @@ export default function TribeView({
                           <img
                             src={tribeMonsterIconImg}
                             alt="وحش القبيلة"
-                            width={32}
-                            height={32}
+                            width={35}
+                            height={35}
                             loading="eager"
                             decoding="async"
                             referrerPolicy="no-referrer"
                             style={{
-                              width: '32px',
-                              height: '32px',
+                              width: '35px',
+                              height: '35px',
                               borderRadius: '50%',
                               border: '1.5px solid #facc15',
                               objectFit: 'cover',
@@ -2743,10 +2745,10 @@ export default function TribeView({
                             color: '#ffffff',
                             border: '1.5px solid #fef08a',
                             borderRadius: '9999px',
-                            minWidth: '24px',
-                            height: '24px',
+                            minWidth: '26px',
+                            height: '26px',
                             padding: '0 5px',
-                            fontSize: '14px',
+                            fontSize: '15px',
                             fontWeight: '900',
                             display: 'flex',
                             alignItems: 'center',
@@ -2847,7 +2849,7 @@ export default function TribeView({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                         <span
                           style={{
-                            fontSize: '34px',
+                            fontSize: '37px',
                             fontWeight: '900',
                             color: '#ffffff',
                             textShadow: '0 2px 6px rgba(0,0,0,0.95)',
@@ -2864,13 +2866,13 @@ export default function TribeView({
                             setIsEditingTribeName(true);
                           }}
                           style={{
-                            width: '38px',
-                            height: '38px',
+                            width: '42px',
+                            height: '42px',
                             borderRadius: '8px',
                             border: '1.5px solid rgba(231, 185, 82, 0.7)',
                             background: 'rgba(8, 28, 66, 0.75)',
                             color: '#fde047',
-                            fontSize: '19px',
+                            fontSize: '21px',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -2899,7 +2901,7 @@ export default function TribeView({
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                       <span
                         style={{
-                          fontSize: '32px',
+                          fontSize: '35px',
                           fontWeight: '900',
                           color: '#ffffff',
                           textShadow: '0 2px 6px rgba(0,0,0,0.95)',
@@ -2922,7 +2924,7 @@ export default function TribeView({
                           justifyContent: 'center',
                         }}
                       >
-                        <TribeEmblemCrest emblem={currentTribe.emblem || '⚓'} size={130} oceanGold />
+                        <TribeEmblemCrest emblem={currentTribe.emblem || '⚓'} size={143} oceanGold />
                       </button>
                     </div>
 
@@ -2936,8 +2938,8 @@ export default function TribeView({
                       aria-label="وحش القبيلة"
                       className="transition-transform duration-200 hover:scale-105 active:scale-95"
                       style={{
-                        width: '156px',
-                        height: '156px',
+                        width: '172px',
+                        height: '172px',
                         padding: 0,
                         borderRadius: '50%',
                         border: '3px solid rgba(250, 204, 21, 0.95)',
@@ -2952,8 +2954,8 @@ export default function TribeView({
                       <img
                         src={tribeMonsterIconImg}
                         alt="وحش القبيلة"
-                        width={156}
-                        height={156}
+                        width={172}
+                        height={172}
                         loading="eager"
                         decoding="async"
                         draggable={false}
@@ -2973,9 +2975,9 @@ export default function TribeView({
                       onClick={() => setManageTab('requests')}
                       style={{
                         position: 'relative',
-                        minWidth: '220px',
-                        height: '62px',
-                        padding: '0 26px',
+                        minWidth: '242px',
+                        height: '68px',
+                        padding: '0 28px',
                         borderRadius: '10px',
                         border: '2.5px solid #93c5fd',
                         background: 'linear-gradient(180deg, #2789ec 0%, #1056b0 52%, #083475 100%)',
@@ -2983,7 +2985,7 @@ export default function TribeView({
                           '0 8px 18px rgba(0,0,0,0.8), 0 0 16px rgba(56, 189, 248, 0.4), inset 0 2px 0 rgba(219, 234, 254, 0.55)',
                         color: '#ffffff',
                         fontFamily: 'inherit',
-                        fontSize: '24px',
+                        fontSize: '26px',
                         fontWeight: '900',
                         cursor: 'pointer',
                         textShadow: '0 2px 4px rgba(0,0,0,0.75)',
@@ -3028,10 +3030,10 @@ export default function TribeView({
                             color: '#ffffff',
                             border: '2px solid #fef08a',
                             borderRadius: '9999px',
-                            minWidth: '28px',
-                            height: '28px',
+                            minWidth: '31px',
+                            height: '31px',
                             padding: '0 7px',
-                            fontSize: '16px',
+                            fontSize: '18px',
                             fontWeight: '900',
                             display: 'flex',
                             alignItems: 'center',
@@ -3083,8 +3085,8 @@ export default function TribeView({
                               fontFamily: 'inherit',
                             }}
                           >
-                            <TribeEmblemCrest emblem={opt.id} size={56} oceanGold />
-                            <span style={{ fontSize: '15px', fontWeight: '800' }}>{opt.label}</span>
+                            <TribeEmblemCrest emblem={opt.id} size={62} oceanGold />
+                            <span style={{ fontSize: '17px', fontWeight: '800' }}>{opt.label}</span>
                           </button>
                         );
                       })}
@@ -3109,7 +3111,7 @@ export default function TribeView({
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '21px', fontWeight: '900', color: '#93c5fd' }}>
+                        <span style={{ fontSize: '23px', fontWeight: '900', color: '#93c5fd' }}>
                           قبول ودعوة الأعضاء ({currentTribeMembersCount}/{currentTribeMaxMembers})
                         </span>
                         <button
@@ -3122,7 +3124,7 @@ export default function TribeView({
                             background: '#0f2f5f',
                             color: '#e0f2fe',
                             fontFamily: 'inherit',
-                            fontSize: '17px',
+                            fontSize: '19px',
                             fontWeight: '800',
                             cursor: 'pointer',
                           }}
@@ -3131,7 +3133,7 @@ export default function TribeView({
                         </button>
                       </div>
                       {realPlayers.filter((p) => (p.userId || p.id) !== currentUser?.uid && p.tribeId !== currentTribe.id).length === 0 ? (
-                        <div style={{ fontSize: '18px', color: '#dbeafe', fontWeight: '700' }}>
+                        <div style={{ fontSize: '20px', color: '#dbeafe', fontWeight: '700' }}>
                           لا يوجد قباطنة متاحون للدعوة حالياً.
                         </div>
                       ) : (
@@ -3160,11 +3162,11 @@ export default function TribeView({
                                     border: '1px solid #3b82f6',
                                   }}
                                 >
-                                  <span style={{ fontSize: '19px', fontWeight: '800', color: '#ffffff', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                                  <span style={{ fontSize: '21px', fontWeight: '800', color: '#ffffff', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                                     {p.avatar && (p.avatar.startsWith('data:image') || p.avatar.startsWith('/') || p.avatar.startsWith('http')) ? (
-                                      <img src={p.avatar} alt={pDisplay} referrerPolicy="no-referrer" style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }} />
+                                      <img src={p.avatar} alt={pDisplay} referrerPolicy="no-referrer" style={{ width: '31px', height: '31px', borderRadius: '50%', objectFit: 'cover' }} />
                                     ) : (
-                                      <span style={{ fontSize: '20px' }}>{p.avatar || '⚓'}</span>
+                                      <span style={{ fontSize: '22px' }}>{p.avatar || '⚓'}</span>
                                     )}
                                     <span>@{pDisplay}</span>
                                   </span>
@@ -3178,7 +3180,7 @@ export default function TribeView({
                                       background: isInvited ? '#1e3a5f' : 'linear-gradient(180deg, #2789ec 0%, #0b3c85 100%)',
                                       color: '#ffffff',
                                       fontFamily: 'inherit',
-                                      fontSize: '17px',
+                                      fontSize: '19px',
                                       fontWeight: '800',
                                       cursor: 'pointer',
                                     }}
@@ -3204,7 +3206,7 @@ export default function TribeView({
                       justifyContent: 'space-between',
                       gap: '12px',
                       flexWrap: 'wrap',
-                      fontSize: '26px',
+                      fontSize: '29px',
                       fontWeight: '900',
                       color: '#ffffff',
                       fontVariantNumeric: 'tabular-nums',
@@ -3225,13 +3227,13 @@ export default function TribeView({
                       type="button"
                       onClick={() => setScreenMode('levels')}
                       style={{
-                        padding: '8px 18px',
+                        padding: '9px 20px',
                         borderRadius: '10px',
                         border: '2px solid #facc15',
                         background: 'linear-gradient(180deg, #a16207 0%, #713f12 100%)',
                         color: '#fef08a',
                         fontFamily: 'inherit',
-                        fontSize: '21px',
+                        fontSize: '23px',
                         fontWeight: '900',
                         cursor: 'pointer',
                         boxShadow: '0 4px 12px rgba(0,0,0,0.55)',
@@ -3270,7 +3272,7 @@ export default function TribeView({
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                         <span
                           style={{
-                            fontSize: '28px',
+                            fontSize: '31px',
                             fontWeight: '900',
                             color: '#fde047',
                             fontVariantNumeric: 'tabular-nums',
@@ -3281,7 +3283,7 @@ export default function TribeView({
                         </span>
                         <span
                           style={{
-                            fontSize: '23px',
+                            fontSize: '25px',
                             fontWeight: '900',
                             color: '#86efac',
                             fontVariantNumeric: 'tabular-nums',
@@ -3290,7 +3292,7 @@ export default function TribeView({
                         >
                           🪙 تبرعات القبيلة: {currentTribeDonations.toLocaleString('en-US')} نقطة
                         </span>
-                        <span style={{ fontSize: '19px', fontWeight: '800', color: '#bae6fd' }}>
+                        <span style={{ fontSize: '21px', fontWeight: '800', color: '#bae6fd' }}>
                           السعة الحالية: {currentTribeMaxMembers} أعضاء {currentTribeLevel < MAX_TRIBE_LEVEL ? `• المستوى القادم (${currentTribeLevel + 1}) يتيح ${getTribeMaxMembers(currentTribeLevel + 1)} أعضاء` : '• وصلت القبيلة للحد الأقصى للمستوى'}
                         </span>
                       </div>
@@ -3302,9 +3304,9 @@ export default function TribeView({
                           onClick={() => setScreenMode('donations')}
                           style={{
                             position: 'relative',
-                            minWidth: '150px',
-                            height: '56px',
-                            padding: '0 22px',
+                            minWidth: '165px',
+                            height: '62px',
+                            padding: '0 24px',
                             borderRadius: '10px',
                             border: '2.5px solid #93c5fd',
                             background: 'linear-gradient(180deg, #2789ec 0%, #1056b0 52%, #083475 100%)',
@@ -3312,7 +3314,7 @@ export default function TribeView({
                               '0 8px 18px rgba(0,0,0,0.8), 0 0 16px rgba(56, 189, 248, 0.4), inset 0 2px 0 rgba(219, 234, 254, 0.55)',
                             color: '#ffffff',
                             fontFamily: 'inherit',
-                            fontSize: '24px',
+                            fontSize: '26px',
                             fontWeight: '900',
                             cursor: 'pointer',
                             textShadow: '0 2px 4px rgba(0,0,0,0.75)',
@@ -3327,7 +3329,7 @@ export default function TribeView({
                     <div
                       style={{
                         width: '100%',
-                        height: '14px',
+                        height: '15px',
                         borderRadius: '999px',
                         background: 'rgba(15, 23, 42, 0.9)',
                         border: '1.5px solid #93c5fd',
@@ -3353,7 +3355,7 @@ export default function TribeView({
                         justifyContent: 'space-between',
                         gap: '10px',
                         flexWrap: 'wrap',
-                        fontSize: '18px',
+                        fontSize: '20px',
                         fontWeight: '800',
                         color: '#e2e8f0',
                         paddingTop: '2px',
@@ -3374,7 +3376,7 @@ export default function TribeView({
                       display: 'flex',
                       alignItems: 'center',
                       gap: '12px',
-                      fontSize: '28px',
+                      fontSize: '31px',
                       fontWeight: '900',
                       color: '#ffffff',
                       textShadow: '0 2px 5px rgba(0,0,0,0.95)',
@@ -3391,7 +3393,7 @@ export default function TribeView({
                       <label
                         htmlFor="tribe-statement-textarea"
                         style={{
-                          fontSize: '28px',
+                          fontSize: '31px',
                           fontWeight: '900',
                           color: '#ffffff',
                           textShadow: '0 2px 5px rgba(0,0,0,0.95)',
@@ -3410,7 +3412,7 @@ export default function TribeView({
                             background: 'linear-gradient(180deg, #439b31 0%, #195f0f 100%)',
                             color: '#ffffff',
                             fontFamily: 'inherit',
-                            fontSize: '20px',
+                            fontSize: '22px',
                             fontWeight: '900',
                             cursor: 'pointer',
                           }}
@@ -3463,7 +3465,7 @@ export default function TribeView({
                           background: 'transparent',
                           color: '#23180c',
                           fontFamily: 'inherit',
-                          fontSize: '25px',
+                          fontSize: '28px',
                           fontWeight: '800',
                           lineHeight: 1.55,
                           resize: 'none',
@@ -3532,8 +3534,8 @@ export default function TribeView({
                         aria-label="وحش القبيلة"
                         className="transition-transform duration-200 hover:scale-105 active:scale-95"
                         style={{
-                          width: '140px',
-                          height: '140px',
+                          width: '154px',
+                          height: '154px',
                           padding: 0,
                           borderRadius: '50%',
                           border: '2.5px solid rgba(250, 204, 21, 0.95)',
@@ -3551,8 +3553,8 @@ export default function TribeView({
                         <img
                           src={tribeMonsterPortraitUrl}
                           alt="وحش القبيلة"
-                          width={140}
-                          height={140}
+                          width={154}
+                          height={154}
                           loading="eager"
                           decoding="async"
                           draggable={false}
@@ -3567,13 +3569,13 @@ export default function TribeView({
                         />
                       </button>
                       <div>
-                        <div style={{ fontSize: '34px', fontWeight: '900', color: '#e0f2fe' }}>
+                        <div style={{ fontSize: '37px', fontWeight: '900', color: '#e0f2fe' }}>
                           وحش القبيلة
                         </div>
-                        <div style={{ fontSize: '22px', fontWeight: '800', color: '#bae6fd', marginTop: '4px' }}>
+                        <div style={{ fontSize: '24px', fontWeight: '800', color: '#bae6fd', marginTop: '4px' }}>
                           وحش المستوى {currentTribeMonster.level} • هُزم {currentTribeMonster.defeatsCount} مرات • ضرر هجومه 5,000
                         </div>
-                        <div style={{ fontSize: '18px', fontWeight: '800', color: '#fde047', marginTop: '4px' }}>
+                        <div style={{ fontSize: '20px', fontWeight: '800', color: '#fde047', marginTop: '4px' }}>
                           ⛵ يمكن لكل عضو إرسال سفينة واحدة لمهاجمة وحش القبيلة في ميناء الوحش
                         </div>
                       </div>
@@ -3588,8 +3590,8 @@ export default function TribeView({
                         textAlign: 'center',
                       }}
                     >
-                      <div style={{ fontSize: '18px', fontWeight: '900', color: '#fde047' }}>توزيع النقاط حسب سلاح كل لاعب</div>
-                      <div style={{ fontSize: '21px', fontWeight: '900', color: '#86efac', marginTop: '4px' }}>
+                      <div style={{ fontSize: '20px', fontWeight: '900', color: '#fde047' }}>توزيع النقاط حسب سلاح كل لاعب</div>
+                      <div style={{ fontSize: '23px', fontWeight: '900', color: '#86efac', marginTop: '4px' }}>
                         ☢️ +210 • 📡 +135 • 💥 +10 • 🚀 +5 • 🚀 +1
                       </div>
                     </div>
@@ -3603,7 +3605,7 @@ export default function TribeView({
                         background: 'rgba(127, 29, 29, 0.72)',
                         border: '2px solid rgba(248, 113, 113, 0.95)',
                         color: '#fecaca',
-                        fontSize: '19px',
+                        fontSize: '21px',
                         fontWeight: '900',
                         display: 'flex',
                         alignItems: 'center',
@@ -3618,7 +3620,7 @@ export default function TribeView({
                           ? ` • سبب القفل: مهاجمة وحش الأعماق بواسطة @${activeTribeMonsterLock.leaderName || 'أحد الأعضاء'}`
                           : activeTribeMonsterLock.leaderName ? ` • آخر مواجهة: @${activeTribeMonsterLock.leaderName}` : ''}
                       </span>
-                      <span style={{ color: '#fde047', fontSize: '21px', fontVariantNumeric: 'tabular-nums' }}>
+                      <span style={{ color: '#fde047', fontSize: '23px', fontVariantNumeric: 'tabular-nums' }}>
                         ⏳ المتبقي: {activeTribeMonsterLock.hours} ساعة و {activeTribeMonsterLock.mins} دقيقة
                       </span>
                     </div>
@@ -3665,7 +3667,7 @@ export default function TribeView({
                       }}
                       style={{
                         width: '100%',
-                        padding: '14px 20px',
+                        padding: '15px 20px',
                         borderRadius: '12px',
                         border: activeTribeMonsterLock ? '2.5px solid #ef4444' : '2.5px solid #4ade80',
                         background: activeTribeMonsterLock
@@ -3673,7 +3675,7 @@ export default function TribeView({
                           : 'linear-gradient(180deg, #16a34a 0%, #15803d 58%, #0f5132 100%)',
                         color: activeTribeMonsterLock ? '#fca5a5' : '#ffffff',
                         fontFamily: 'inherit',
-                        fontSize: '22px',
+                        fontSize: '24px',
                         fontWeight: '900',
                         cursor: activeTribeMonsterLock ? 'not-allowed' : 'pointer',
                         opacity: activeTribeMonsterLock ? 0.85 : 1,
@@ -3687,56 +3689,118 @@ export default function TribeView({
                     </button>
                   </div>
 
-                  {/* Solo Member Victory Rewards Preview */}
+                  {/* Solo vs Co-op Victory Rewards Preview */}
                   <div
                     style={{
-                      padding: '12px 16px',
-                      borderRadius: '12px',
-                      background: 'rgba(6, 17, 38, 0.92)',
-                      border: '1.5px solid rgba(250, 204, 21, 0.6)',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '10px',
+                      gap: '12px',
                     }}
                   >
-                    <div style={{ fontSize: '20px', fontWeight: '900', color: '#fde047' }}>
-                      🎁 مكافأة العضو عند القضاء على وحش القبيلة في ميناء الوحش:
+                    {/* 1. Solo Member Reward */}
+                    <div
+                      style={{
+                        padding: '12px 16px',
+                        borderRadius: '12px',
+                        background: 'rgba(6, 17, 38, 0.92)',
+                        border: '1.5px solid rgba(250, 204, 21, 0.6)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '10px',
+                      }}
+                    >
+                      <div style={{ fontSize: '22px', fontWeight: '900', color: '#fde047' }}>
+                        🎁 مكافأة العضو (عند القضاء على وحش القبيلة منفرداً دون مشاركة بقية الأعضاء من بعدك):
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                        {[
+                          { label: '2 قنبلة الموت الأسود', icon: WEAPON_ATOMIC_BOMB_ICON, color: '#fca5a5' },
+                          { label: '2 رسالة التفجير', icon: WEAPON_MEDIA_BOMB_ICON, color: '#86efac' },
+                          { label: '3 مصلح يصلح كل السفن', icon: FIXER_LEGENDARY_ICON, color: '#fde047' },
+                          { label: '2 مصلح كبير', icon: FIXER_LARGE_ICON, color: '#7dd3fc' },
+                          { label: '2 حظ', icon: LUCK_PIRATE_ICON, color: '#a7f3d0' },
+                        ].map((rew) => (
+                          <div
+                            key={rew.label}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              padding: '8px 12px',
+                              borderRadius: '10px',
+                              background: 'rgba(15, 23, 42, 0.95)',
+                              border: '1.5px solid rgba(148, 163, 184, 0.45)',
+                              fontSize: '20px',
+                              fontWeight: '900',
+                              color: rew.color,
+                              boxShadow: '0 3px 8px rgba(0,0,0,0.55)',
+                            }}
+                          >
+                            <img
+                              src={rew.icon}
+                              alt={rew.label}
+                              width={31}
+                              height={31}
+                              referrerPolicy="no-referrer"
+                              style={{ width: '31px', height: '31px', objectFit: 'contain', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.85))' }}
+                            />
+                            <span>{rew.label}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-                      {[
-                        { label: '2 قنبلة الموت', icon: WEAPON_ATOMIC_BOMB_ICON, color: '#fca5a5' },
-                        { label: '2 رسالة تفجير', icon: WEAPON_MEDIA_BOMB_ICON, color: '#86efac' },
-                        { label: '3 مصلح أسطوري', icon: FIXER_LEGENDARY_ICON, color: '#fde047' },
-                        { label: '2 مصلح كبير', icon: FIXER_LARGE_ICON, color: '#7dd3fc' },
-                        { label: '2 حظ', icon: LUCK_PIRATE_ICON, color: '#a7f3d0' },
-                      ].map((rew) => (
-                        <div
-                          key={rew.label}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            padding: '8px 12px',
-                            borderRadius: '10px',
-                            background: 'rgba(15, 23, 42, 0.95)',
-                            border: '1.5px solid rgba(148, 163, 184, 0.45)',
-                            fontSize: '18px',
-                            fontWeight: '900',
-                            color: rew.color,
-                            boxShadow: '0 3px 8px rgba(0,0,0,0.55)',
-                          }}
-                        >
-                          <img
-                            src={rew.icon}
-                            alt={rew.label}
-                            width={28}
-                            height={28}
-                            referrerPolicy="no-referrer"
-                            style={{ width: '28px', height: '28px', objectFit: 'contain', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.85))' }}
-                          />
-                          <span>{rew.label}</span>
-                        </div>
-                      ))}
+
+                    {/* 2. Co-op Shared Reward */}
+                    <div
+                      style={{
+                        padding: '12px 16px',
+                        borderRadius: '12px',
+                        background: 'rgba(6, 26, 40, 0.92)',
+                        border: '1.5px solid rgba(74, 222, 128, 0.6)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '10px',
+                      }}
+                    >
+                      <div style={{ fontSize: '22px', fontWeight: '900', color: '#86efac' }}>
+                        🤝 مكافأة المشاركة (عند القضاء على وحش القبيلة بمشاركة الأعضاء من بعدك — لكل عضو مشارك):
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                        {[
+                          { label: '1 قنبلة الموت الأسود', icon: WEAPON_ATOMIC_BOMB_ICON, color: '#fca5a5' },
+                          { label: '1 رسالة التفجير', icon: WEAPON_MEDIA_BOMB_ICON, color: '#86efac' },
+                          { label: '1 مصلح يصلح كل السفن', icon: FIXER_LEGENDARY_ICON, color: '#fde047' },
+                          { label: '1 مصلح كبير', icon: FIXER_LARGE_ICON, color: '#7dd3fc' },
+                          { label: '1 حظ', icon: LUCK_PIRATE_ICON, color: '#a7f3d0' },
+                        ].map((rew) => (
+                          <div
+                            key={rew.label}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              padding: '8px 12px',
+                              borderRadius: '10px',
+                              background: 'rgba(15, 23, 42, 0.95)',
+                              border: '1.5px solid rgba(74, 222, 128, 0.45)',
+                              fontSize: '20px',
+                              fontWeight: '900',
+                              color: rew.color,
+                              boxShadow: '0 3px 8px rgba(0,0,0,0.55)',
+                            }}
+                          >
+                            <img
+                              src={rew.icon}
+                              alt={rew.label}
+                              width={31}
+                              height={31}
+                              referrerPolicy="no-referrer"
+                              style={{ width: '31px', height: '31px', objectFit: 'contain', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.85))' }}
+                            />
+                            <span>{rew.label}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -3777,7 +3841,7 @@ export default function TribeView({
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                        <div style={{ fontSize: '24px', fontWeight: '900', color: '#fde047' }}>
+                        <div style={{ fontSize: '26px', fontWeight: '900', color: '#fde047' }}>
                           ⛵ اختر سفينة واحدة لمهاجمة وحش القبيلة
                         </div>
                         <button
@@ -3790,7 +3854,7 @@ export default function TribeView({
                             background: '#7f1d1d',
                             color: '#ffffff',
                             fontFamily: 'inherit',
-                            fontSize: '18px',
+                            fontSize: '20px',
                             fontWeight: '900',
                             cursor: 'pointer',
                           }}
@@ -3799,7 +3863,7 @@ export default function TribeView({
                         </button>
                       </div>
 
-                      <div style={{ fontSize: '18px', fontWeight: '800', color: '#bae6fd' }}>
+                      <div style={{ fontSize: '20px', fontWeight: '800', color: '#bae6fd' }}>
                         ستتحرك السفينة المختارة وحدها إلى ميناء وحش القبيلة (ضرر الوحش: 5,000 لكل ضربة).
                       </div>
 
@@ -3845,14 +3909,14 @@ export default function TribeView({
                                 }}
                               >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                                  <div style={{ width: '64px', height: '60px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <ShipImage level={typeof norm.level === 'number' ? norm.level : 1} width={64} plain />
+                                  <div style={{ width: '70px', height: '66px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    <ShipImage level={typeof norm.level === 'number' ? norm.level : 1} width={70} plain />
                                   </div>
                                   <div style={{ minWidth: 0 }}>
-                                    <div style={{ fontSize: '20px', fontWeight: '900', color: '#ffffff' }}>
+                                    <div style={{ fontSize: '22px', fontWeight: '900', color: '#ffffff' }}>
                                       {norm.name || 'سفينة'} (م.{norm.level || 1})
                                     </div>
-                                    <div style={{ fontSize: '17px', fontWeight: '800', color: isAlive ? '#86efac' : '#fca5a5', fontVariantNumeric: 'tabular-nums' }}>
+                                    <div style={{ fontSize: '19px', fontWeight: '800', color: isAlive ? '#86efac' : '#fca5a5', fontVariantNumeric: 'tabular-nums' }}>
                                       {isAlive
                                         ? `❤️ الطاقة: ${curH.toLocaleString('en-US')} / ${maxH.toLocaleString('en-US')} (${hpPct}%)`
                                         : '🔥 مدمرة — تحتاج إصلاح من الورشة'}
@@ -3866,7 +3930,7 @@ export default function TribeView({
                                     background: isSelected ? '#16a34a' : 'rgba(15, 23, 42, 0.8)',
                                     border: `1.5px solid ${isSelected ? '#86efac' : '#475569'}`,
                                     color: '#ffffff',
-                                    fontSize: '17px',
+                                    fontSize: '19px',
                                     fontWeight: '900',
                                     flexShrink: 0,
                                   }}
@@ -3891,7 +3955,7 @@ export default function TribeView({
                         }}
                         style={{
                           width: '100%',
-                          padding: '12px 18px',
+                          padding: '13px 18px',
                           borderRadius: '12px',
                           border: '2px solid #86efac',
                           background: selectedSoloMonsterShipId
@@ -3899,7 +3963,7 @@ export default function TribeView({
                             : '#334155',
                           color: '#ffffff',
                           fontFamily: 'inherit',
-                          fontSize: '22px',
+                          fontSize: '24px',
                           fontWeight: '900',
                           cursor: selectedSoloMonsterShipId ? 'pointer' : 'not-allowed',
                           boxShadow: selectedSoloMonsterShipId ? '0 6px 16px rgba(22, 163, 74, 0.4)' : 'none',
@@ -3926,10 +3990,10 @@ export default function TribeView({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                    <div style={{ fontSize: '24px', fontWeight: '900', color: '#fde047' }}>
+                    <div style={{ fontSize: '26px', fontWeight: '900', color: '#fde047' }}>
                       📊 مساهمة أعضاء القبيلة الفعلية في الهجوم على الوحش ({tribeMonsterMemberBreakdown.length} أعضاء)
                     </div>
-                    <div style={{ fontSize: '17px', fontWeight: '800', color: '#7dd3fc' }}>
+                    <div style={{ fontSize: '19px', fontWeight: '800', color: '#7dd3fc' }}>
                       كل ضربة تُسجَّل لصاحبها حسب السلاح — لا توزيع عشوائي أو متساوٍ
                     </div>
                   </div>
@@ -3950,11 +4014,11 @@ export default function TribeView({
                       }}
                     >
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '22px', fontWeight: '900', color: '#ffffff' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '24px', fontWeight: '900', color: '#ffffff' }}>
                           <span style={{ color: '#facc15' }}>#{idx + 1}</span>
                           <span>{m.isLeader ? '👑 ' : ''}{m.name}</span>
                         </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '17px', fontWeight: '800', color: '#cbd5e1' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '19px', fontWeight: '800', color: '#cbd5e1' }}>
                           {m.weapons.atomicBomb > 0 && <span style={{ color: '#fca5a5' }}>☢️ ذرية ×{m.weapons.atomicBomb} (+{m.weapons.atomicBomb * 210})</span>}
                           {m.weapons.adBomb > 0 && <span style={{ color: '#86efac' }}>📡 تفجير ×{m.weapons.adBomb} (+{m.weapons.adBomb * 135})</span>}
                           {m.weapons.largeRocket > 0 && <span style={{ color: '#7dd3fc' }}>💥 كبير ×{m.weapons.largeRocket} (+{m.weapons.largeRocket * 10})</span>}
@@ -3966,11 +4030,11 @@ export default function TribeView({
                       </div>
 
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '3px' }}>
-                        <span style={{ fontSize: '24px', fontWeight: '900', color: m.points > 0 ? '#4ade80' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>
+                        <span style={{ fontSize: '26px', fontWeight: '900', color: m.points > 0 ? '#4ade80' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>
                           {m.points.toLocaleString('en-US')} نقطة
                         </span>
                         {m.totalDamage > 0 && (
-                          <span style={{ fontSize: '17px', fontWeight: '800', color: '#93c5fd', fontVariantNumeric: 'tabular-nums' }}>
+                          <span style={{ fontSize: '19px', fontWeight: '800', color: '#93c5fd', fontVariantNumeric: 'tabular-nums' }}>
                             إجمالي الضرر: {m.totalDamage.toLocaleString('en-US')}
                           </span>
                         )}
@@ -3993,10 +4057,10 @@ export default function TribeView({
                       gap: '10px',
                     }}
                   >
-                    <span style={{ fontSize: '20px', fontWeight: '900', color: '#fef08a' }}>
+                    <span style={{ fontSize: '22px', fontWeight: '900', color: '#fef08a' }}>
                       🏆 إجمالي نقاط القبيلة (مجموع مساهمات الأعضاء):
                     </span>
-                    <span style={{ fontSize: '22px', fontWeight: '900', color: '#86efac', fontVariantNumeric: 'tabular-nums' }}>
+                    <span style={{ fontSize: '24px', fontWeight: '900', color: '#86efac', fontVariantNumeric: 'tabular-nums' }}>
                       {totalMonsterMembersPoints.toLocaleString('en-US')} نقطة مساهمة • ({currentTribeDonations.toLocaleString('en-US')} إجمالي تبرعات القبيلة)
                     </span>
                   </div>
@@ -4016,11 +4080,11 @@ export default function TribeView({
                     gap: '10px',
                   }}
                 >
-                  <div style={{ fontSize: '24px', fontWeight: '900', color: '#fde047' }}>
+                  <div style={{ fontSize: '26px', fontWeight: '900', color: '#fde047' }}>
                     📜 سجل ضربات أعضاء القبيلة على الوحش (كل ضربة بصاحبها)
                   </div>
                   {!currentTribeMonster.attackLog || currentTribeMonster.attackLog.length === 0 ? (
-                    <div style={{ fontSize: '18px', color: '#cbd5e1', fontWeight: '700' }}>
+                    <div style={{ fontSize: '20px', color: '#cbd5e1', fontWeight: '700' }}>
                       لم يهاجم أي عضو الوحش بعد. هاجم بسلاحك لتُسجل نقاطك باسمك فوراً!
                     </div>
                   ) : (
@@ -4037,7 +4101,7 @@ export default function TribeView({
                           borderRadius: '8px',
                           background: entry.isKill ? 'rgba(202, 138, 4, 0.25)' : 'rgba(15, 23, 42, 0.8)',
                           border: entry.isKill ? '1.5px solid #facc15' : '1px solid rgba(148, 163, 184, 0.3)',
-                          fontSize: '18px',
+                          fontSize: '20px',
                           fontWeight: '800',
                         }}
                       >
@@ -4125,7 +4189,7 @@ export default function TribeView({
                         >
                           <div
                             style={{
-                              fontSize: '34px',
+                              fontSize: '37px',
                               fontWeight: '900',
                               color: '#f3e5c7',
                               textShadow: '0 3px 8px rgba(0, 0, 0, 0.95)',
@@ -4140,7 +4204,7 @@ export default function TribeView({
                           </div>
                           <div
                             style={{
-                              fontSize: '28px',
+                              fontSize: '31px',
                               fontWeight: '900',
                               color: '#7dd3fc',
                               fontVariantNumeric: 'tabular-nums',
@@ -4237,12 +4301,12 @@ export default function TribeView({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <span style={{ fontSize: '36px', lineHeight: 1 }}>🛡️</span>
+                    <span style={{ fontSize: '40px', lineHeight: 1 }}>🛡️</span>
                     <div>
-                      <div style={{ fontSize: '24px', fontWeight: '900', color: '#fef08a' }}>
+                      <div style={{ fontSize: '26px', fontWeight: '900', color: '#fef08a' }}>
                         إدارة وقبول الأعضاء
                       </div>
-                      <div style={{ fontSize: '19px', fontWeight: '800', color: '#93c5fd', marginTop: '3px' }}>
+                      <div style={{ fontSize: '21px', fontWeight: '800', color: '#93c5fd', marginTop: '3px' }}>
                         قبيلة [{currentTribe.name || 'ملوك الأعماق'}] • المستوى {currentTribeLevel}
                       </div>
                     </div>
@@ -4253,7 +4317,7 @@ export default function TribeView({
                       border: '1.5px solid #60a5fa',
                       borderRadius: '10px',
                       padding: '8px 16px',
-                      fontSize: '21px',
+                      fontSize: '23px',
                       fontWeight: '900',
                       color: '#ffffff',
                     }}
@@ -4278,11 +4342,11 @@ export default function TribeView({
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '22px', fontWeight: '900', color: '#fbbf24' }}>
-                      <span style={{ fontSize: '24px' }}>📩</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '24px', fontWeight: '900', color: '#fbbf24' }}>
+                      <span style={{ fontSize: '26px' }}>📩</span>
                       <span>طلبات الانضمام بانتظار الموافقة ({incomingTribeJoinRequests.length})</span>
                     </div>
-                    <span style={{ fontSize: '16px', color: '#94a3b8', fontWeight: '700' }}>
+                    <span style={{ fontSize: '18px', color: '#94a3b8', fontWeight: '700' }}>
                       موافقة شيخ القبيلة مطلوبة لاعتماد العضوية
                     </span>
                   </div>
@@ -4302,11 +4366,11 @@ export default function TribeView({
                         gap: '8px',
                       }}
                     >
-                      <span style={{ fontSize: '38px' }}>⚓</span>
-                      <span style={{ fontSize: '21px', fontWeight: '900', color: '#f8fafc' }}>
+                      <span style={{ fontSize: '42px' }}>⚓</span>
+                      <span style={{ fontSize: '23px', fontWeight: '900', color: '#f8fafc' }}>
                         لا توجد طلبات انضمام جديدة حالياً
                       </span>
-                      <span style={{ fontSize: '16px', color: '#94a3b8', lineHeight: 1.5 }}>
+                      <span style={{ fontSize: '18px', color: '#94a3b8', lineHeight: 1.5 }}>
                         عندما يطلب أي قبطان الانضمام إلى قبيلتك ستظهر بياناته هنا للموافقة عليه أو رفضه فوراً.
                       </span>
                     </div>
@@ -4334,8 +4398,8 @@ export default function TribeView({
                             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                               <div
                                 style={{
-                                  width: '56px',
-                                  height: '56px',
+                                  width: '62px',
+                                  height: '62px',
                                   borderRadius: '50%',
                                   border: '2.5px solid #fbbf24',
                                   overflow: 'hidden',
@@ -4349,14 +4413,14 @@ export default function TribeView({
                                 {isImg ? (
                                   <img src={rawAv} alt={req.applicantName} referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                 ) : (
-                                  <span style={{ fontSize: '30px' }}>{rawAv || '⚓'}</span>
+                                  <span style={{ fontSize: '33px' }}>{rawAv || '⚓'}</span>
                                 )}
                               </div>
                               <div>
-                                <div style={{ fontSize: '22px', fontWeight: '900', color: '#ffffff' }}>
+                                <div style={{ fontSize: '24px', fontWeight: '900', color: '#ffffff' }}>
                                   @{req.applicantName}
                                 </div>
-                                <div style={{ fontSize: '18px', fontWeight: '800', color: '#fde047', marginTop: '2px' }}>
+                                <div style={{ fontSize: '20px', fontWeight: '800', color: '#fde047', marginTop: '2px' }}>
                                   ليفل {req.applicantLevel || 1} • قوة {req.applicantPower || 0} ⚔️
                                 </div>
                               </div>
@@ -4373,7 +4437,7 @@ export default function TribeView({
                                   background: 'linear-gradient(180deg, #dc2626 0%, #991b1b 100%)',
                                   color: '#ffffff',
                                   fontFamily: 'inherit',
-                                  fontSize: '19px',
+                                  fontSize: '21px',
                                   fontWeight: '900',
                                   cursor: 'pointer',
                                   boxShadow: '0 4px 10px rgba(220, 38, 38, 0.35)',
@@ -4391,7 +4455,7 @@ export default function TribeView({
                                   background: 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)',
                                   color: '#ffffff',
                                   fontFamily: 'inherit',
-                                  fontSize: '19px',
+                                  fontSize: '21px',
                                   fontWeight: '900',
                                   cursor: 'pointer',
                                   boxShadow: '0 4px 12px rgba(22, 163, 74, 0.45)',
@@ -4423,11 +4487,11 @@ export default function TribeView({
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '22px', fontWeight: '900', color: '#7dd3fc' }}>
-                      <span style={{ fontSize: '24px' }}>📨</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '24px', fontWeight: '900', color: '#7dd3fc' }}>
+                      <span style={{ fontSize: '26px' }}>📨</span>
                       <span>دعوة قباطنة جدد للتحالف</span>
                     </div>
-                    <span style={{ fontSize: '16px', color: '#bae6fd', fontWeight: '700' }}>
+                    <span style={{ fontSize: '18px', color: '#bae6fd', fontWeight: '700' }}>
                       أرسل دعوة مباشرة لأي قبطان متاح
                     </span>
                   </div>
@@ -4441,14 +4505,14 @@ export default function TribeView({
                     onChange={(e) => setInviteSearchQuery(e.target.value)}
                     style={{
                       width: '100%',
-                      height: '52px',
+                      height: '57px',
                       padding: '0 16px',
                       borderRadius: '10px',
                       border: '2px solid #38bdf8',
                       background: '#071529',
                       color: '#ffffff',
                       fontFamily: 'inherit',
-                      fontSize: '19px',
+                      fontSize: '21px',
                       fontWeight: '800',
                       outline: 'none',
                       boxSizing: 'border-box',
@@ -4477,7 +4541,7 @@ export default function TribeView({
                             borderRadius: '10px',
                             border: '1.5px dashed rgba(56, 189, 248, 0.4)',
                             color: '#cbd5e1',
-                            fontSize: '18px',
+                            fontSize: '20px',
                             fontWeight: '700',
                           }}
                         >
@@ -4515,8 +4579,8 @@ export default function TribeView({
                               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                                 <div
                                   style={{
-                                    width: '44px',
-                                    height: '44px',
+                                    width: '48px',
+                                    height: '48px',
                                     borderRadius: '50%',
                                     overflow: 'hidden',
                                     border: '2px solid #60a5fa',
@@ -4530,10 +4594,10 @@ export default function TribeView({
                                   {isImg ? (
                                     <img src={pAv} alt={pDisplay} referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                   ) : (
-                                    <span style={{ fontSize: '24px' }}>{pAv || '⚓'}</span>
+                                    <span style={{ fontSize: '26px' }}>{pAv || '⚓'}</span>
                                   )}
                                 </div>
-                                <span style={{ fontSize: '20px', fontWeight: '900', color: '#ffffff' }}>
+                                <span style={{ fontSize: '22px', fontWeight: '900', color: '#ffffff' }}>
                                   @{pDisplay}
                                 </span>
                               </div>
@@ -4548,7 +4612,7 @@ export default function TribeView({
                                   background: isInvited ? '#1e3a5f' : 'linear-gradient(180deg, #2789ec 0%, #0b3c85 100%)',
                                   color: '#ffffff',
                                   fontFamily: 'inherit',
-                                  fontSize: '18px',
+                                  fontSize: '20px',
                                   fontWeight: '900',
                                   cursor: 'pointer',
                                   boxShadow: '0 4px 10px rgba(0,0,0,0.4)',
@@ -4815,7 +4879,7 @@ export default function TribeView({
                         display: 'flex',
                         alignItems: 'center',
                         gap: '10px',
-                        fontSize: '28px',
+                        fontSize: '31px',
                         fontWeight: '900',
                         color: '#ffffff',
                         fontVariantNumeric: 'tabular-nums',
@@ -4832,9 +4896,9 @@ export default function TribeView({
                       type="button"
                       onClick={() => handleToggleJoin(currentTribe)}
                       style={{
-                        minWidth: '230px',
-                        height: '58px',
-                        padding: '0 22px',
+                        minWidth: '252px',
+                        height: '64px',
+                        padding: '0 24px',
                         borderRadius: '10px',
                         border: '2px solid #e7b952',
                         background: 'linear-gradient(180deg, #b91c1c 0%, #881313 55%, #5c0909 100%)',
@@ -4842,7 +4906,7 @@ export default function TribeView({
                           '0 6px 14px rgba(0,0,0,0.85), inset 0 2px 0 rgba(254, 202, 202, 0.35), inset 0 -3px 8px rgba(69, 10, 10, 0.8)',
                         color: '#ffffff',
                         fontFamily: 'inherit',
-                        fontSize: '22px',
+                        fontSize: '24px',
                         fontWeight: '900',
                         display: 'flex',
                         alignItems: 'center',
@@ -4865,7 +4929,7 @@ export default function TribeView({
                 onClick={handleBackAction}
                 style={{
                   width: '100%',
-                  height: '82px',
+                  height: '90px',
                   padding: '0 24px',
                   borderRadius: '10px',
                   border: '2.5px solid #e7b952',
@@ -4879,19 +4943,19 @@ export default function TribeView({
                   cursor: 'pointer',
                   color: '#ffffff',
                   fontFamily: 'inherit',
-                  fontSize: '30px',
+                  fontSize: '33px',
                   fontWeight: '900',
                   textShadow: '0 2px 5px rgba(0,0,0,0.95)',
                   boxSizing: 'border-box',
                   flexShrink: 0,
                 }}
               >
-                <span style={{ fontSize: '26px', color: '#facc15', textShadow: '0 2px 4px rgba(0,0,0,0.9)' }}>▶</span>
+                <span style={{ fontSize: '29px', color: '#facc15', textShadow: '0 2px 4px rgba(0,0,0,0.9)' }}>▶</span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                   <span>عودة</span>
                   <span>←</span>
                 </span>
-                <span style={{ fontSize: '26px', color: '#facc15', textShadow: '0 2px 4px rgba(0,0,0,0.9)' }}>◀</span>
+                <span style={{ fontSize: '29px', color: '#facc15', textShadow: '0 2px 4px rgba(0,0,0,0.9)' }}>◀</span>
               </button>
             </div>
           </div>
@@ -5527,24 +5591,24 @@ export default function TribeView({
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                <span style={{ fontSize: '20px', fontWeight: '800', color: '#bae6fd' }}>
+                <span style={{ fontSize: '22px', fontWeight: '800', color: '#bae6fd' }}>
                   قوة القبيلة الحالية: {currentTribePower.toLocaleString('en-US')} / {currentTribeTarget.toLocaleString('en-US')} (المستوى {currentTribeLevel})
                 </span>
-                <span style={{ fontSize: '20px', fontWeight: '900', color: '#fde047', fontVariantNumeric: 'tabular-nums' }}>
+                <span style={{ fontSize: '22px', fontWeight: '900', color: '#fde047', fontVariantNumeric: 'tabular-nums' }}>
                   🪙 تبرعات القبيلة: {currentTribeDonations.toLocaleString('en-US')} نقطة
                 </span>
-                <span style={{ fontSize: '20px', fontWeight: '900', color: '#86efac' }}>
+                <span style={{ fontSize: '22px', fontWeight: '900', color: '#86efac' }}>
                   كل ١ ذهب = +١ نقطة قبيلة
                 </span>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                <span style={{ fontSize: '22px', fontWeight: '800', color: '#f2d382' }}>رصيدك من الذهب:</span>
-                <span style={{ fontSize: '26px', fontWeight: '900', color: '#ffffff' }}>{gold.toLocaleString('en-US')} 🪙</span>
+                <span style={{ fontSize: '24px', fontWeight: '800', color: '#f2d382' }}>رصيدك من الذهب:</span>
+                <span style={{ fontSize: '29px', fontWeight: '900', color: '#ffffff' }}>{gold.toLocaleString('en-US')} 🪙</span>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center', width: '100%', padding: '8px 0' }}>
-                <div style={{ fontSize: '20px', fontWeight: '800', color: '#f2d382', textAlign: 'center', lineHeight: 1.5 }}>
+                <div style={{ fontSize: '22px', fontWeight: '800', color: '#f2d382', textAlign: 'center', lineHeight: 1.5 }}>
                   كل عضو يمكنه التبرع للقبيلة مرة واحدة كل 24 ساعة بـ 50 نقطة (50 ذهب) فقط
                 </div>
                 {(() => {
@@ -5557,20 +5621,20 @@ export default function TribeView({
                   const remainingMinutes = Math.ceil(remainingMs / (1000 * 60)) % 60;
 
                   return (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', maxWidth: '380px', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', maxWidth: '410px', alignItems: 'center' }}>
                       <button
                         type="button"
                         onClick={() => handleRealDonate(50)}
                         disabled={inCooldown}
                         style={{
                           width: '100%',
-                          padding: '14px 20px',
+                          padding: '15px 20px',
                           borderRadius: '12px',
                           border: inCooldown ? '2px solid #64748b' : '2px solid #86efac',
                           background: inCooldown ? 'linear-gradient(180deg, #334155 100%, #1e293b 100%)' : 'linear-gradient(180deg, #54bf36 100%, #195f0f 100%)',
                           color: inCooldown ? '#94a3b8' : '#ffffff',
                           fontFamily: 'inherit',
-                          fontSize: '22px',
+                          fontSize: '24px',
                           fontWeight: '900',
                           cursor: inCooldown ? 'not-allowed' : 'pointer',
                           boxShadow: inCooldown ? 'none' : '0 4px 12px rgba(84, 191, 54, 0.3)',
@@ -5583,7 +5647,7 @@ export default function TribeView({
                         <span>{inCooldown ? '🔒 التبرع مقفل مؤقتاً' : '🪙 تبرع بـ 50 ذهب (+50 نقطة قوة)'}</span>
                       </button>
                       {inCooldown && (
-                        <div style={{ fontSize: '17px', fontWeight: '800', color: '#f87171', textAlign: 'center' }}>
+                        <div style={{ fontSize: '19px', fontWeight: '800', color: '#f87171', textAlign: 'center' }}>
                           ⏳ متاح التبرع مرة أخرى بعد: {remainingHours} ساعة {remainingMinutes > 0 ? `و ${remainingMinutes} دقيقة` : ''}
                         </div>
                       )}
@@ -5604,7 +5668,7 @@ export default function TribeView({
                 gap: '10px',
               }}
             >
-              <div style={{ fontSize: '22px', fontWeight: '900', color: '#f2d382' }}>
+              <div style={{ fontSize: '24px', fontWeight: '900', color: '#f2d382' }}>
                 المتبرعون في القبيلة ({toArabicDigits(realTribeDonors.length)})
               </div>
               {realTribeDonors.slice(0, 10).map((donor, idx) => (
@@ -5614,7 +5678,7 @@ export default function TribeView({
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    fontSize: '20px',
+                    fontSize: '22px',
                     fontWeight: '700',
                     borderBottom: '1px solid rgba(255,255,255,0.1)',
                     paddingBottom: '8px',
@@ -5623,9 +5687,9 @@ export default function TribeView({
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                     <span>#{toArabicDigits(idx + 1)}</span>
                     {donor.avatar && (donor.avatar.startsWith('data:image') || donor.avatar.startsWith('/') || donor.avatar.startsWith('http')) ? (
-                      <img src={donor.avatar} alt={donor.name} referrerPolicy="no-referrer" style={{ width: '24px', height: '24px', borderRadius: '50%', objectFit: 'cover' }} />
+                      <img src={donor.avatar} alt={donor.name} referrerPolicy="no-referrer" style={{ width: '26px', height: '26px', borderRadius: '50%', objectFit: 'cover' }} />
                     ) : (
-                      <span style={{ fontSize: '22px' }}>{donor.avatar}</span>
+                      <span style={{ fontSize: '24px' }}>{donor.avatar}</span>
                     )}
                     <span>@{donor.name}</span>
                   </span>
@@ -5641,7 +5705,7 @@ export default function TribeView({
               onClick={handleBackAction}
               style={{
                 width: '100%',
-                height: '80px',
+                height: '88px',
                 borderRadius: '10px',
                 border: '2.5px solid #8c6d45',
                 background: 'linear-gradient(180deg, #432e20 0%, #2b1d14 55%, #1d120b 100%)',
@@ -5652,7 +5716,7 @@ export default function TribeView({
                 cursor: 'pointer',
                 color: '#f2e0be',
                 fontFamily: 'inherit',
-                fontSize: '28px',
+                fontSize: '31px',
                 fontWeight: '900',
               }}
             >
@@ -5673,7 +5737,7 @@ export default function TribeView({
                 borderRadius: '12px',
                 padding: '14px 18px',
                 color: '#2b1c0c',
-                fontSize: '21px',
+                fontSize: '23px',
                 fontWeight: '900',
                 textAlign: 'center',
                 display: 'flex',
@@ -5684,7 +5748,7 @@ export default function TribeView({
               <div>
                 المستوى الحالي: {currentTribeLevel} • قوة القبيلة: {currentTribePower.toLocaleString('en-US')} / {currentTribeTarget.toLocaleString('en-US')}
               </div>
-              <div style={{ fontSize: '18px', color: '#4c3217' }}>
+              <div style={{ fontSize: '20px', color: '#4c3217' }}>
                 سعة الأعضاء الحالية: {currentTribeMembersCount} / {currentTribeMaxMembers} أعضاء
               </div>
             </div>
@@ -5702,7 +5766,7 @@ export default function TribeView({
                 background: '#0f141e',
                 color: '#ffffff',
                 fontFamily: 'inherit',
-                fontSize: '21px',
+                fontSize: '23px',
                 fontWeight: '700',
                 boxSizing: 'border-box',
                 outline: 'none',
@@ -5738,27 +5802,27 @@ export default function TribeView({
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <span style={{ fontSize: '30px' }}>{lvl.icon}</span>
+                        <span style={{ fontSize: '33px' }}>{lvl.icon}</span>
                         <div>
-                          <div style={{ fontSize: '23px', fontWeight: '900', color: '#f2d382' }}>
+                          <div style={{ fontSize: '25px', fontWeight: '900', color: '#f2d382' }}>
                             {lvl.name} {isCurrentLevel ? '• (المستوى الحالي)' : isCompleted ? '✓' : ''}
                           </div>
-                          <div style={{ fontSize: '19px', color: '#7dd3fc', fontWeight: '800' }}>
+                          <div style={{ fontSize: '21px', color: '#7dd3fc', fontWeight: '800' }}>
                             الأعضاء {lvl.maxMembers}
                           </div>
                         </div>
                       </div>
                       <div style={{ textAlign: 'left' }}>
-                        <div style={{ fontSize: '24px', fontWeight: '900', color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
+                        <div style={{ fontSize: '26px', fontWeight: '900', color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
                           {lvl.points.toLocaleString('en-US')}
                         </div>
-                        <div style={{ fontSize: '16px', color: isCompleted ? '#86efac' : '#cbd5e1', fontWeight: '800' }}>
+                        <div style={{ fontSize: '18px', color: isCompleted ? '#86efac' : '#cbd5e1', fontWeight: '800' }}>
                           نقطة قوة القبيلة
                         </div>
                       </div>
                     </div>
                     {isExpanded && (
-                      <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', fontSize: '18px', color: '#f1f5f9', lineHeight: 1.55 }}>
+                      <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', fontSize: '20px', color: '#f1f5f9', lineHeight: 1.55 }}>
                         {lvl.bonusDesc}
                       </div>
                     )}
@@ -5779,7 +5843,7 @@ export default function TribeView({
                 gap: '10px',
               }}
             >
-              <div style={{ fontSize: '24px', fontWeight: '900', color: '#fde047' }}>
+              <div style={{ fontSize: '26px', fontWeight: '900', color: '#fde047' }}>
                 يتم احتساب نقاط القبيلة
               </div>
               {TRIBE_POINT_SOURCES.map((src) => (
@@ -5795,12 +5859,12 @@ export default function TribeView({
                     border: '1.5px solid rgba(231, 185, 82, 0.45)',
                   }}
                 >
-                  <span style={{ fontSize: '24px', lineHeight: 1.2 }}>{src.icon}</span>
+                  <span style={{ fontSize: '26px', lineHeight: 1.2 }}>{src.icon}</span>
                   <div>
-                    <div style={{ fontSize: '20px', fontWeight: '900', color: '#ffffff' }}>
+                    <div style={{ fontSize: '22px', fontWeight: '900', color: '#ffffff' }}>
                       {src.order} {src.title}
                     </div>
-                    <div style={{ fontSize: '16px', fontWeight: '700', color: '#cbd5e1', marginTop: '3px' }}>
+                    <div style={{ fontSize: '18px', fontWeight: '700', color: '#cbd5e1', marginTop: '3px' }}>
                       {src.subtitle}
                     </div>
                   </div>
@@ -5813,7 +5877,7 @@ export default function TribeView({
               onClick={handleBackAction}
               style={{
                 width: '100%',
-                height: '80px',
+                height: '88px',
                 borderRadius: '10px',
                 border: '2.5px solid #8c6d45',
                 background: 'linear-gradient(180deg, #432e20 0%, #2b1d14 55%, #1d120b 100%)',
@@ -5824,7 +5888,7 @@ export default function TribeView({
                 cursor: 'pointer',
                 color: '#f2e0be',
                 fontFamily: 'inherit',
-                fontSize: '28px',
+                fontSize: '31px',
                 fontWeight: '900',
               }}
             >

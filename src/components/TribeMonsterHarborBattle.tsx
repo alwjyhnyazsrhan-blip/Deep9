@@ -52,11 +52,19 @@ export const TRIBE_MONSTER_SOLO_MAX_HP = 1_100_000;
 export const TRIBE_MONSTER_SOLO_STRIKE_DAMAGE = 5_000;
 
 export const TRIBE_MONSTER_SOLO_REWARDS = [
-  { key: 'atomicBomb', label: 'قنبلة الموت', qty: 2, icon: WEAPON_ATOMIC_BOMB_ICON, accent: '#f87171' },
-  { key: 'adBomb', label: 'رسالة تفجير', qty: 2, icon: WEAPON_MEDIA_BOMB_ICON, accent: '#4ade80' },
-  { key: 'fixer_epic', label: 'مصلح أسطوري', qty: 3, icon: FIXER_LEGENDARY_ICON, accent: '#facc15' },
+  { key: 'atomicBomb', label: 'قنبلة الموت الأسود', qty: 2, icon: WEAPON_ATOMIC_BOMB_ICON, accent: '#f87171' },
+  { key: 'adBomb', label: 'رسالة التفجير', qty: 2, icon: WEAPON_MEDIA_BOMB_ICON, accent: '#4ade80' },
+  { key: 'fixer_epic', label: 'مصلح يصلح كل السفن', qty: 3, icon: FIXER_LEGENDARY_ICON, accent: '#facc15' },
   { key: 'fixer_lg', label: 'مصلح كبير', qty: 2, icon: FIXER_LARGE_ICON, accent: '#38bdf8' },
   { key: 'luck', label: 'حظ', qty: 2, icon: LUCK_PIRATE_ICON, accent: '#a7f3d0' },
+] as const;
+
+export const TRIBE_MONSTER_COOP_REWARDS = [
+  { key: 'atomicBomb', label: 'قنبلة الموت الأسود', qty: 1, icon: WEAPON_ATOMIC_BOMB_ICON, accent: '#f87171' },
+  { key: 'adBomb', label: 'رسالة التفجير', qty: 1, icon: WEAPON_MEDIA_BOMB_ICON, accent: '#4ade80' },
+  { key: 'fixer_epic', label: 'مصلح يصلح كل السفن', qty: 1, icon: FIXER_LEGENDARY_ICON, accent: '#facc15' },
+  { key: 'fixer_lg', label: 'مصلح كبير', qty: 1, icon: FIXER_LARGE_ICON, accent: '#38bdf8' },
+  { key: 'luck', label: 'حظ', qty: 1, icon: LUCK_PIRATE_ICON, accent: '#a7f3d0' },
 ] as const;
 
 interface ShipStrikeVisual {
@@ -69,6 +77,7 @@ export interface TribeMonsterHarborBattleProps {
   isOpen: boolean;
   onClose: () => void;
   selectedShipId: string;
+  currentUserId?: string;
   ships: any[];
   shipsRef: React.MutableRefObject<any[]>;
   setShips: React.Dispatch<React.SetStateAction<any[]>>;
@@ -77,6 +86,7 @@ export interface TribeMonsterHarborBattleProps {
   tribeId: string;
   tribeName: string;
   monsterLevel: number;
+  sharedMonster?: { level: number; hp: number; maxHp: number; currentRoundAttackerIds?: string[] } | null;
   showToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
   onWeaponConsumed?: (info: {
     weaponKey: MonsterWeaponKey;
@@ -89,9 +99,13 @@ export interface TribeMonsterHarborBattleProps {
     damage: number;
     pointsEarned: number;
     isKill: boolean;
+    monsterLevel: number;
   }) => void;
-  onSoloVictoryRewards: () => void;
-  onSoloDefeatLockTribe?: () => void;
+  onSoloVictoryRewards: (info: {
+    monsterLevel: number;
+    roundAttackerIds: string[];
+    isCoopKill: boolean;
+  }) => void;
   onShipRepairClick?: (ship: any) => void;
   canStartOrContinueSolo?: () => boolean;
   onShipDamaged?: (shipId: string, damage: number, updatedShips: any[]) => void;
@@ -101,6 +115,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   isOpen,
   onClose,
   selectedShipId,
+  currentUserId = '',
   ships,
   shipsRef,
   setShips,
@@ -109,11 +124,11 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   tribeId,
   tribeName,
   monsterLevel,
+  sharedMonster = null,
   showToast,
   onWeaponConsumed,
   onMonsterWeaponContribution,
   onSoloVictoryRewards,
-  onSoloDefeatLockTribe,
   onShipRepairClick,
   canStartOrContinueSolo,
   onShipDamaged,
@@ -121,8 +136,11 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   const cleanBackdropUrl = useCleanBackdropUrl(TRIBE_MONSTER_HARBOR_BG_SRC, 0.175);
   const tribeMonsterUrl = useMonsterCutoutUrl(TRIBE_MONSTER_SPRITE_SRC);
 
+  const [encounterLevel, setEncounterLevel] = useState<number>(monsterLevel);
+  const [monsterMaxHp, setMonsterMaxHp] = useState<number>(TRIBE_MONSTER_SOLO_MAX_HP);
   const [monsterHp, setMonsterHp] = useState<number>(TRIBE_MONSTER_SOLO_MAX_HP);
   const [battleOutcome, setBattleOutcome] = useState<'active' | 'victory' | 'defeat'>('active');
+  const [victoryRewardMode, setVictoryRewardMode] = useState<'solo' | 'coop'>('solo');
   const [showOutcomeModal, setShowOutcomeModal] = useState<boolean>(false);
 
   // Selected ship arrival & sailing state
@@ -143,7 +161,13 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   const [sessionTribePoints, setSessionTribePoints] = useState<number>(0);
 
   const prevOpenRef = useRef<boolean>(false);
+  const encounterLevelRef = useRef<number>(monsterLevel);
+  const monsterMaxHpRef = useRef<number>(TRIBE_MONSTER_SOLO_MAX_HP);
   const monsterHpRef = useRef<number>(TRIBE_MONSTER_SOLO_MAX_HP);
+  const sharedMonsterRef = useRef<{ level: number; hp: number; maxHp: number; currentRoundAttackerIds?: string[] } | null>(sharedMonster);
+  sharedMonsterRef.current = sharedMonster;
+  const currentUserIdRef = useRef<string>(currentUserId || '');
+  currentUserIdRef.current = currentUserId || '';
   const battleOutcomeRef = useRef<'active' | 'victory' | 'defeat'>('active');
   const monsterPosRef = useRef<{ x: number; y: number }>({ x: 74, y: 60 });
   const playerAttackCountRef = useRef<number>(0);
@@ -164,8 +188,6 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   onMonsterWeaponContributionRef.current = onMonsterWeaponContribution;
   const onSoloVictoryRewardsRef = useRef(onSoloVictoryRewards);
   onSoloVictoryRewardsRef.current = onSoloVictoryRewards;
-  const onSoloDefeatLockTribeRef = useRef(onSoloDefeatLockTribe);
-  onSoloDefeatLockTribeRef.current = onSoloDefeatLockTribe;
   const onShipRepairClickRef = useRef(onShipRepairClick);
   onShipRepairClickRef.current = onShipRepairClick;
   const canStartOrContinueSoloRef = useRef(canStartOrContinueSolo);
@@ -174,7 +196,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   onShipDamagedRef.current = onShipDamaged;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const defeatLockTriggeredRef = useRef<boolean>(false);
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
 
   // Preload cropped backdrop and Tribe Monster cutout
   useEffect(() => {
@@ -218,10 +241,25 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
 
     if (!wasOpen && isOpen) {
       clearAllTimers();
-      monsterHpRef.current = TRIBE_MONSTER_SOLO_MAX_HP;
-      setMonsterHp(TRIBE_MONSTER_SOLO_MAX_HP);
+      const activeShared = sharedMonsterRef.current;
+      const activeLevel = activeShared ? activeShared.level : monsterLevel;
+      const nextMaxHp =
+        activeShared && activeShared.maxHp > 0 ? activeShared.maxHp : TRIBE_MONSTER_SOLO_MAX_HP;
+      const nextHp =
+        activeShared && typeof activeShared.hp === 'number' && activeShared.hp > 0
+          ? Math.min(nextMaxHp, activeShared.hp)
+          : nextMaxHp;
+
+      encounterLevelRef.current = activeLevel;
+      setEncounterLevel(activeLevel);
+      monsterMaxHpRef.current = nextMaxHp;
+      setMonsterMaxHp(nextMaxHp);
+      monsterHpRef.current = nextHp;
+      setMonsterHp(nextHp);
+
       battleOutcomeRef.current = 'active';
       setBattleOutcome('active');
+      setVictoryRewardMode('solo');
       setShowOutcomeModal(false);
       setMonsterPos({ x: 74, y: 60 });
       monsterPosRef.current = { x: 74, y: 60 };
@@ -236,7 +274,6 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       playerAttackCountRef.current = 0;
       setSessionTribePoints(0);
       holdMoveUntilRef.current = 0;
-      defeatLockTriggeredRef.current = false;
 
       // Start the chosen ship off-screen left and sail smoothly into the Tribe Monster Harbor
       setShipPos({ x: -16, y: 67 });
@@ -254,7 +291,32 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
         playWaterPlungeSound();
       }, 1450);
     }
-  }, [isOpen, selectedShipId, clearAllTimers, scheduleTimer]);
+  }, [isOpen, selectedShipId, monsterLevel, clearAllTimers, scheduleTimer]);
+
+  // Keep open Harbor Tribe Monster HP/level synchronized with shared Tribe Monster state
+  useEffect(() => {
+    if (!isOpen || !sharedMonster || battleOutcome !== 'active' || battleOutcomeRef.current !== 'active') return;
+
+    if (sharedMonster.level > encounterLevelRef.current) {
+      battleOutcomeRef.current = 'victory';
+      setBattleOutcome('victory');
+      monsterHpRef.current = 0;
+      setMonsterHp(0);
+      setMonsterAction('dying');
+      setShipStrikeVisual(null);
+      playWaterPlungeSound();
+      showToastRef.current?.('🏆 تم القضاء على وحش القبيلة بواسطة أحد أعضاء قبيلتك!', 'success');
+      scheduleTimer(() => {
+        onCloseRef.current?.();
+      }, 1250);
+      return;
+    }
+
+    if (sharedMonster.level === encounterLevelRef.current && sharedMonster.hp < monsterHpRef.current) {
+      monsterHpRef.current = sharedMonster.hp;
+      setMonsterHp(sharedMonster.hp);
+    }
+  }, [isOpen, battleOutcome, sharedMonster, scheduleTimer]);
 
   const selectedShip = useMemo(() => {
     const raw = (ships || []).find((s) => s?.exists !== false && s?.id === selectedShipId);
@@ -274,11 +336,18 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   const isShipDestroyed = !selectedShip || shipCurHeart <= 0;
 
   const monsterHpPct =
-    monsterHp <= 0
+    monsterHp <= 0 || monsterMaxHp <= 0
       ? 0
-      : Math.max(2, Math.min(100, Math.round((monsterHp / TRIBE_MONSTER_SOLO_MAX_HP) * 100)));
+      : Math.max(2, Math.min(100, Math.round((monsterHp / monsterMaxHp) * 100)));
   const isMonsterDefeated = battleOutcome === 'victory' || monsterHp <= 0 || monsterAction === 'dying';
-  const isMonsterVanished = isMonsterDefeated || battleOutcome === 'defeat';
+  const isMonsterVanished = isMonsterDefeated;
+  const isCoopRoundActive = useMemo(() => {
+    const myId = (currentUserId || '').trim();
+    const raw = Array.isArray(sharedMonster?.currentRoundAttackerIds)
+      ? sharedMonster.currentRoundAttackerIds
+      : [];
+    return raw.some((id) => id && id !== myId);
+  }, [sharedMonster?.currentRoundAttackerIds, currentUserId]);
 
   // Monster counterattack loop: starts after player ship arrives and lands at least 1 attack
   // Deals 5,000 damage per strike to the chosen ship!
@@ -298,12 +367,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       if (targetIdx < 0) {
         battleOutcomeRef.current = 'defeat';
         setBattleOutcome('defeat');
-        setMonsterAction('dying');
+        setMonsterAction('idle');
         playWaterPlungeSound();
-        if (!defeatLockTriggeredRef.current) {
-          defeatLockTriggeredRef.current = true;
-          onSoloDefeatLockTribeRef.current?.();
-        }
         setShowOutcomeModal(true);
         return;
       }
@@ -314,12 +379,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       if (curH <= 0) {
         battleOutcomeRef.current = 'defeat';
         setBattleOutcome('defeat');
-        setMonsterAction('dying');
+        setMonsterAction('idle');
         playWaterPlungeSound();
-        if (!defeatLockTriggeredRef.current) {
-          defeatLockTriggeredRef.current = true;
-          onSoloDefeatLockTribeRef.current?.();
-        }
         setShowOutcomeModal(true);
         return;
       }
@@ -399,12 +460,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           if (destroyed) {
             battleOutcomeRef.current = 'defeat';
             setBattleOutcome('defeat');
-            setMonsterAction('dying');
+            setMonsterAction('idle');
             playWaterPlungeSound();
-            if (!defeatLockTriggeredRef.current) {
-              defeatLockTriggeredRef.current = true;
-              onSoloDefeatLockTribeRef.current?.();
-            }
             scheduleTimer(() => {
               if (!cancelled) setShowOutcomeModal(true);
             }, 950);
@@ -483,17 +540,33 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
             damage: actualDamage,
             pointsEarned: pts,
             isKill,
+            monsterLevel: encounterLevelRef.current,
           });
         }
       }
 
       if (isKill) {
+        const myId = (currentUserIdRef.current || '').trim();
+        const existingRoundAttackers = Array.isArray(sharedMonsterRef.current?.currentRoundAttackerIds)
+          ? sharedMonsterRef.current!.currentRoundAttackerIds!
+          : [];
+        const mergedRoundAttackers = Array.from(
+          new Set([...existingRoundAttackers, ...(myId ? [myId] : [])].map((id) => String(id || '').trim()).filter(Boolean))
+        );
+        const otherAttackers = mergedRoundAttackers.filter((id) => id && id !== myId);
+        const isCoopKill = otherAttackers.length > 0;
+
+        setVictoryRewardMode(isCoopKill ? 'coop' : 'solo');
         battleOutcomeRef.current = 'victory';
         setBattleOutcome('victory');
         setMonsterAction('dying');
         setShipStrikeVisual(null);
         playWaterPlungeSound();
-        onSoloVictoryRewardsRef.current();
+        onSoloVictoryRewardsRef.current({
+          monsterLevel: encounterLevelRef.current,
+          roundAttackerIds: mergedRoundAttackers,
+          isCoopKill,
+        });
         scheduleTimer(() => {
           setShowOutcomeModal(true);
         }, 1050);
@@ -998,7 +1071,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   marginBottom: '3px',
                 }}
               >
-                <span>🔱 وحش القبيلة (م.{monsterLevel})</span>
+                <span>🔱 وحش القبيلة (م.{encounterLevel})</span>
                 <span style={{ color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
                   {monsterHpPct}%
                 </span>
@@ -1033,7 +1106,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                ❤️ {monsterHp.toLocaleString('en-US')} / {TRIBE_MONSTER_SOLO_MAX_HP.toLocaleString('en-US')}
+                ❤️ {monsterHp.toLocaleString('en-US')} / {monsterMaxHp.toLocaleString('en-US')}
               </div>
             </div>
           </>
@@ -1250,9 +1323,11 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   }}
                 >
                   {battleOutcome === 'victory'
-                    ? '🏆 انتصار ساحق! تم القضاء على وحش القبيلة وحصلت على كامل المكافآت!'
+                    ? victoryRewardMode === 'coop'
+                      ? '🤝 انتصار جماعي! تم القضاء على وحش القبيلة بمشاركة الأعضاء وحصل كل مشارك على مكافأته!'
+                      : '🏆 انتصار ساحق! تم القضاء على وحش القبيلة منفرداً وحصلت على مكافأة العضو!'
                     : battleOutcome === 'defeat'
-                    ? '💀 فجّر وحش القبيلة سفينتك واختفى! انتهت الجولة وتم قفل وحش القبيلة على القبيلة.'
+                    ? '💀 تحطمت سفينتك! وحش القبيلة ما زال بطاقته المتبقية — أصلح سفينتك أو اختر أخرى للمواصلة.'
                     : !shipArrived
                     ? `⛵ تتحرك سفينتك [${selectedShip?.name || 'السفينة'}] الآن إلى ميناء وحش القبيلة...`
                     : shipStrikeVisual
@@ -1313,7 +1388,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                 whiteSpace: 'nowrap',
               }}
             >
-              ❤️ {monsterHp.toLocaleString('en-US')} / {TRIBE_MONSTER_SOLO_MAX_HP.toLocaleString('en-US')}
+              ❤️ {monsterHp.toLocaleString('en-US')} / {monsterMaxHp.toLocaleString('en-US')}
             </span>
           </div>
 
@@ -1333,7 +1408,11 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
               gap: '6px',
             }}
           >
-            <span>🎁 مكافأة القضاء على الوحش: 2 قنبلة الموت • 2 رسالة تفجير • 3 مصلح أسطوري • 2 مصلح كبير • 2 حظ</span>
+            <span>
+              {isCoopRoundActive
+                ? '🤝 مكافأة المشاركة (لكل عضو مشارك): 1 قنبلة الموت الأسود • 1 رسالة التفجير • 1 مصلح يصلح كل السفن • 1 مصلح كبير • 1 حظ'
+                : '🎁 مكافأة العضو (منفرداً): 2 قنبلة الموت الأسود • 2 رسالة التفجير • 3 مصلح يصلح كل السفن • 2 مصلح كبير • 2 حظ'}
+            </span>
             <span style={{ color: '#fde047', fontVariantNumeric: 'tabular-nums' }}>
               +{sessionTribePoints.toLocaleString('en-US')} نقطة قبيلة
             </span>
@@ -1477,11 +1556,15 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           >
             {battleOutcome === 'victory' ? (
               <>
-                <div style={{ fontSize: '32px', fontWeight: '900', color: '#fde047' }}>
-                  🏆 تم القضاء على وحش القبيلة بنجاح!
+                <div style={{ fontSize: '30px', fontWeight: '900', color: '#fde047' }}>
+                  {victoryRewardMode === 'coop'
+                    ? '🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء!'
+                    : '🏆 تم القضاء على وحش القبيلة منفرداً بنجاح!'}
                 </div>
-                <div style={{ fontSize: '20px', fontWeight: '800', color: '#bae6fd' }}>
-                  تمت إضافة المكافآت التالية إلى مخزنك مباشرة:
+                <div style={{ fontSize: '19px', fontWeight: '800', color: '#bae6fd' }}>
+                  {victoryRewardMode === 'coop'
+                    ? 'حصلت وكل عضو مشارك في القضاء على الوحش على المكافأة التالية في المخزن:'
+                    : 'تمت إضافة مكافأة العضو التالية إلى مخزنك مباشرة:'}
                 </div>
 
                 <div
@@ -1492,7 +1575,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                     gap: '12px',
                   }}
                 >
-                  {TRIBE_MONSTER_SOLO_REWARDS.map((r) => (
+                  {(victoryRewardMode === 'coop' ? TRIBE_MONSTER_COOP_REWARDS : TRIBE_MONSTER_SOLO_REWARDS).map((r) => (
                     <div
                       key={r.key}
                       style={{
@@ -1558,10 +1641,10 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
             ) : (
               <>
                 <div style={{ fontSize: '30px', fontWeight: '900', color: '#fca5a5' }}>
-                  💀 فجّر وحش القبيلة سفينتك واختفى!
+                  💀 تحطمت سفينتك في المعركة!
                 </div>
                 <div style={{ fontSize: '19px', fontWeight: '800', color: '#e2e8f0', lineHeight: 1.6 }}>
-                  انتهت الجولة وتم قفل وحش القبيلة على بقية أعضاء القبيلة حتى الغد.
+                  تبقى من طاقة وحش القبيلة {monsterHp.toLocaleString('en-US')} / {monsterMaxHp.toLocaleString('en-US')} — لن يُقفل الوحش ويمكنك أو لأي عضو في القبيلة مواصلة الهجوم حتى القضاء عليه.
                 </div>
                 <button
                   type="button"

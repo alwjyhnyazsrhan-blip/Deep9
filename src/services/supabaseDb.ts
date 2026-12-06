@@ -634,6 +634,7 @@ export async function recordTribeMonsterContributionInDb(params: {
   pointsEarned: number;
   applyHpDamage?: boolean;
   isKillOverride?: boolean;
+  expectedMonsterLevel?: number;
 }): Promise<Record<string, any> | null> {
   const { tribeId } = params;
   if (!tribeId) return null;
@@ -652,6 +653,7 @@ export async function recordTribeMonsterContributionInDb(params: {
     pointsEarned: params.pointsEarned,
     applyHpDamage: params.applyHpDamage,
     isKillOverride: params.isKillOverride,
+    expectedMonsterLevel: params.expectedMonsterLevel,
   });
 
   const nowIso = new Date().toISOString();
