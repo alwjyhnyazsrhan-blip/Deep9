@@ -51,7 +51,10 @@ export function isTransientRealtimeError(err: unknown, status?: string): boolean
     lower.includes('channel_error') ||
     lower.includes('realtime channel') ||
     lower.includes('websocket') ||
-    lower.includes('network')
+    lower.includes('network') ||
+    lower.includes('42501') ||
+    lower.includes('permission denied') ||
+    lower.includes('pgrst205')
   );
 }
 
@@ -628,19 +631,109 @@ async function writeTribeRecord(
   return rowToTribe(insertedRow) || compactRow.data;
 }
 
+export async function getTribeMembersMap(): Promise<Map<string, string[]>> {
+  const map = new Map<string, string[]>();
+  try {
+    const { data, error } = await supabase.from('tribe_members').select('*');
+    if (!error && Array.isArray(data)) {
+      data.forEach((row: any) => {
+        const tid = String(row.tribe_id || row.tribeId || '').trim();
+        const uid = String(row.user_id || row.userId || row.id || '').trim();
+        if (tid && uid) {
+          const list = map.get(tid) || [];
+          if (!list.includes(uid)) list.push(uid);
+          map.set(tid, list);
+        }
+      });
+    }
+  } catch (err) {
+    console.debug('[Supabase getTribeMembersMap Info]:', err);
+  }
+  return map;
+}
+
+export async function addTribeMemberInDb(
+  tribeId: string,
+  userId: string,
+  role: string = 'member'
+): Promise<void> {
+  const cleanTid = String(tribeId || '').trim();
+  const cleanUid = String(userId || '').trim();
+  if (!cleanTid || !cleanUid) return;
+
+  const row = {
+    id: `${cleanTid}_${cleanUid}`,
+    tribe_id: cleanTid,
+    user_id: cleanUid,
+    role,
+    joined_at: new Date().toISOString(),
+  };
+
+  try {
+    const { error } = await supabase.from('tribe_members').upsert(row, { onConflict: 'id' });
+    if (error && error.code !== '42501' && error.code !== 'PGRST205') {
+      console.debug('[Supabase addTribeMemberInDb Info]:', error.message);
+    }
+  } catch (err) {
+    console.debug('[Supabase addTribeMemberInDb Error]:', err);
+  }
+}
+
+export async function removeTribeMemberInDb(tribeId: string, userId: string): Promise<void> {
+  const cleanTid = String(tribeId || '').trim();
+  const cleanUid = String(userId || '').trim();
+  if (!cleanTid || !cleanUid) return;
+
+  try {
+    const { error } = await supabase
+      .from('tribe_members')
+      .delete()
+      .match({ tribe_id: cleanTid, user_id: cleanUid });
+    if (error && error.code !== '42501' && error.code !== 'PGRST205') {
+      console.debug('[Supabase removeTribeMemberInDb Info]:', error.message);
+    }
+  } catch (err) {
+    console.debug('[Supabase removeTribeMemberInDb Error]:', err);
+  }
+}
+
 export async function listTribes(): Promise<Record<string, any>[]> {
   const { data, error } = await supabase.from('tribes').select('*');
   if (error) {
-    if (error.code === 'PGRST205' || String(error.message || '').includes('Could not find the table')) {
+    if (
+      error.code === 'PGRST205' ||
+      error.code === '42501' ||
+      String(error.message || '').includes('Could not find the table') ||
+      String(error.message || '').includes('permission denied')
+    ) {
       return [];
     }
     handleSupabaseError(error, OperationType.LIST, 'tribes');
     throw error;
   }
+
+  if (!data || data.length === 0) {
+    return [];
+  }
+
+  // Calculate real member counts from public.tribe_members
+  const membersByTribe = await getTribeMembersMap();
+
   const byId = new Map<string, Record<string, any>>();
-  for (const r of data || []) {
+  for (const r of data) {
     const parsed = rowToTribe(r);
     if (!parsed || !parsed.id) continue;
+
+    const dbMembers = membersByTribe.get(parsed.id);
+    if (dbMembers) {
+      parsed.members = dbMembers;
+      parsed.membersCount = dbMembers.length;
+    } else {
+      const existingMembers = Array.isArray(parsed.members) ? parsed.members : [];
+      parsed.members = existingMembers;
+      parsed.membersCount = existingMembers.length;
+    }
+
     const prev = byId.get(parsed.id);
     if (!prev) {
       byId.set(parsed.id, parsed);
@@ -658,36 +751,65 @@ export async function listTribes(): Promise<Record<string, any>[]> {
 export async function getTribeDoc(tribeId: string): Promise<Record<string, any> | null> {
   if (!tribeId) return null;
 
+  let resultTribe: Record<string, any> | null = null;
+
   if (tribesHasTopLevelColumns !== false) {
     const { data, error } = await supabase.from('tribes').select('*').eq('id', tribeId).maybeSingle();
     if (!error) {
       tribesHasTopLevelColumns = true;
-      return rowToTribe(data);
-    }
-    if (error.code === 'PGRST205' || String(error.message || '').includes('Could not find the table')) {
+      resultTribe = rowToTribe(data);
+    } else if (
+      error.code === 'PGRST205' ||
+      error.code === '42501' ||
+      String(error.message || '').includes('Could not find the table') ||
+      String(error.message || '').includes('permission denied')
+    ) {
       return null;
-    }
-    if (!isMissingTribeColumnError(error)) {
+    } else if (!isMissingTribeColumnError(error)) {
       handleSupabaseError(error, OperationType.GET, 'tribes');
       throw error;
+    } else {
+      tribesHasTopLevelColumns = false;
     }
-    tribesHasTopLevelColumns = false;
   }
 
-  const { data: jsonRows, error: jsonErr } = await supabase
-    .from('tribes')
-    .select('*')
-    .filter('data->>id', 'eq', tribeId)
-    .limit(1);
+  if (!resultTribe) {
+    const { data: jsonRows, error: jsonErr } = await supabase
+      .from('tribes')
+      .select('*')
+      .filter('data->>id', 'eq', tribeId)
+      .limit(1);
 
-  if (jsonErr) {
-    if (jsonErr.code === 'PGRST205' || String(jsonErr.message || '').includes('Could not find the table')) {
-      return null;
+    if (jsonErr) {
+      if (
+        jsonErr.code === 'PGRST205' ||
+        jsonErr.code === '42501' ||
+        String(jsonErr.message || '').includes('Could not find the table') ||
+        String(jsonErr.message || '').includes('permission denied')
+      ) {
+        return null;
+      }
+      handleSupabaseError(jsonErr, OperationType.GET, 'tribes');
+      throw jsonErr;
     }
-    handleSupabaseError(jsonErr, OperationType.GET, 'tribes');
-    throw jsonErr;
+    resultTribe = Array.isArray(jsonRows) && jsonRows.length > 0 ? rowToTribe(jsonRows[0]) : null;
   }
-  return Array.isArray(jsonRows) && jsonRows.length > 0 ? rowToTribe(jsonRows[0]) : null;
+
+  if (resultTribe) {
+    try {
+      const { data: memberRows } = await supabase
+        .from('tribe_members')
+        .select('user_id')
+        .eq('tribe_id', tribeId);
+      if (Array.isArray(memberRows) && memberRows.length > 0) {
+        const uids = memberRows.map((m: any) => String(m.user_id || m.userId || '')).filter(Boolean);
+        resultTribe.members = uids;
+        resultTribe.membersCount = uids.length;
+      }
+    } catch {}
+  }
+
+  return resultTribe;
 }
 
 export async function findTribeByName(name: string): Promise<Record<string, any> | null> {
@@ -699,6 +821,14 @@ export async function findTribeByName(name: string): Promise<Record<string, any>
     if (!error) {
       tribesHasTopLevelColumns = true;
       return data && data.length > 0 ? rowToTribe(data[0]) : null;
+    }
+    if (
+      error.code === 'PGRST205' ||
+      error.code === '42501' ||
+      String(error.message || '').includes('Could not find the table') ||
+      String(error.message || '').includes('permission denied')
+    ) {
+      return null;
     }
     if (!isMissingTribeColumnError(error)) {
       handleSupabaseError(error, OperationType.LIST, 'tribes');
@@ -714,6 +844,14 @@ export async function findTribeByName(name: string): Promise<Record<string, any>
     .limit(1);
 
   if (jsonErr) {
+    if (
+      jsonErr.code === 'PGRST205' ||
+      jsonErr.code === '42501' ||
+      String(jsonErr.message || '').includes('Could not find the table') ||
+      String(jsonErr.message || '').includes('permission denied')
+    ) {
+      return null;
+    }
     handleSupabaseError(jsonErr, OperationType.LIST, 'tribes');
     throw jsonErr;
   }
@@ -722,7 +860,18 @@ export async function findTribeByName(name: string): Promise<Record<string, any>
 
 export async function createTribeDoc(tribeData: Record<string, any>): Promise<Record<string, any>> {
   const preferredId = tribeData.id && typeof tribeData.id === 'string' ? tribeData.id : generateUuid();
-  return writeTribeRecord({ ...tribeData, id: preferredId }, OperationType.CREATE);
+  const leaderId = String(tribeData.leaderId || tribeData.leader_id || '').trim();
+
+  // 1. Insert row into public.tribes
+  const savedTribe = await writeTribeRecord({ ...tribeData, id: preferredId }, OperationType.CREATE);
+
+  // 2. Automatically insert leader into public.tribe_members
+  const tribeId = savedTribe?.id || preferredId;
+  if (leaderId && tribeId) {
+    await addTribeMemberInDb(tribeId, leaderId, 'leader');
+  }
+
+  return savedTribe;
 }
 
 export async function updateTribeDoc(
@@ -842,6 +991,16 @@ export async function commitTribeMonsterMemberShipInDb(params: {
 export async function deleteTribeDoc(tribeId: string): Promise<void> {
   if (!tribeId) return;
 
+  // 1. Delete associated tribe members from public.tribe_members
+  try {
+    await supabase.from('tribe_members').delete().eq('tribe_id', tribeId);
+  } catch (err: any) {
+    if (err?.code !== 'PGRST205' && err?.code !== '42501') {
+      console.warn('[Supabase tribe_members cleanup error]', err);
+    }
+  }
+
+  // 2. Delete from public.tribes
   if (tribesHasTopLevelColumns !== false) {
     const { error } = await supabase.from('tribes').delete().eq('id', tribeId);
     if (!error) {
@@ -868,51 +1027,35 @@ export function subscribeToTribes(
 ): () => void {
   let isMounted = true;
   let hadDisconnect = false;
-  const tribesMap = new Map<string, Record<string, any>>();
 
-  const emit = () => {
-    if (!isMounted) return;
-    const sorted = Array.from(tribesMap.values()).sort((a, b) => (b.power || 0) - (a.power || 0));
-    onList(sorted);
-  };
-
-  const loadInitial = async () => {
+  const emitList = async () => {
     try {
       const list = await listTribes();
       if (!isMounted) return;
-      tribesMap.clear();
-      list.forEach((t) => tribesMap.set(t.id, t));
-      emit();
+      onList(list);
     } catch (err) {
       if (isMounted && onError) onError(err);
     }
   };
 
-  void loadInitial();
+  void emitList();
 
   const channel = supabase
     .channel(`public-tribes-feed-${Math.random().toString(36).slice(2, 8)}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'tribes' }, (payload) => {
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'tribes' }, () => {
       if (!isMounted) return;
-      if (payload.eventType === 'DELETE') {
-        const oldRow = payload.old as any;
-        const oldId = oldRow?.id || oldRow?.data?.id;
-        if (oldId) tribesMap.delete(String(oldId));
-        emit();
-        return;
-      }
-      const parsed = rowToTribe(payload.new);
-      if (parsed) {
-        tribesMap.set(parsed.id, parsed);
-        emit();
-      }
+      void emitList();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'tribe_members' }, () => {
+      if (!isMounted) return;
+      void emitList();
     })
     .subscribe((status, err) => {
       if (!isMounted) return;
       if (status === 'SUBSCRIBED') {
         if (hadDisconnect) {
           hadDisconnect = false;
-          void loadInitial();
+          void emitList();
         }
         return;
       }

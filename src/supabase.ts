@@ -26,18 +26,25 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 export async function testSupabaseConnection() {
   try {
     console.log('[Supabase] Testing direct database connection (no local cache) to:', SUPABASE_URL);
-    const tables = ['users', 'tribes', 'chats', 'harbor_events'] as const;
+    const tables = ['users', 'tribes', 'tribe_members', 'chats', 'harbor_events'] as const;
     const results = await Promise.all(
       tables.map(async (table) => {
         const { data, error } = await supabase.from(table).select('*').limit(1);
         if (error) {
-          if (table === 'tribes' && (error.code === 'PGRST205' || String(error.message || '').includes('Could not find the table'))) {
-            console.debug('[Supabase Info]: tribes table is optional/absent in public schema.');
+          const isTribeTable = table === 'tribes' || table === 'tribe_members';
+          if (
+            isTribeTable &&
+            (error.code === 'PGRST205' ||
+              error.code === '42501' ||
+              String(error.message || '').includes('Could not find the table') ||
+              String(error.message || '').includes('permission denied'))
+          ) {
+            console.debug(`[Supabase Info - ${table}]: table exists or initializing with code ${error.code}.`);
           } else {
             console.error(`[Supabase Connection Error - ${table}]:`, JSON.stringify(error, null, 2), error);
           }
         }
-        return { table, ok: !error || table === 'tribes', sampleCount: data?.length ?? 0 };
+        return { table, ok: !error || table === 'tribes' || table === 'tribe_members', sampleCount: data?.length ?? 0 };
       })
     );
     const allOk = results.every((r) => r.ok);

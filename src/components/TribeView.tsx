@@ -1777,7 +1777,6 @@ export default function TribeView({
           {
             tribeId: tribeUniqueId,
             tribeName: newTribe.name,
-            tribeSnapshot: newTribe,
           },
           { increments: { gold: -CREATE_TRIBE_COST } }
         );
@@ -4313,7 +4312,7 @@ export default function TribeView({
                         إدارة وقبول الأعضاء
                       </div>
                       <div style={{ fontSize: '21px', fontWeight: '800', color: '#93c5fd', marginTop: '3px' }}>
-                        قبيلة [{currentTribe.name || 'ملوك الأعماق'}] • المستوى {currentTribeLevel}
+                        قبيلة [{currentTribe.name || 'القبيلة'}] • المستوى {currentTribeLevel}
                       </div>
                     </div>
                   </div>

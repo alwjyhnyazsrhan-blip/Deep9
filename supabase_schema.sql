@@ -29,6 +29,15 @@ create table if not exists tribes (
   updated_at timestamp with time zone default timezone('utc'::text, now())
 );
 
+-- 2.1 جدول أعضاء القبائل (Tribe Members)
+create table if not exists tribe_members (
+  id text primary key,
+  tribe_id text not null,
+  user_id text not null,
+  role text default 'member',
+  joined_at timestamp with time zone default timezone('utc'::text, now())
+);
+
 -- 3. جدول الدردشة والشات العالمي (Chats - id as text to support Firestore string IDs)
 create table if not exists chats (
   id text primary key,
@@ -73,6 +82,9 @@ grant usage on schema public to anon, authenticated;
 grant all privileges on all tables in schema public to anon, authenticated;
 grant all privileges on all sequences in schema public to anon, authenticated;
 
+grant all on table public.tribes to anon, authenticated;
+grant all on table public.tribe_members to anon, authenticated;
+
 alter default privileges in schema public grant all on tables to anon, authenticated;
 alter default privileges in schema public grant all on sequences to anon, authenticated;
 
@@ -82,16 +94,19 @@ alter default privileges in schema public grant all on sequences to anon, authen
 
 alter table users enable row level security;
 alter table tribes enable row level security;
+alter table tribe_members enable row level security;
 alter table chats enable row level security;
 alter table harbor_events enable row level security;
 
 drop policy if exists "Allow all access to users" on users;
 drop policy if exists "Allow all access to tribes" on tribes;
+drop policy if exists "Allow all access to tribe_members" on tribe_members;
 drop policy if exists "Allow all access to chats" on chats;
 drop policy if exists "Allow all access to harbor_events" on harbor_events;
 
 create policy "Allow all access to users" on users for all using (true) with check (true);
 create policy "Allow all access to tribes" on tribes for all using (true) with check (true);
+create policy "Allow all access to tribe_members" on tribe_members for all using (true) with check (true);
 create policy "Allow all access to chats" on chats for all using (true) with check (true);
 create policy "Allow all access to harbor_events" on harbor_events for all using (true) with check (true);
 
@@ -106,6 +121,9 @@ begin
   end if;
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'tribes') then
     alter publication supabase_realtime add table tribes;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'tribe_members') then
+    alter publication supabase_realtime add table tribe_members;
   end if;
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'chats') then
     alter publication supabase_realtime add table chats;
