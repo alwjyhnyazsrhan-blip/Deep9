@@ -9,7 +9,6 @@ export const TIMED_CREW_KEYS = [
   'luck',
   'cop',
   'sailor',
-  'market_expert',
   'golden_hunter',
 ] as const;
 
@@ -85,8 +84,6 @@ export const getCrewTitleArabic = (key: string): string => {
       return 'الشرطي (حامي السفن)';
     case 'sailor':
       return 'البحار';
-    case 'market_expert':
-      return 'خبير الأسواق';
     case 'golden_hunter':
       return 'الصياد الذهبي';
     default:

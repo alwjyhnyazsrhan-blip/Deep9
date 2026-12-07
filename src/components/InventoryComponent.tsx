@@ -774,16 +774,7 @@ export default function InventoryComponent({
                 qty: crewInventory['fixer_epic'] || 0,
                 btnText: 'استخدام',
               },
-              {
-                id: 'market_expert',
-                title: 'خبير الأسواق',
-                desc: 'يزيد أرباح بيع الأسماك والموارد في السوق بنسبة +25%',
-                icon: '📈',
-                image: MARKET_EXPERT_ICON,
-                bgImage: MARKET_EXPERT_BG,
-                qty: crewInventory['market_expert'] || 0,
-                btnText: 'تفعيل',
-              },
+
               {
                 id: 'gold_fisher',
                 title: 'الصياد الذهبي',

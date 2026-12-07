@@ -1131,16 +1131,7 @@ export const CREW_SHOP_ITEMS: CrewMemberSpec[] = [
     image: FIXER_LEGENDARY_ICON,
     bgImage: FIXER_LEGENDARY_BG,
   },
-  {
-    id: 'market_expert',
-    title: 'خبير الأسواق',
-    desc: 'يزيد أرباح بيع الأسماك والموارد في السوق بنسبة +25%',
-    price: 900,
-    costType: 'gems',
-    icon: '📈',
-    image: MARKET_EXPERT_ICON,
-    bgImage: MARKET_EXPERT_BG,
-  },
+
   {
     id: 'golden_hunter',
     title: 'الصياد الذهبي',

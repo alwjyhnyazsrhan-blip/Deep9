@@ -126,14 +126,7 @@ export const CREW_VISUAL_MAP: Record<string, CrewVisualInfo> = {
     badgeBg: 'radial-gradient(circle, #ca8a04 0%, #713f12 100%)',
     badgeBorder: '#fef08a'
   },
-  market_expert: {
-    id: 'market_expert',
-    name: 'خبير الأسواق',
-    image: MARKET_EXPERT_ICON,
-    badgeIcon: '📈',
-    badgeBg: 'radial-gradient(circle, #059669 0%, #064e3b 100%)',
-    badgeBorder: '#34d399'
-  },
+
   fixer_sm: {
     id: 'fixer_sm',
     name: 'مصلح صغير',

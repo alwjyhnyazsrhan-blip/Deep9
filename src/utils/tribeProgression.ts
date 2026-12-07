@@ -99,7 +99,7 @@ export const MONSTER_WEAPON_ARABIC_LABELS: Record<MonsterAttackWeaponKey, string
 };
 
 export const TRIBE_MONSTER_DEFEAT_TRIBE_BONUS = 8_000;
-export const TRIBE_MONSTER_SOLO_PLAYER_POINTS = 1_000;
+export const TRIBE_MONSTER_SOLO_PLAYER_POINTS = 1_100;
 
 export const TRIBE_POINT_SOURCES: Array<{
   id: string;
@@ -113,7 +113,7 @@ export const TRIBE_POINT_SOURCES: Array<{
     order: '1-',
     title: 'القضاء على وحش القبيلة (منفرداً أو بمشاركة الأعضاء)',
     subtitle:
-      'منفرداً: تُضاف +8,000 نقطة لتبرعات القبيلة وتحصل على +1,000 نقطة. بمشاركة الأعضاء: تُوزع النقاط لكل عضو حسب سلاحه (الذرية +210، رسالة التفجير +135، كبير +10، متوسط +5، صغير +1) وتُضاف +8,000 نقطة لتبرعات القبيلة.',
+      'منفرداً: تُضاف +8,000 نقطة لتبرعات القبيلة وتحصل على +1,100 نقطة. بمشاركة الأعضاء: تُوزع النقاط لكل عضو حسب سلاحه (الذرية +210، رسالة التفجير +135، كبير +10، متوسط +5، صغير +1) وتُضاف +8,000 نقطة لتبرعات القبيلة.',
     icon: '🐙',
   },
   {
