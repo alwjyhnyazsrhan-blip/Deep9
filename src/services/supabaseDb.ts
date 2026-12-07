@@ -1001,11 +1001,33 @@ export async function commitTribeMonsterMemberShipInDb(params: {
   };
 }
 
-export async function deleteTribeDoc(tribeId: string): Promise<void> {
+export async function deleteTribeDoc(tribeId: string, requesterUserId: string): Promise<void> {
   const cleanTid = String(tribeId || '').trim();
+  const cleanRequester = String(requesterUserId || '').trim();
   if (!cleanTid) return;
+  if (!cleanRequester) {
+    throw new Error('⛔ غير مصرح: شيخ القبيلة فقط هو من يستطيع حذف القبيلة.');
+  }
 
   const dbTid = toDbIdValue(cleanTid);
+
+  const { data: tribeRow, error: fetchErr } = await supabase
+    .from('tribes')
+    .select('id, leader_id')
+    .eq('id', dbTid)
+    .maybeSingle();
+
+  if (fetchErr) {
+    if (fetchErr.code === '22P02') return;
+    handleSupabaseError(fetchErr, OperationType.GET, 'tribes');
+    throw fetchErr;
+  }
+
+  if (!tribeRow) return;
+
+  if (String(tribeRow.leader_id || '').trim() !== cleanRequester) {
+    throw new Error('⛔ غير مصرح: لا يمكن لأي عضو حذف القبيلة، شيخ القبيلة فقط هو من يستطيع حذفها.');
+  }
 
   const { error: memErr } = await supabase
     .from('tribe_members')
@@ -1024,7 +1046,8 @@ export async function deleteTribeDoc(tribeId: string): Promise<void> {
   const { error: tribeErr } = await supabase
     .from('tribes')
     .delete()
-    .eq('id', dbTid);
+    .eq('id', dbTid)
+    .eq('leader_id', cleanRequester);
 
   if (tribeErr) {
     if (tribeErr.code === '22P02') return;

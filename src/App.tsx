@@ -7867,8 +7867,12 @@ export default function App() {
         try {
           await removeTribeMemberInDb(tribeId, uid);
           const tData = await getTribeDoc(tribeId);
-          if (tData && (!Array.isArray(tData.members) || tData.members.length === 0)) {
-            await deleteTribeDoc(tribeId).catch((err) => console.error('[Supabase Delete Tribe Error]:', err));
+          if (
+            tData &&
+            String(tData.leaderId || '').trim() === uid &&
+            (!Array.isArray(tData.members) || tData.members.length === 0)
+          ) {
+            await deleteTribeDoc(tribeId, uid).catch((err) => console.error('[Supabase Delete Tribe Error]:', err));
           }
         } catch (tErr) {
           console.error("Error removing user from tribe on deletion:", tErr);
@@ -10133,13 +10137,12 @@ export default function App() {
       const nowIso = new Date().toISOString();
 
       if (isMember) {
-        await removeTribeMemberInDb(targetTribe.id, realUserId);
-
-        const refreshedDoc = await getTribeDoc(targetTribe.id);
-        const remainingCount = Array.isArray(refreshedDoc?.members) ? refreshedDoc.members.length : 0;
-        if (remainingCount === 0) {
-          await deleteTribeDoc(targetTribe.id);
+        if (String(targetTribe.leaderId || '').trim() === realUserId) {
+          showToast('⚠️ أنت شيخ القبيلة! لحذف القبيلة استخدم زر (حذف القبيلة) المخصص لشيخ القبيلة.', 'info');
+          return false;
         }
+
+        await removeTribeMemberInDb(targetTribe.id, realUserId);
 
         await runSerializedUserDocOp(realUserId, () =>
           upsertUserDoc(realUserId, {

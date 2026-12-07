@@ -1210,11 +1210,10 @@ export default function TribeView({
 
   const isCurrentLeader = useMemo(() => {
     if (!currentTribe) return false;
-    const currentUid = currentUser?.uid;
-    if (currentUid && currentTribe.leaderId && currentTribe.leaderId === currentUid) return true;
-    if (username && currentTribe.leaderName && currentTribe.leaderName === username) return true;
-    return false;
-  }, [currentTribe, currentUser?.uid, username]);
+    const currentUid = String(currentUser?.uid || currentUser?.id || '').trim();
+    const leaderUid = String(currentTribe.leaderId || '').trim();
+    return Boolean(currentUid && leaderUid && leaderUid === currentUid);
+  }, [currentTribe, currentUser?.uid, currentUser?.id]);
 
   const totalBalancePoints = currentTribePower;
   const totalDailyAddition = currentTribeTarget;
@@ -1856,13 +1855,13 @@ export default function TribeView({
       return;
     }
     if (!isCurrentLeader) {
-      if (showToast) showToast('⚠️ فقط قائد القبيلة يمكنه حذف القبيلة!', 'error');
+      if (showToast) showToast('⛔ غير مصرح: شيخ القبيلة فقط هو من يستطيع حذف القبيلة!', 'error');
       return;
     }
 
     setIsTribeActionPending(true);
     try {
-      await deleteTribeDoc(currentTribe.id);
+      await deleteTribeDoc(currentTribe.id, realUserId);
       await upsertUserDoc(realUserId, {
         tribeId: '',
         tribeName: '',
@@ -1958,13 +1957,11 @@ export default function TribeView({
     setIsTribeActionPending(true);
     try {
       if (isMember) {
-        await removeTribeMemberInDb(targetTribe.id, realUserId);
-        const remainingCount = Array.isArray(targetTribe.members)
-          ? targetTribe.members.filter((m: string) => m !== realUserId).length
-          : 0;
-        if (remainingCount === 0) {
-          await deleteTribeDoc(targetTribe.id);
+        if (String(targetTribe.leaderId || '').trim() === realUserId) {
+          if (showToast) showToast('⚠️ أنت شيخ القبيلة! لحذف القبيلة استخدم زر (حذف القبيلة).', 'info');
+          return;
         }
+        await removeTribeMemberInDb(targetTribe.id, realUserId);
         await upsertUserDoc(realUserId, {
           tribeId: '',
           tribeName: '',
