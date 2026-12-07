@@ -9,11 +9,13 @@ import {
   deleteUserDoc,
   subscribeToUserDoc,
   subscribeToAllUsers,
+  listTribes,
   getTribeDoc,
   createTribeDoc,
   updateTribeDoc,
   addTribeMemberInDb,
   removeTribeMemberInDb,
+  formatSupabaseError,
   recordTribeMonsterContributionInDb,
   commitTribeMonsterMemberShipInDb,
   deleteTribeDoc,
@@ -4734,7 +4736,6 @@ export default function App() {
       lastTribeMonsterByTribeRef.current = {};
     }
 
-
     if (typeof data.portDestroyed === 'boolean') {
       setPortDestroyed(data.portDestroyed);
     } else if (isInitial) {
@@ -7031,6 +7032,10 @@ export default function App() {
             if (approvedTribeId) {
               setTribeId(approvedTribeId);
               setTribeName(approvedTribeName);
+              addTribeMemberInDb(approvedTribeId, currentUser.uid, 'member')
+                .then(() => listTribes())
+                .then((fresh) => setTribes(fresh))
+                .catch((err) => console.error('[Supabase Tribe Approved Member Sync Error]:', err));
               runSerializedUserDocOp(currentUser.uid, () =>
                 upsertUserDoc(currentUser.uid, {
                   tribeId: approvedTribeId,
@@ -7038,9 +7043,6 @@ export default function App() {
                   updatedAt: new Date().toISOString()
                 })
               ).catch((err) => console.error('[Supabase Tribe Approved User Update Error]:', err));
-              addTribeMemberInDb(approvedTribeId, currentUser.uid, 'member').catch((err) =>
-                console.error('[Supabase Add Approved Member DB Error]:', err)
-              );
             }
             queueNotification({
               id: 'tja_' + evId,
@@ -7070,29 +7072,10 @@ export default function App() {
             const invTribeName = ev.payload?.tribeName || 'القبيلة';
             const invTribeEmblem = ev.payload?.tribeEmblem || '🛡️';
             if (joinedMemberId && invTribeId) {
-              addTribeMemberInDb(invTribeId, joinedMemberId, 'member').catch((err) =>
-                console.error('[Supabase Invite Accepted Member DB Error]:', err)
-              );
-              setTribes((prev) =>
-                prev.map((t) => {
-                  if (t.id !== invTribeId) return t;
-                  const membersList = Array.isArray(t.members) ? t.members : [currentUser.uid];
-                  if (membersList.includes(joinedMemberId)) return t;
-                  const nextMembers = Array.from(new Set([...membersList, joinedMemberId]));
-                  const updatedT = {
-                    ...t,
-                    members: nextMembers,
-                    membersCount: nextMembers.length,
-                    lastUpdated: new Date().toISOString(),
-                  };
-                  updateTribeDoc(updatedT.id, {
-                    members: nextMembers,
-                    membersCount: nextMembers.length,
-                    lastUpdated: new Date().toISOString(),
-                  }).catch((err) => console.error('[Supabase Invite Accepted Tribe Error]:', err));
-                  return updatedT;
-                })
-              );
+              addTribeMemberInDb(invTribeId, joinedMemberId, 'member')
+                .then(() => listTribes())
+                .then((fresh) => setTribes(fresh))
+                .catch((err) => console.error('[Supabase Invite Accepted Member Sync Error]:', err));
             }
             queueNotification({
               id: 'tia_' + evId,
@@ -7880,22 +7863,12 @@ export default function App() {
       }
 
       // 2. Clean up user from tribe if member or leader
-      if (tribeId) {
+      if (tribeId && uid) {
         try {
           await removeTribeMemberInDb(tribeId, uid);
           const tData = await getTribeDoc(tribeId);
-          if (tData) {
-            const updatedMembers = (tData.members || []).filter((m: any) => m !== uid && (typeof m === 'string' ? m !== uid : m.userId !== uid && m.id !== uid));
-            if (updatedMembers.length === 0) {
-              await deleteTribeDoc(tribeId).catch((err) => {
-                if (err?.code !== '22P02') console.error('[Supabase Delete Tribe Error]:', err);
-              });
-            } else {
-              await updateTribeDoc(tribeId, {
-                members: updatedMembers,
-                membersCount: updatedMembers.length
-              }).catch((err) => console.error('[Supabase Update Tribe Error]:', err));
-            }
+          if (tData && (!Array.isArray(tData.members) || tData.members.length === 0)) {
+            await deleteTribeDoc(tribeId).catch((err) => console.error('[Supabase Delete Tribe Error]:', err));
           }
         } catch (tErr) {
           console.error("Error removing user from tribe on deletion:", tErr);
@@ -10095,113 +10068,102 @@ export default function App() {
       return;
     }
     const currentUser = auth.currentUser;
-    if (!currentUser) return;
+    const realLeaderId = String(currentUser?.uid || '').trim();
+    if (!realLeaderId) {
+      showToast("⚠️ يجب تسجيل الدخول بحساب حقيقي لإنشاء قبيلة!", 'error');
+      return;
+    }
 
     const nowIso = new Date().toISOString();
+    const resolvedLeaderName = getEffectiveUsername() || 'قبطان';
     const baseTribeData = {
       name: newTribeName.trim(),
-      description: newTribeDesc.trim() || 'تحالف أبطال البحار والأعماق',
-      emblem: newTribeEmblem || '🏴‍☠️',
-      leaderId: currentUser.uid,
-      leaderName: getEffectiveUsername(),
+      leaderId: realLeaderId,
+      leaderName: resolvedLeaderName,
       level: 1,
       power: 0,
-      donations: 0,
-      membersCount: 1,
       maxMembers: getTribeMaxMembers(1),
-      members: [currentUser.uid],
-      monster: createTribeMonster(1, 0),
-      lastUpdated: nowIso,
       createdAt: nowIso
     };
 
     try {
-      const createdTribe = await createTribeDoc({
-        ...baseTribeData,
-        id: generateUuid(),
-      });
-      const resolvedId = createdTribe?.id || generateUuid();
+      const createdTribe = await createTribeDoc(baseTribeData);
+      const resolvedId = String(createdTribe?.id || '');
 
-      const tribeObj = { ...baseTribeData, ...(createdTribe || {}), id: resolvedId };
-      setTribes(prev => [tribeObj, ...prev.filter(t => t.id !== resolvedId)]);
+      const freshTribes = await listTribes();
+      setTribes(freshTribes);
       setTribeId(resolvedId);
-      setTribeName(baseTribeData.name);
+      setTribeName(createdTribe?.name || baseTribeData.name);
 
-      await runSerializedUserDocOp(currentUser.uid, () =>
-        upsertUserDoc(currentUser.uid, {
+      await runSerializedUserDocOp(realLeaderId, () =>
+        upsertUserDoc(realLeaderId, {
           tribeId: resolvedId,
-          tribeName: baseTribeData.name,
+          tribeName: createdTribe?.name || baseTribeData.name,
           updatedAt: nowIso
         })
       );
-      await addTribeMemberInDb(resolvedId, currentUser.uid, 'leader');
 
       sendSecureChatMessage(
         'إشعار التحالفات 🛡️',
         '🛡️',
-        `🎉 قام القبطان @${username} بتأسيس تحالف جديد باسم [${baseTribeData.name}] ${newTribeEmblem}! انضموا الآن!`
+        `🎉 قام القبطان @${resolvedLeaderName} بتأسيس تحالف جديد باسم [${baseTribeData.name}]! انضموا الآن!`
       );
 
       setShowCreateTribeModal(false);
       setNewTribeName('');
       setNewTribeDesc('');
-      showToast("🎉 تم إنشاء التحالف بنجاح وأصبحت القائد!", 'success');
-    } catch (err) {
+      showToast("🎉 تم إنشاء القبيلة وحفظها في قاعدة البيانات بنجاح!", 'success');
+    } catch (err: any) {
       console.error("Error creating tribe:", err);
-      showToast("حدث خطأ أثناء إنشاء التحالف!", 'error');
+      showToast(`❌ فشل إنشاء القبيلة: ${formatSupabaseError(err)}`, 'error');
     }
   };
 
-  const joinTribe = async (targetTribe: any) => {
+  const joinTribe = async (targetTribe: any): Promise<boolean> => {
     const currentUser = auth.currentUser;
-    if (!currentUser || !targetTribe) return;
+    const realUserId = String(currentUser?.uid || '').trim();
+    if (!realUserId || !targetTribe?.id) {
+      showToast("⚠️ يجب تسجيل الدخول بحساب حقيقي أولاً!", 'error');
+      return false;
+    }
 
-    const isMember = targetTribe.members?.includes(currentUser.uid) || targetTribe.id === tribeId;
+    const isMember = targetTribe.members?.includes(realUserId) || targetTribe.id === tribeId;
 
     try {
       const nowIso = new Date().toISOString();
 
       if (isMember) {
-        const updatedMembers = (targetTribe.members || []).filter((m: string) => m !== currentUser.uid);
-        await removeTribeMemberInDb(targetTribe.id, currentUser.uid);
-        if (updatedMembers.length === 0) {
-          await deleteTribeDoc(targetTribe.id).catch((err) => {
-            if (err?.code !== '22P02') console.error('[Supabase Delete Empty Tribe Error]:', err);
-          });
-          setTribes(prev => prev.filter(t => t.id !== targetTribe.id));
-        } else {
-          const updatedTribe = {
-            ...targetTribe,
-            members: updatedMembers,
-            membersCount: Math.max(0, updatedMembers.length),
-            lastUpdated: nowIso
-          };
-          updateTribeDoc(targetTribe.id, {
-            members: updatedMembers,
-            membersCount: Math.max(0, updatedMembers.length),
-            lastUpdated: nowIso
-          }).catch((err) => console.error('[Supabase Leave Tribe Error]:', err));
-          setTribes(prev => prev.map(t => t.id === targetTribe.id ? updatedTribe : t));
+        await removeTribeMemberInDb(targetTribe.id, realUserId);
+
+        const refreshedDoc = await getTribeDoc(targetTribe.id);
+        const remainingCount = Array.isArray(refreshedDoc?.members) ? refreshedDoc.members.length : 0;
+        if (remainingCount === 0) {
+          await deleteTribeDoc(targetTribe.id);
         }
-        await runSerializedUserDocOp(currentUser.uid, () =>
-          upsertUserDoc(currentUser.uid, {
+
+        await runSerializedUserDocOp(realUserId, () =>
+          upsertUserDoc(realUserId, {
             tribeId: '',
             tribeName: '',
             updatedAt: nowIso
           })
         );
+
+        const freshTribes = await listTribes();
+        setTribes(freshTribes);
         setTribeId('');
         setTribeName('');
+        showToast(`تمت مغادرة قبيلة [${targetTribe.name}].`, 'info');
+        return true;
       } else {
         const tribeLevel = getTribeLevelFromPower(targetTribe.power || 0);
-        const maxMembers = getTribeMaxMembers(tribeLevel);
-        const currentMembersCount = Number(targetTribe.membersCount) || (Array.isArray(targetTribe.members) ? targetTribe.members.length : 0);
+        const maxMembers = Number(targetTribe.maxMembers) || getTribeMaxMembers(tribeLevel);
+        const currentMembersCount = Array.isArray(targetTribe.members) ? targetTribe.members.length : (Number(targetTribe.membersCount) || 0);
         if (currentMembersCount >= maxMembers) {
           showToast(`⚠️ عذراً، قبيلة [${targetTribe.name}] ممتلئة (${currentMembersCount}/${maxMembers})!`, 'error');
-          return;
+          return false;
         }
 
-        // Resolve tribe leader's canonical UID & email so notification reaches شيخ القبيلة reliably
         let resolvedLeaderId = resolveCanonicalUid(targetTribe.leaderId || '');
         const leaderPlayer = realPlayers.find(
           (p) =>
@@ -10215,7 +10177,7 @@ export default function App() {
         const leaderEmail = (leaderPlayer?.email || '').toLowerCase().trim();
 
         const isNpcOfficial = targetTribe.leaderId === 'official';
-        const isSelfLeader = Boolean(resolvedLeaderId && resolvedLeaderId === currentUser.uid);
+        const isSelfLeader = Boolean(resolvedLeaderId && resolvedLeaderId === realUserId);
 
         if (!isNpcOfficial && resolvedLeaderId && !isSelfLeader) {
           const alreadyPending = outgoingTribeJoinRequests.some(
@@ -10223,11 +10185,11 @@ export default function App() {
           );
           if (alreadyPending) {
             showToast(`⏳ طلبك للانضمام إلى [${targetTribe.name}] قيد الانتظار لدى شيخ القبيلة!`, 'info');
-            return;
+            return false;
           }
 
           await insertHarborEvent({
-            attackerId: currentUser.uid,
+            attackerId: realUserId,
             attackerName: getEffectiveUsername(),
             attackerAvatar: avatar || '⚓',
             defenderId: resolvedLeaderId,
@@ -10239,7 +10201,7 @@ export default function App() {
               leaderId: resolvedLeaderId,
               leaderName: targetTribe.leaderName || leaderPlayer?.username || '',
               ...(leaderEmail ? { targetEmail: leaderEmail } : {}),
-              applicantId: currentUser.uid,
+              applicantId: realUserId,
               applicantName: getEffectiveUsername(),
               applicantAvatar: avatar || '⚓',
               applicantLevel: playerLevel,
@@ -10249,31 +10211,20 @@ export default function App() {
           });
 
           showToast(`📩 تم إرسال طلب الانضمام إلى شيخ قبيلة [${targetTribe.name}] وبانتظار موافقته!`, 'success');
-          return;
+          return false;
         }
 
-        const updatedMembers = Array.from(new Set([...(targetTribe.members || []), currentUser.uid]));
-        const updatedTribe = {
-          ...targetTribe,
-          members: updatedMembers,
-          membersCount: updatedMembers.length,
-          maxMembers,
-          lastUpdated: nowIso
-        };
-        updateTribeDoc(targetTribe.id, {
-          members: updatedMembers,
-          membersCount: updatedMembers.length,
-          lastUpdated: nowIso
-        }).catch((err) => console.error('[Supabase Join Tribe Update Error]:', err));
-        await addTribeMemberInDb(targetTribe.id, currentUser.uid, 'member');
-        await runSerializedUserDocOp(currentUser.uid, () =>
-          upsertUserDoc(currentUser.uid, {
+        await addTribeMemberInDb(targetTribe.id, realUserId, isSelfLeader ? 'leader' : 'member');
+        await runSerializedUserDocOp(realUserId, () =>
+          upsertUserDoc(realUserId, {
             tribeId: targetTribe.id,
             tribeName: targetTribe.name,
             updatedAt: nowIso
           })
         );
-        setTribes(prev => prev.map(t => t.id === targetTribe.id ? updatedTribe : t));
+
+        const freshTribes = await listTribes();
+        setTribes(freshTribes);
         setTribeId(targetTribe.id);
         setTribeName(targetTribe.name);
 
@@ -10282,54 +10233,45 @@ export default function App() {
           '🛡️',
           `⚔️ انضم القبطان @${username} إلى التحالف [${targetTribe.name}]! مرحباً به!`
         );
+        showToast(`🎉 تم الانضمام إلى قبيلة [${targetTribe.name}] بنجاح!`, 'success');
+        return true;
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('[Supabase Join/Leave Tribe Error]:', err);
+      showToast(`❌ خطأ في قاعدة البيانات: ${formatSupabaseError(err)}`, 'error');
+      return false;
     }
   };
 
   const handleApproveTribeJoin = async (req: TribeJoinRequest) => {
     const currentUser = auth.currentUser;
-    if (!currentUser || !req) return;
+    const realLeaderId = String(currentUser?.uid || '').trim();
+    if (!realLeaderId || !req) return;
 
     const nowIso = new Date().toISOString();
     const targetTribe =
       tribes.find((t) => t.id === req.tribeId) ||
-      tribes.find((t) => t.id === tribeId || t.leaderId === currentUser.uid) || {
-        id: req.tribeId || tribeId,
-        name: req.tribeName || tribeName || 'قبيلتي',
-        emblem: req.tribeEmblem || '🛡️',
-        leaderId: currentUser.uid,
-        leaderName: getEffectiveUsername(),
-        level: 1,
-        power: 10,
-        donations: 0,
-        members: [currentUser.uid],
-        membersCount: 1,
-      };
+      tribes.find((t) => t.id === tribeId || t.leaderId === realLeaderId);
+
+    if (!targetTribe?.id) {
+      showToast('❌ تعذر العثور على القبيلة في قاعدة البيانات.', 'error');
+      return;
+    }
 
     const tribeLevel = getTribeLevelFromPower(targetTribe.power || 0);
-    const maxMembers = getTribeMaxMembers(tribeLevel);
-    const currentMembers = Array.isArray(targetTribe.members) ? targetTribe.members : [currentUser.uid];
+    const maxMembers = Number(targetTribe.maxMembers) || getTribeMaxMembers(tribeLevel);
+    const currentMembers = Array.isArray(targetTribe.members) ? targetTribe.members : [];
 
     if (!currentMembers.includes(req.applicantId) && currentMembers.length >= maxMembers) {
       showToast(`⚠️ عذراً، قبيلة [${targetTribe.name}] مكتملة العدد (${currentMembers.length}/${maxMembers})!`, 'error');
       return;
     }
 
-    const updatedMembers = Array.from(new Set([...currentMembers, req.applicantId]));
-    const updatedTribe = {
-      ...targetTribe,
-      members: updatedMembers,
-      membersCount: updatedMembers.length,
-      maxMembers,
-      lastUpdated: nowIso,
-    };
-
     try {
+      await addTribeMemberInDb(targetTribe.id, req.applicantId, 'member');
+
       setIncomingTribeJoinRequests((prev) => prev.filter((r) => r.id !== req.id));
 
-      // 1. Mark join request event as approved (delete/update fallback if alias UID)
       try {
         await updateHarborEvent(req.id, {
           status: 'TRIBE_APPROVED',
@@ -10340,33 +10282,22 @@ export default function App() {
         deleteHarborEvent(req.id).catch((delErr) => console.error('[Supabase Approve Tribe Delete Error]:', delErr));
       }
 
-      // 2. Update tribe roster in state, Supabase tribes table, and tribe_members table
-      setTribes((prev) => prev.map((t) => (t.id === updatedTribe.id ? updatedTribe : t)));
+      const freshTribes = await listTribes();
+      setTribes(freshTribes);
 
-      await addTribeMemberInDb(updatedTribe.id, req.applicantId, 'member').catch((err) =>
-        console.error('[Supabase Approve Member DB Error]:', err)
-      );
-
-      updateTribeDoc(updatedTribe.id, {
-        members: updatedMembers,
-        membersCount: updatedMembers.length,
-        lastUpdated: nowIso,
-      }).catch((err) => console.error('[Supabase Approve Tribe Doc Update Error]:', err));
-
-      // 3. Notify the applicant so their client finalizes membership immediately or upon next login
       const applicantPlayer = realPlayers.find(
         (p) => p.id === req.applicantId || p.userId === req.applicantId
       );
       await insertHarborEvent({
-        attackerId: currentUser.uid,
+        attackerId: realLeaderId,
         attackerName: getEffectiveUsername(),
         attackerAvatar: avatar || '👑',
         defenderId: resolveCanonicalUid(req.applicantId) || req.applicantId,
         type: 'TRIBE_JOIN_APPROVED',
         payload: {
-          tribeId: updatedTribe.id,
-          tribeName: updatedTribe.name,
-          tribeEmblem: updatedTribe.emblem || '🛡️',
+          tribeId: targetTribe.id,
+          tribeName: targetTribe.name,
+          tribeEmblem: targetTribe.emblem || '🛡️',
           leaderName: getEffectiveUsername(),
           ...(applicantPlayer?.email ? { targetEmail: String(applicantPlayer.email).toLowerCase().trim() } : {}),
         },
@@ -10375,14 +10306,14 @@ export default function App() {
 
       sendSecureChatMessage(
         'إشعار التحالفات 🛡️',
-        updatedTribe.emblem || '🛡️',
-        `⚔️ وافق شيخ القبيلة @${username} على انضمام القبطان @${req.applicantName} إلى قبيلة [${updatedTribe.name}]! مرحباً به!`
+        targetTribe.emblem || '🛡️',
+        `⚔️ وافق شيخ القبيلة @${username} على انضمام القبطان @${req.applicantName} إلى قبيلة [${targetTribe.name}]! مرحباً به!`
       );
 
       showToast(`✅ تمت الموافقة على انضمام القبطان @${req.applicantName} إلى القبيلة!`, 'success');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error approving tribe join request:', err);
-      showToast('حدث خطأ أثناء الموافقة على الطلب!', 'error');
+      showToast(`❌ فشل قبول العضو: ${formatSupabaseError(err)}`, 'error');
     }
   };
 
@@ -10575,9 +10506,7 @@ export default function App() {
           : [updatedTribe, ...prev];
       });
 
-      await addTribeMemberInDb(updatedTribe.id, currentUser.uid, 'member').catch((err) =>
-        console.error('[Supabase Accept Tribe Invite Member Error]:', err)
-      );
+      await addTribeMemberInDb(updatedTribe.id, currentUser.uid, 'member');
 
       await runSerializedUserDocOp(currentUser.uid, () =>
         upsertUserDoc(currentUser.uid, {
@@ -10587,11 +10516,8 @@ export default function App() {
         })
       );
 
-      updateTribeDoc(updatedTribe.id, {
-        members: updatedMembers,
-        membersCount: updatedMembers.length,
-        lastUpdated: nowIso,
-      }).catch((err) => console.error('[Supabase Accept Tribe Invite Doc Error]:', err));
+      const freshTribes = await listTribes();
+      setTribes(freshTribes);
 
       const notifyTargetId = resolvedLeaderId && resolvedLeaderId !== 'official'
         ? resolvedLeaderId
@@ -10622,9 +10548,9 @@ export default function App() {
         `⚔️ قبل القبطان @${username} الدعوة وانضم إلى قبيلة [${updatedTribe.name}]! مرحباً به!`
       );
       showToast(`🎉 تم قبول الدعوة والانضمام إلى قبيلة [${updatedTribe.name}] بنجاح!`, 'success');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error accepting tribe invite:', err);
-      showToast('حدث خطأ أثناء قبول الدعوة!', 'error');
+      showToast(`❌ فشل قبول الدعوة: ${formatSupabaseError(err)}`, 'error');
     }
   };
 
@@ -10726,11 +10652,9 @@ export default function App() {
     void (async () => {
       try {
         await updateTribeDoc(targetTribe.id, {
-          donations: nextDonations,
           power: nextPower,
           level: nextLevel,
           maxMembers: nextMaxMembers,
-          lastUpdated: nowIso
         });
 
         await runSerializedUserDocOp(currentUser.uid, () =>
@@ -10739,12 +10663,14 @@ export default function App() {
             updatedAt: nowIso
           })
         );
-      } catch (err) {
+        const freshTribes = await listTribes();
+        setTribes(freshTribes);
+      } catch (err: any) {
         console.error("Error donating to tribe:", err);
         goldRef.current = prevGold;
         setGold(prevGold);
         setTribes(prev => prev.map(t => t.id === targetTribe.id ? targetTribe : t));
-        showToast('⚠️ تعذر حفظ التبرع في السحابة، تم استرجاع رصيدك.', 'error');
+        showToast(`⚠️ تعذر حفظ التبرع في قاعدة البيانات: ${formatSupabaseError(err)}`, 'error');
       }
     })();
   };

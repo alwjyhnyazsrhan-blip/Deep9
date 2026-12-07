@@ -5,13 +5,16 @@ import {
   findTribeByName,
   createTribeDoc,
   updateTribeDoc,
+  deleteTribeDoc,
+  listTribes,
+  addTribeMemberInDb,
+  removeTribeMemberInDb,
   upsertUserDoc,
   insertChatMessage,
   subscribeToChats,
   isTransientRealtimeError,
   recordTribeMonsterContributionInDb,
-  generateUuid,
-  isUuid,
+  formatSupabaseError,
 } from '../services/supabaseDb';
 import { runSerializedUserDocOp } from '../services/financialTransaction';
 import {
@@ -878,7 +881,7 @@ interface TribeViewProps {
   showToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
   sendChatMessage?: (sender: string, avatar: string, text: string) => void;
   realPlayers?: any[];
-  joinTribe?: (targetTribe: any) => Promise<void>;
+  joinTribe?: (targetTribe: any) => Promise<boolean | void>;
   donateToTribe?: (targetTribe: any) => Promise<void>;
   incomingTribeJoinRequests?: TribeJoinRequest[];
   outgoingTribeJoinRequests?: TribeJoinRequest[];
@@ -977,11 +980,32 @@ export default function TribeView({
   const [tribeAnnouncements, setTribeAnnouncements] = useState<Array<{ id: string; sender: string; text: string; time: string }>>([]);
   const [isMonsterHitAnimating, setIsMonsterHitAnimating] = useState<boolean>(false);
   const [lastMonsterHitText, setLastMonsterHitText] = useState<string>('');
+  const [isTribeActionPending, setIsTribeActionPending] = useState<boolean>(false);
   const monsterRetaliationHitsRef = useRef<number>(0);
 
   useEffect(() => {
     monsterRetaliationHitsRef.current = 0;
   }, [tribeId]);
+
+  useEffect(() => {
+    if (screenMode !== 'join' && screenMode !== 'menu' && screenMode !== 'manage') return;
+    let cancelled = false;
+    listTribes()
+      .then((fresh) => {
+        if (cancelled) return;
+        setTribes?.(Array.isArray(fresh) ? fresh : []);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('[Supabase TribeView Fetch Tribes Error]:', err);
+        if (screenMode === 'join' && showToast) {
+          showToast(`❌ تعذر جلب القبائل من قاعدة البيانات: ${formatSupabaseError(err)}`, 'error');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [screenMode]);
 
   useEffect(() => {
     if (!tribeId) {
@@ -1096,12 +1120,12 @@ export default function TribeView({
       description: 'كن قائداً، اجمع أصدقاءك، لتغزو العالم',
       statement: '',
       emblem: '⚔️',
-      leaderId: currentUser?.uid || 'captain',
+      leaderId: currentUser?.uid || '',
       leaderName: resolveRealUsername(username, currentUser?.displayName, extractEmailUsername(currentUser?.email)),
       level: 1,
       power: 0,
       donations: 0,
-      membersCount: 1,
+      membersCount: currentUser?.uid ? 1 : 0,
       maxMembers: getTribeMaxMembers(1),
       members: currentUser?.uid ? [currentUser.uid] : [],
       monster: createTribeMonster(1, 0),
@@ -1128,8 +1152,8 @@ export default function TribeView({
   const currentTribeLevel = getTribeLevelFromPower(currentTribePower);
   const currentTribeMaxMembers = getTribeMaxMembers(currentTribeLevel);
   const currentTribeMembersCount = Math.max(
-    1,
-    Number(currentTribe?.membersCount) || (Array.isArray(currentTribe?.members) ? currentTribe.members.length : 1)
+    0,
+    Number(currentTribe?.membersCount ?? (Array.isArray(currentTribe?.members) ? currentTribe.members.length : 0)) || 0
   );
   const currentTribeTarget = getTribeLevelTarget(currentTribeLevel);
   const currentTribeDonations = Math.max(0, Number(currentTribe?.donations) || 0);
@@ -1720,9 +1744,16 @@ export default function TribeView({
   };
 
   const handleCreateNewTribe = async () => {
+    if (isTribeActionPending) return;
     const trimmedName = newTribeNameInput.trim();
     if (!trimmedName) {
       if (showToast) showToast('⚠️ يرجى كتابة اسم القبيلة أولاً!', 'error');
+      return;
+    }
+
+    const realLeaderId = String(currentUser?.uid || currentUser?.id || '').trim();
+    if (!realLeaderId) {
+      if (showToast) showToast('⚠️ يجب تسجيل الدخول بحساب حقيقي قبل إنشاء قبيلة!', 'error');
       return;
     }
 
@@ -1736,192 +1767,233 @@ export default function TribeView({
       return;
     }
 
-    setGold((prev) => Math.max(0, prev - CREATE_TRIBE_COST));
+    setIsTribeActionPending(true);
+    try {
+      const existing = await findTribeByName(trimmedName);
+      if (existing) {
+        if (showToast) showToast(`⚠️ يوجد بالفعل قبيلة بنفس الاسم [${trimmedName}]!`, 'error');
+        return;
+      }
 
-    const realCreatedAt = new Date().toISOString();
-    const tribeUniqueId = generateUuid();
-    const newTribe = {
-      id: tribeUniqueId,
-      name: trimmedName.slice(0, 50),
-      description: newTribeDescInput.trim() || 'كن قائداً، اجمع أصدقاءك، لتغزو العالم',
-      statement: '',
-      emblem: newTribeEmblemInput || '⚔️',
-      leaderId: currentUser?.uid || 'captain_' + Date.now(),
-      leaderName: resolveRealUsername(username, currentUser?.displayName, extractEmailUsername(currentUser?.email)),
-      level: 1,
-      power: 0,
-      donations: 0,
-      membersCount: 1,
-      maxMembers: getTribeMaxMembers(1),
-      members: [currentUser?.uid || 'captain_' + Date.now()],
-      monster: createTribeMonster(1, 0),
-      lastUpdated: realCreatedAt,
-      createdAt: realCreatedAt,
-    };
+      const realCreatedAt = new Date().toISOString();
+      const realLeaderName = resolveRealUsername(
+        username,
+        currentUser?.displayName,
+        extractEmailUsername(currentUser?.email)
+      );
 
-    if (setTribes) {
-      setTribes((prev) => [newTribe, ...prev.filter((t) => t.id !== tribeUniqueId)]);
-    }
-    setTribeId(tribeUniqueId);
-    setTribeName(newTribe.name);
+      const newTribe = {
+        name: trimmedName.slice(0, 50),
+        leaderId: realLeaderId,
+        leaderName: realLeaderName,
+        level: 1,
+        power: 0,
+        maxMembers: getTribeMaxMembers(1),
+        createdAt: realCreatedAt,
+      };
 
-    setMyTribeDonations(0);
-    setNewTribeNameInput('');
-    setNewTribeDescInput('');
-    setShowEmblemPicker(false);
-    setManageTab('info');
-    setScreenMode('manage');
+      const createdTribe = await createTribeDoc(newTribe);
+      const resolvedId = String(createdTribe?.id || '');
+      const resolvedName = String(createdTribe?.name || newTribe.name);
 
-    if (currentUser?.uid) {
       try {
         await upsertUserDoc(
-          currentUser.uid,
+          realLeaderId,
           {
-            tribeId: tribeUniqueId,
-            tribeName: newTribe.name,
+            tribeId: resolvedId,
+            tribeName: resolvedName,
           },
           { increments: { gold: -CREATE_TRIBE_COST } }
         );
-      } catch (err) {
-        console.error('[Supabase TribeView Create User Error]:', err);
+      } catch (userErr) {
+        console.error('[Supabase TribeView Create User Error]:', userErr);
+        if (showToast) {
+          showToast(`⚠️ تم إنشاء القبيلة لكن تعذر تحديث بيانات اللاعب: ${formatSupabaseError(userErr)}`, 'error');
+        }
       }
-    }
 
-    try {
-      const createdTribe = await createTribeDoc(newTribe);
-      if (createdTribe?.id) {
-        const cloudTribe = { ...newTribe, ...createdTribe, id: createdTribe.id };
-        if (setTribes) {
-          setTribes((prev) => [cloudTribe, ...prev.filter((t) => t.id !== tribeUniqueId && t.id !== createdTribe.id)]);
-        }
-        setTribeId(createdTribe.id);
-        if (currentUser?.uid) {
-          upsertUserDoc(currentUser.uid, { tribeId: createdTribe.id }).catch((err) => {
-            console.error('[Supabase TribeView Sync TribeId Error]:', err);
-          });
-        }
+      const freshTribes = await listTribes();
+      if (setTribes) {
+        setTribes(freshTribes);
+      }
+
+      setGold((prev) => Math.max(0, prev - CREATE_TRIBE_COST));
+      setTribeId(resolvedId);
+      setTribeName(resolvedName);
+      setMyTribeDonations(0);
+      setNewTribeNameInput('');
+      setNewTribeDescInput('');
+      setShowEmblemPicker(false);
+      setManageTab('info');
+      setScreenMode('manage');
+
+      if (showToast) {
+        showToast(`🎉 تم تأسيس قبيلة [${resolvedName}] بنجاح مقابل 10,000,000 🪙!`, 'success');
+      }
+
+      if (sendChatMessage) {
+        sendChatMessage(
+          'نظام القبيلة 🛡️',
+          newTribeEmblemInput || '🏴‍☠️',
+          `أسس القبطان @${realLeaderName || username} قبيلة جديدة [${resolvedName}]!`
+        );
       }
     } catch (err) {
       console.error('[Supabase TribeView Create Tribe Error]:', err);
+      if (showToast) {
+        showToast(`❌ فشل إنشاء القبيلة: ${formatSupabaseError(err)}`, 'error');
+      }
+    } finally {
+      setIsTribeActionPending(false);
+    }
+  };
+
+  const handleDeleteCurrentTribe = async () => {
+    if (isTribeActionPending || !currentTribe?.id) return;
+    const realUserId = String(currentUser?.uid || currentUser?.id || '').trim();
+    if (!realUserId) {
+      if (showToast) showToast('⚠️ يجب تسجيل الدخول بحساب حقيقي أولاً!', 'error');
+      return;
+    }
+    if (!isCurrentLeader) {
+      if (showToast) showToast('⚠️ فقط قائد القبيلة يمكنه حذف القبيلة!', 'error');
+      return;
     }
 
-    if (showToast) {
-      showToast(`🎉 تم تأسيس قبيلة [${newTribe.name}] بنجاح مقابل 10,000,000 🪙!`, 'success');
-    }
+    setIsTribeActionPending(true);
+    try {
+      await deleteTribeDoc(currentTribe.id);
+      await upsertUserDoc(realUserId, {
+        tribeId: '',
+        tribeName: '',
+      });
 
-    if (sendChatMessage) {
-      sendChatMessage(
-        'نظام القبيلة 🛡️',
-        newTribe.emblem,
-        `أسس القبطان @${username} قبيلة جديدة [${newTribe.name}]!`
-      );
+      const freshTribes = await listTribes();
+      if (setTribes) {
+        setTribes(freshTribes);
+      }
+
+      setTribeId('');
+      setTribeName('');
+      setScreenMode('menu');
+
+      if (showToast) {
+        showToast(`🗑️ تم حذف قبيلة [${currentTribe.name}] نهائياً من قاعدة البيانات.`, 'info');
+      }
+    } catch (err) {
+      console.error('[Supabase TribeView Delete Tribe Error]:', err);
+      if (showToast) {
+        showToast(`❌ فشل حذف القبيلة: ${formatSupabaseError(err)}`, 'error');
+      }
+    } finally {
+      setIsTribeActionPending(false);
     }
   };
 
   const handleToggleJoin = async (targetTribe: any) => {
-    if (!targetTribe) return;
-    const isMember = (currentUser?.uid && targetTribe.members?.includes(currentUser.uid)) || targetTribe.id === tribeId;
-
-    if (isMember) {
-      setTribeId('');
-      setTribeName('');
-
-      if (currentUser?.uid) {
-        upsertUserDoc(currentUser.uid, {
-          tribeId: '',
-          tribeName: '',
-        }).catch((err) => {
-          console.error('[Supabase TribeView Leave Error]:', err);
-        });
-      }
-      if (setTribes) {
-        setTribes((prev) =>
-          prev.map((t) =>
-            t.id === targetTribe.id
-              ? {
-                  ...t,
-                  members: (t.members || []).filter((m: string) => m !== currentUser?.uid),
-                  membersCount: Math.max(0, (t.membersCount || 1) - 1),
-                }
-              : t
-          )
-        );
-      }
-      setScreenMode('menu');
-      if (showToast) showToast(`تمت مغادرة قبيلة [${targetTribe.name}].`, 'info');
-      if (joinTribe) {
-        joinTribe(targetTribe).catch((err) => {
-          console.error('[Supabase TribeView Leave Handler Error]:', err);
-        });
-      }
+    if (!targetTribe || isTribeActionPending) return;
+    const realUserId = String(currentUser?.uid || currentUser?.id || '').trim();
+    if (!realUserId) {
+      if (showToast) showToast('⚠️ يجب تسجيل الدخول بحساب حقيقي أولاً!', 'error');
       return;
     }
 
-    const existingPending = outgoingTribeJoinRequests.find(
-      (r) => r.tribeId === targetTribe.id && r.status === 'PENDING'
-    );
-    if (existingPending) {
-      if (onCancelTribeJoin) {
-        await onCancelTribeJoin(existingPending);
-      }
-      return;
-    }
+    const isMember =
+      (Array.isArray(targetTribe.members) && targetTribe.members.includes(realUserId)) ||
+      targetTribe.id === tribeId;
 
-    if (hasJoinedTribe && tribeId !== targetTribe.id) {
-      if (showToast) {
-        showToast('⚠️ يجب مغادرة قبيلتك الحالية أولاً قبل طلب الانضمام إلى قبيلة أخرى!', 'error');
+    if (!isMember) {
+      const existingPending = outgoingTribeJoinRequests.find(
+        (r) => r.tribeId === targetTribe.id && r.status === 'PENDING'
+      );
+      if (existingPending) {
+        if (onCancelTribeJoin) {
+          await onCancelTribeJoin(existingPending);
+        }
+        return;
       }
-      return;
-    }
 
-    const targetLevel = getTribeLevelFromPower(targetTribe.power || 0);
-    const targetMaxMembers = getTribeMaxMembers(targetLevel);
-    const targetMembersCount =
-      Number(targetTribe.membersCount) || (Array.isArray(targetTribe.members) ? targetTribe.members.length : 0);
-    if (targetMembersCount >= targetMaxMembers) {
-      if (showToast) {
-        showToast(`⚠️ عذراً، قبيلة [${targetTribe.name}] مكتملة العدد (${targetMembersCount}/${targetMaxMembers})!`, 'error');
+      if (hasJoinedTribe && tribeId !== targetTribe.id) {
+        if (showToast) {
+          showToast('⚠️ يجب مغادرة قبيلتك الحالية أولاً قبل طلب الانضمام إلى قبيلة أخرى!', 'error');
+        }
+        return;
       }
-      return;
-    }
 
-    const isNpcOfficial = targetTribe.leaderId === 'official';
-    const isSelfLeader = Boolean(currentUser?.uid && targetTribe.leaderId === currentUser.uid);
-
-    if (isNpcOfficial || isSelfLeader) {
-      setTribeId(targetTribe.id);
-      setTribeName(targetTribe.name);
-
-      if (currentUser?.uid) {
-        upsertUserDoc(currentUser.uid, {
-          tribeId: targetTribe.id,
-          tribeName: targetTribe.name,
-        }).catch((err) => {
-          console.error('[Supabase TribeView Join Error]:', err);
-        });
+      const targetLevel = getTribeLevelFromPower(targetTribe.power || 0);
+      const targetMaxMembers = getTribeMaxMembers(targetLevel);
+      const targetMembersCount =
+        Number(targetTribe.membersCount ?? (Array.isArray(targetTribe.members) ? targetTribe.members.length : 0)) || 0;
+      if (targetMembersCount >= targetMaxMembers) {
+        if (showToast) {
+          showToast(`⚠️ عذراً، قبيلة [${targetTribe.name}] مكتملة العدد (${targetMembersCount}/${targetMaxMembers})!`, 'error');
+        }
+        return;
       }
-      if (setTribes) {
-        setTribes((prev) =>
-          prev.map((t) =>
-            t.id === targetTribe.id
-              ? {
-                  ...t,
-                  members: [...(t.members || []), currentUser?.uid || 'me'],
-                  membersCount: (t.membersCount || 0) + 1,
-                }
-              : t
-          )
-        );
-      }
-      setManageTab('info');
-      setScreenMode('manage');
-      if (showToast) showToast(`🎉 تهانينا! انضممت بنجاح إلى قبيلة [${targetTribe.name}].`, 'success');
     }
 
     if (joinTribe) {
-      joinTribe(targetTribe).catch((err) => {
-        console.error('[Supabase Join Tribe Error]:', err);
-      });
+      setIsTribeActionPending(true);
+      try {
+        const changed = await joinTribe(targetTribe);
+        if (changed !== false) {
+          if (isMember) {
+            setScreenMode('menu');
+          } else {
+            setManageTab('info');
+            setScreenMode('manage');
+          }
+        }
+      } catch (err) {
+        console.error('[Supabase TribeView Join/Leave Error]:', err);
+        if (showToast) {
+          showToast(`❌ تعذر تنفيذ العملية: ${formatSupabaseError(err)}`, 'error');
+        }
+      } finally {
+        setIsTribeActionPending(false);
+      }
+      return;
+    }
+
+    setIsTribeActionPending(true);
+    try {
+      if (isMember) {
+        await removeTribeMemberInDb(targetTribe.id, realUserId);
+        const remainingCount = Array.isArray(targetTribe.members)
+          ? targetTribe.members.filter((m: string) => m !== realUserId).length
+          : 0;
+        if (remainingCount === 0) {
+          await deleteTribeDoc(targetTribe.id);
+        }
+        await upsertUserDoc(realUserId, {
+          tribeId: '',
+          tribeName: '',
+        });
+        const freshTribes = await listTribes();
+        if (setTribes) setTribes(freshTribes);
+        setTribeId('');
+        setTribeName('');
+        setScreenMode('menu');
+        if (showToast) showToast(`تمت مغادرة قبيلة [${targetTribe.name}].`, 'info');
+      } else {
+        await addTribeMemberInDb(targetTribe.id, realUserId, targetTribe.leaderId === realUserId ? 'leader' : 'member');
+        await upsertUserDoc(realUserId, {
+          tribeId: targetTribe.id,
+          tribeName: targetTribe.name,
+        });
+        const freshTribes = await listTribes();
+        if (setTribes) setTribes(freshTribes);
+        setTribeId(targetTribe.id);
+        setTribeName(targetTribe.name);
+        setManageTab('info');
+        setScreenMode('manage');
+        if (showToast) showToast(`🎉 تهانينا! انضممت بنجاح إلى قبيلة [${targetTribe.name}].`, 'success');
+      }
+    } catch (err) {
+      console.error('[Supabase TribeView Direct Join/Leave Error]:', err);
+      if (showToast) showToast(`❌ فشلت العملية: ${formatSupabaseError(err)}`, 'error');
+    } finally {
+      setIsTribeActionPending(false);
     }
   };
 
@@ -4898,34 +4970,69 @@ export default function TribeView({
                       <span>{myTribeDonations.toLocaleString('en-US')}</span>
                     </div>
 
-                    {/* Ornate Crimson-Red Gold-Framed Button: خروج من التحالف */}
-                    <button
-                      type="button"
-                      onClick={() => handleToggleJoin(currentTribe)}
-                      style={{
-                        minWidth: '252px',
-                        height: '64px',
-                        padding: '0 24px',
-                        borderRadius: '10px',
-                        border: '2px solid #e7b952',
-                        background: 'linear-gradient(180deg, #b91c1c 0%, #881313 55%, #5c0909 100%)',
-                        boxShadow:
-                          '0 6px 14px rgba(0,0,0,0.85), inset 0 2px 0 rgba(254, 202, 202, 0.35), inset 0 -3px 8px rgba(69, 10, 10, 0.8)',
-                        color: '#ffffff',
-                        fontFamily: 'inherit',
-                        fontSize: '24px',
-                        fontWeight: '900',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '10px',
-                        cursor: 'pointer',
-                        textShadow: '0 2px 4px rgba(0,0,0,0.8)',
-                      }}
-                    >
-                      <CrimsonLeaveAllianceIcon />
-                      <span>خروج من التحالف</span>
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                      {isCurrentLeader && (
+                        <button
+                          type="button"
+                          disabled={isTribeActionPending}
+                          onClick={handleDeleteCurrentTribe}
+                          style={{
+                            minWidth: '210px',
+                            height: '64px',
+                            padding: '0 20px',
+                            borderRadius: '10px',
+                            border: '2px solid #fca5a5',
+                            background: 'linear-gradient(180deg, #7f1d1d 0%, #450a0a 100%)',
+                            boxShadow: '0 6px 14px rgba(0,0,0,0.85)',
+                            color: '#ffffff',
+                            fontFamily: 'inherit',
+                            fontSize: '22px',
+                            fontWeight: '900',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '8px',
+                            cursor: isTribeActionPending ? 'wait' : 'pointer',
+                            opacity: isTribeActionPending ? 0.7 : 1,
+                            textShadow: '0 2px 4px rgba(0,0,0,0.8)',
+                          }}
+                        >
+                          <span>🗑️</span>
+                          <span>حذف القبيلة</span>
+                        </button>
+                      )}
+
+                      {/* Ornate Crimson-Red Gold-Framed Button: خروج من التحالف */}
+                      <button
+                        type="button"
+                        disabled={isTribeActionPending}
+                        onClick={() => handleToggleJoin(currentTribe)}
+                        style={{
+                          minWidth: '252px',
+                          height: '64px',
+                          padding: '0 24px',
+                          borderRadius: '10px',
+                          border: '2px solid #e7b952',
+                          background: 'linear-gradient(180deg, #b91c1c 0%, #881313 55%, #5c0909 100%)',
+                          boxShadow:
+                            '0 6px 14px rgba(0,0,0,0.85), inset 0 2px 0 rgba(254, 202, 202, 0.35), inset 0 -3px 8px rgba(69, 10, 10, 0.8)',
+                          color: '#ffffff',
+                          fontFamily: 'inherit',
+                          fontSize: '24px',
+                          fontWeight: '900',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '10px',
+                          cursor: isTribeActionPending ? 'wait' : 'pointer',
+                          opacity: isTribeActionPending ? 0.7 : 1,
+                          textShadow: '0 2px 4px rgba(0,0,0,0.8)',
+                        }}
+                      >
+                        <CrimsonLeaveAllianceIcon />
+                        <span>خروج من التحالف</span>
+                      </button>
+                    </div>
                   </div>
                 </>
               )}
@@ -5367,7 +5474,9 @@ export default function TribeView({
                   fontWeight: '800',
                 }}
               >
-                لا توجد قبائل مطابقة للبحث حالياً.
+                {tribes.length === 0 && !tribeSearchQuery.trim()
+                  ? 'لا توجد قبائل متاحة حالياً.'
+                  : 'لا توجد قبائل مطابقة للبحث حالياً.'}
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -5378,6 +5487,10 @@ export default function TribeView({
                   );
                   const tLevel = getTribeLevelFromPower(t.power || 0);
                   const tMaxMembers = getTribeMaxMembers(tLevel);
+                  const tMembersCount = Math.max(
+                    0,
+                    Number(t.membersCount ?? (Array.isArray(t.members) ? t.members.length : 0)) || 0
+                  );
                   return (
                     <div
                       key={t.id}
@@ -5398,9 +5511,9 @@ export default function TribeView({
                           <span style={{ fontSize: '25px', fontWeight: '900', color: '#f2d382' }}>{t.name}</span>
                         </div>
                         <div style={{ fontSize: '18px', color: '#e2e8f0', fontWeight: '700' }}>
-                          {resolveRealUsername(t.leaderName) || (t.leaderId === 'official' ? t.leaderName : '')
-                            ? `القائد: @${resolveRealUsername(t.leaderName) || t.leaderName} • `
-                            : ''}المستوى: {tLevel} • الأعضاء: {(t.membersCount || t.members?.length || 1)}/{tMaxMembers} • القوة: {Number(t.power || 0).toLocaleString('en-US')}
+                          {resolveRealUsername(t.leaderName)
+                            ? `القائد: @${resolveRealUsername(t.leaderName)} • `
+                            : ''}المستوى: {tLevel} • الأعضاء: {tMembersCount}/{tMaxMembers} • القوة: {Number(t.power || 0).toLocaleString('en-US')}
                         </div>
                       </div>
 

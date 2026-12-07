@@ -22,6 +22,19 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   },
 });
 
+export function isMissingTableError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const obj = error as Record<string, unknown>;
+  const code = String(obj.code || '').trim();
+  const msg = String(obj.message || '').toLowerCase();
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    msg.includes('could not find the table') ||
+    (msg.includes('relation') && msg.includes('does not exist'))
+  );
+}
+
 // Test Supabase connection on startup across all core tables and log any error explicitly without hiding
 export async function testSupabaseConnection() {
   try {
@@ -31,25 +44,18 @@ export async function testSupabaseConnection() {
       tables.map(async (table) => {
         const { data, error } = await supabase.from(table).select('*').limit(1);
         if (error) {
-          const isTribeTable = table === 'tribes' || table === 'tribe_members';
-          if (
-            isTribeTable &&
-            (error.code === 'PGRST205' ||
-              error.code === '42501' ||
-              String(error.message || '').includes('Could not find the table') ||
-              String(error.message || '').includes('permission denied'))
-          ) {
-            console.debug(`[Supabase Info - ${table}]: table exists or initializing with code ${error.code}.`);
+          if (table === 'tribe_members' && isMissingTableError(error)) {
+            console.warn('[Supabase Connection Warning - tribe_members]: Table public.tribe_members does not exist yet in Supabase.', error);
           } else {
             console.error(`[Supabase Connection Error - ${table}]:`, JSON.stringify(error, null, 2), error);
           }
         }
-        return { table, ok: !error || table === 'tribes' || table === 'tribe_members', sampleCount: data?.length ?? 0 };
+        return { table, ok: !error, sampleCount: data?.length ?? 0 };
       })
     );
     const allOk = results.every((r) => r.ok);
     if (allOk) {
-      console.log('[Supabase Connection Success!]: Connected directly to users, tribes, chats, and harbor_events.');
+      console.log('[Supabase Connection Success!]: Connected directly to users, tribes, tribe_members, chats, and harbor_events.');
     }
   } catch (err) {
     console.error('[Supabase Connection Exception]:', err);
@@ -73,14 +79,15 @@ export interface SupabaseErrorInfo {
   table: string | null;
 }
 
-function extractSupabaseErrorMessage(error: unknown): string {
+export function extractSupabaseErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (error && typeof error === 'object') {
     const obj = error as Record<string, unknown>;
     if (typeof obj.message === 'string' && obj.message) {
       const code = typeof obj.code === 'string' ? ` (${obj.code})` : '';
       const hint = typeof obj.hint === 'string' && obj.hint ? ` — ${obj.hint}` : '';
-      return `${obj.message}${code}${hint}`;
+      const details = typeof obj.details === 'string' && obj.details ? ` — ${obj.details}` : '';
+      return `${obj.message}${code}${details}${hint}`;
     }
     try {
       return JSON.stringify(error);
