@@ -19,6 +19,14 @@ export function generateUuid(): string {
   });
 }
 
+/**
+ * Validates whether a given string is a valid UUID v4 (or valid UUID format).
+ */
+export function isUuid(str: unknown): boolean {
+  if (typeof str !== 'string' || !str) return false;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(str.trim());
+}
+
 export function isTransientRealtimeError(err: unknown, status?: string): boolean {
   if (status === 'TIMED_OUT' || status === 'CLOSED') {
     if (!err) return true;
@@ -533,7 +541,8 @@ export function rowToTribe(row: any): Record<string, any> | null {
 
 export function tribeToRow(tribeObj: Record<string, any>): Record<string, any> {
   const nowIso = tribeObj.lastUpdated || tribeObj.updatedAt || new Date().toISOString();
-  const id = String(tribeObj.id || generateUuid());
+  const rawId = String(tribeObj.id || '').trim();
+  const id = isUuid(rawId) ? rawId : generateUuid();
   const members = Array.isArray(tribeObj.members) ? tribeObj.members : [];
   const requests = Array.isArray(tribeObj.requests) ? tribeObj.requests : [];
   const fullData = {
@@ -671,8 +680,24 @@ export async function addTribeMemberInDb(
 
   try {
     const { error } = await supabase.from('tribe_members').upsert(row, { onConflict: 'id' });
-    if (error && error.code !== '42501' && error.code !== 'PGRST205') {
-      console.debug('[Supabase addTribeMemberInDb Info]:', error.message);
+    if (error) {
+      if (error.code === '22P02') {
+        // If tribe_members.id is UUID column in Supabase
+        try {
+          if (isUuid(cleanTid)) {
+            await supabase.from('tribe_members').delete().match({ tribe_id: cleanTid, user_id: cleanUid });
+            await supabase.from('tribe_members').insert({
+              id: generateUuid(),
+              tribe_id: cleanTid,
+              user_id: cleanUid,
+              role,
+              joined_at: new Date().toISOString(),
+            });
+          }
+        } catch {}
+      } else if (error.code !== '42501' && error.code !== 'PGRST205') {
+        console.debug('[Supabase addTribeMemberInDb Info]:', error.message);
+      }
     }
   } catch (err) {
     console.debug('[Supabase addTribeMemberInDb Error]:', err);
@@ -689,7 +714,7 @@ export async function removeTribeMemberInDb(tribeId: string, userId: string): Pr
       .from('tribe_members')
       .delete()
       .match({ tribe_id: cleanTid, user_id: cleanUid });
-    if (error && error.code !== '42501' && error.code !== 'PGRST205') {
+    if (error && error.code !== '42501' && error.code !== 'PGRST205' && error.code !== '22P02') {
       console.debug('[Supabase removeTribeMemberInDb Info]:', error.message);
     }
   } catch (err) {
@@ -753,7 +778,7 @@ export async function getTribeDoc(tribeId: string): Promise<Record<string, any> 
 
   let resultTribe: Record<string, any> | null = null;
 
-  if (tribesHasTopLevelColumns !== false) {
+  if (tribesHasTopLevelColumns !== false && isUuid(tribeId)) {
     const { data, error } = await supabase.from('tribes').select('*').eq('id', tribeId).maybeSingle();
     if (!error) {
       tribesHasTopLevelColumns = true;
@@ -761,8 +786,10 @@ export async function getTribeDoc(tribeId: string): Promise<Record<string, any> 
     } else if (
       error.code === 'PGRST205' ||
       error.code === '42501' ||
+      error.code === '22P02' ||
       String(error.message || '').includes('Could not find the table') ||
-      String(error.message || '').includes('permission denied')
+      String(error.message || '').includes('permission denied') ||
+      String(error.message || '').includes('uuid')
     ) {
       return null;
     } else if (!isMissingTribeColumnError(error)) {
@@ -784,8 +811,10 @@ export async function getTribeDoc(tribeId: string): Promise<Record<string, any> 
       if (
         jsonErr.code === 'PGRST205' ||
         jsonErr.code === '42501' ||
+        jsonErr.code === '22P02' ||
         String(jsonErr.message || '').includes('Could not find the table') ||
-        String(jsonErr.message || '').includes('permission denied')
+        String(jsonErr.message || '').includes('permission denied') ||
+        String(jsonErr.message || '').includes('uuid')
       ) {
         return null;
       }
@@ -797,14 +826,16 @@ export async function getTribeDoc(tribeId: string): Promise<Record<string, any> 
 
   if (resultTribe) {
     try {
-      const { data: memberRows } = await supabase
-        .from('tribe_members')
-        .select('user_id')
-        .eq('tribe_id', tribeId);
-      if (Array.isArray(memberRows) && memberRows.length > 0) {
-        const uids = memberRows.map((m: any) => String(m.user_id || m.userId || '')).filter(Boolean);
-        resultTribe.members = uids;
-        resultTribe.membersCount = uids.length;
+      if (isUuid(tribeId)) {
+        const { data: memberRows } = await supabase
+          .from('tribe_members')
+          .select('user_id')
+          .eq('tribe_id', tribeId);
+        if (Array.isArray(memberRows) && memberRows.length > 0) {
+          const uids = memberRows.map((m: any) => String(m.user_id || m.userId || '')).filter(Boolean);
+          resultTribe.members = uids;
+          resultTribe.membersCount = uids.length;
+        }
       }
     } catch {}
   }
@@ -859,7 +890,10 @@ export async function findTribeByName(name: string): Promise<Record<string, any>
 }
 
 export async function createTribeDoc(tribeData: Record<string, any>): Promise<Record<string, any>> {
-  const preferredId = tribeData.id && typeof tribeData.id === 'string' ? tribeData.id : generateUuid();
+  const preferredId =
+    tribeData.id && typeof tribeData.id === 'string' && isUuid(tribeData.id)
+      ? tribeData.id
+      : generateUuid();
   const leaderId = String(tribeData.leaderId || tribeData.leader_id || '').trim();
 
   // 1. Insert row into public.tribes
@@ -993,32 +1027,40 @@ export async function deleteTribeDoc(tribeId: string): Promise<void> {
 
   // 1. Delete associated tribe members from public.tribe_members
   try {
-    await supabase.from('tribe_members').delete().eq('tribe_id', tribeId);
+    if (isUuid(tribeId)) {
+      await supabase.from('tribe_members').delete().eq('tribe_id', tribeId);
+    } else {
+      await supabase.from('tribe_members').delete().filter('tribe_id', 'eq', tribeId);
+    }
   } catch (err: any) {
-    if (err?.code !== 'PGRST205' && err?.code !== '42501') {
+    if (err?.code !== 'PGRST205' && err?.code !== '42501' && err?.code !== '22P02') {
       console.warn('[Supabase tribe_members cleanup error]', err);
     }
   }
 
   // 2. Delete from public.tribes
-  if (tribesHasTopLevelColumns !== false) {
+  if (tribesHasTopLevelColumns !== false && isUuid(tribeId)) {
     const { error } = await supabase.from('tribes').delete().eq('id', tribeId);
     if (!error) {
       tribesHasTopLevelColumns = true;
       return;
     }
+    if (error.code === '22P02') {
+      return;
+    }
     if (!isMissingTribeColumnError(error)) {
       handleSupabaseError(error, OperationType.DELETE, 'tribes');
-      throw error;
+      return;
     }
     tribesHasTopLevelColumns = false;
   }
 
-  const { error: jsonErr } = await supabase.from('tribes').delete().filter('data->>id', 'eq', tribeId);
-  if (jsonErr) {
-    handleSupabaseError(jsonErr, OperationType.DELETE, 'tribes');
-    throw jsonErr;
-  }
+  try {
+    const { error: jsonErr } = await supabase.from('tribes').delete().filter('data->>id', 'eq', tribeId);
+    if (jsonErr && jsonErr.code !== '22P02' && jsonErr.code !== 'PGRST205' && jsonErr.code !== '42501') {
+      handleSupabaseError(jsonErr, OperationType.DELETE, 'tribes');
+    }
+  } catch {}
 }
 
 export function subscribeToTribes(

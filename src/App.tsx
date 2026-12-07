@@ -7887,7 +7887,9 @@ export default function App() {
           if (tData) {
             const updatedMembers = (tData.members || []).filter((m: any) => m !== uid && (typeof m === 'string' ? m !== uid : m.userId !== uid && m.id !== uid));
             if (updatedMembers.length === 0) {
-              await deleteTribeDoc(tribeId).catch((err) => console.error('[Supabase Delete Tribe Error]:', err));
+              await deleteTribeDoc(tribeId).catch((err) => {
+                if (err?.code !== '22P02') console.error('[Supabase Delete Tribe Error]:', err);
+              });
             } else {
               await updateTribeDoc(tribeId, {
                 members: updatedMembers,
@@ -10163,7 +10165,9 @@ export default function App() {
         const updatedMembers = (targetTribe.members || []).filter((m: string) => m !== currentUser.uid);
         await removeTribeMemberInDb(targetTribe.id, currentUser.uid);
         if (updatedMembers.length === 0) {
-          await deleteTribeDoc(targetTribe.id).catch((err) => console.error('[Supabase Delete Empty Tribe Error]:', err));
+          await deleteTribeDoc(targetTribe.id).catch((err) => {
+            if (err?.code !== '22P02') console.error('[Supabase Delete Empty Tribe Error]:', err);
+          });
           setTribes(prev => prev.filter(t => t.id !== targetTribe.id));
         } else {
           const updatedTribe = {

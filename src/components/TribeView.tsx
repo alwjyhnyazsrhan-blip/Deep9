@@ -10,6 +10,8 @@ import {
   subscribeToChats,
   isTransientRealtimeError,
   recordTribeMonsterContributionInDb,
+  generateUuid,
+  isUuid,
 } from '../services/supabaseDb';
 import { runSerializedUserDocOp } from '../services/financialTransaction';
 import {
@@ -1737,7 +1739,7 @@ export default function TribeView({
     setGold((prev) => Math.max(0, prev - CREATE_TRIBE_COST));
 
     const realCreatedAt = new Date().toISOString();
-    const tribeUniqueId = 'tribe_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    const tribeUniqueId = generateUuid();
     const newTribe = {
       id: tribeUniqueId,
       name: trimmedName.slice(0, 50),
