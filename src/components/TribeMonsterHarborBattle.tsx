@@ -1749,7 +1749,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-              {selectedShip && shipCurHeart < shipMaxHeart && battleOutcome !== 'victory' && (
+              {selectedShip && isShipDestroyed && battleOutcome !== 'victory' && (
                 <button
                   type="button"
                   onClick={() => onShipRepairClickRef.current?.(selectedShip)}
