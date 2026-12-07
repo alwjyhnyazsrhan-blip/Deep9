@@ -98,6 +98,9 @@ export const MONSTER_WEAPON_ARABIC_LABELS: Record<MonsterAttackWeaponKey, string
   fleet: 'هجوم الأسطول ⚓',
 };
 
+export const TRIBE_MONSTER_DEFEAT_TRIBE_BONUS = 8_000;
+export const TRIBE_MONSTER_SOLO_PLAYER_POINTS = 1_000;
+
 export const TRIBE_POINT_SOURCES: Array<{
   id: string;
   order: string;
@@ -108,9 +111,9 @@ export const TRIBE_POINT_SOURCES: Array<{
   {
     id: 'monster',
     order: '1-',
-    title: 'مهاجمة الوحش (تُحسب لكل لاعب حسب سلاحه)',
+    title: 'القضاء على وحش القبيلة (منفرداً أو بمشاركة الأعضاء)',
     subtitle:
-      'تُحسب النقاط لصاحب الضربة فقط ولا تُوزع بالتساوي: الذرية (+210)، رسالة التفجير (+135)، صاروخ كبير (+10)، صاروخ متوسط (+5)، صاروخ صغير (+1)، وتُجمع نقاط جميع الأعضاء لإجمالي القبيلة.',
+      'منفرداً: تُضاف +8,000 نقطة لتبرعات القبيلة وتحصل على +1,000 نقطة. بمشاركة الأعضاء: تُوزع النقاط لكل عضو حسب سلاحه (الذرية +210، رسالة التفجير +135، كبير +10، متوسط +5، صغير +1) وتُضاف +8,000 نقطة لتبرعات القبيلة.',
     icon: '🐙',
   },
   {
@@ -196,9 +199,11 @@ export interface TribeMonsterState {
   attackLog?: TribeMonsterAttackLog[];
   contributions?: Record<string, TribeMonsterMemberContribution>;
   currentRoundAttackerIds?: string[];
+  currentRoundWeaponPoints?: Record<string, number>;
   currentRoundMemberShips?: Record<string, string>;
   lastDefeatMode?: 'solo' | 'coop';
   lastDefeatParticipants?: string[];
+  lastDefeatMemberPoints?: Record<string, number>;
 }
 
 const MONSTER_ROSTER: Array<{ name: string; icon: string }> = [
@@ -268,6 +273,19 @@ const normalizeMemberShipsMap = (raw: any): Record<string, string> => {
   return result;
 };
 
+const normalizeRoundWeaponPointsMap = (raw: any): Record<string, number> => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, number> = {};
+  for (const [key, val] of Object.entries(raw)) {
+    const memberId = String(key || '').trim();
+    const pts = Math.max(0, Number(val) || 0);
+    if (memberId && pts > 0) {
+      result[memberId] = pts;
+    }
+  }
+  return result;
+};
+
 export const createTribeMonster = (
   monsterLevel: number = 1,
   defeatsCount: number = 0,
@@ -287,6 +305,7 @@ export const createTribeMonster = (
     attackLog: Array.isArray(preservedLogs) ? preservedLogs.slice(0, 20) : [],
     contributions: preservedContributions ? { ...preservedContributions } : {},
     currentRoundAttackerIds: [],
+    currentRoundWeaponPoints: {},
     currentRoundMemberShips: {},
   };
 };
@@ -312,12 +331,16 @@ export const normalizeTribeMonster = (rawMonster: any): TribeMonsterState => {
     attackLog: Array.isArray(rawMonster.attackLog) ? rawMonster.attackLog.slice(0, 20) : [],
     contributions: normalizeContributionsMap(rawMonster.contributions),
     currentRoundAttackerIds: normalizeAttackerIdList(rawMonster.currentRoundAttackerIds),
+    currentRoundWeaponPoints: normalizeRoundWeaponPointsMap(rawMonster.currentRoundWeaponPoints),
     currentRoundMemberShips: normalizeMemberShipsMap(rawMonster.currentRoundMemberShips),
     ...(rawMonster.lastDefeatMode === 'solo' || rawMonster.lastDefeatMode === 'coop'
       ? { lastDefeatMode: rawMonster.lastDefeatMode }
       : {}),
     ...(Array.isArray(rawMonster.lastDefeatParticipants)
       ? { lastDefeatParticipants: normalizeAttackerIdList(rawMonster.lastDefeatParticipants) }
+      : {}),
+    ...(rawMonster.lastDefeatMemberPoints && typeof rawMonster.lastDefeatMemberPoints === 'object'
+      ? { lastDefeatMemberPoints: normalizeRoundWeaponPointsMap(rawMonster.lastDefeatMemberPoints) }
       : {}),
   };
 };
@@ -337,8 +360,9 @@ export interface RecordMonsterContributionParams {
 }
 
 /**
- * Records a single player's weapon strike strictly under that player's ID.
- * Points are NEVER shared equally or assigned to any other tribe member.
+ * Records a player's weapon strike in the current monster round and settles points upon defeat:
+ * - Solo kill (1 attacker): +8,000 tribe donations, +1,000 points for the solo killer.
+ * - Co-op kill (2+ attackers): each participating member receives their weapon points sum, plus +8,000 tribe donations.
  */
 export const applyMonsterAttackToState = ({
   rawMonster,
@@ -358,6 +382,9 @@ export const applyMonsterAttackToState = ({
   isKill: boolean;
   roundAttackerIds: string[];
   isCoopKill: boolean;
+  tribeDonationsDelta: number;
+  defeatMemberPoints: Record<string, number>;
+  killerPointsEarned: number;
 } => {
   const monster = normalizeTribeMonster(rawMonster);
   const nowIso = new Date().toISOString();
@@ -377,6 +404,13 @@ export const applyMonsterAttackToState = ({
       ? Array.from(new Set([...prevRoundAttackers, safeAttackerId]))
       : prevRoundAttackers;
   const isCoopKill = isKill && roundAttackerIds.length >= 2;
+
+  const hitWeaponPoints = Math.max(0, pointsEarned);
+  const prevRoundWeaponPoints = normalizeRoundWeaponPointsMap(monster.currentRoundWeaponPoints);
+  const roundWeaponPoints: Record<string, number> = { ...prevRoundWeaponPoints };
+  if (!alreadyLeveledUp && shouldApplyDamage && hitWeaponPoints > 0) {
+    roundWeaponPoints[safeAttackerId] = (roundWeaponPoints[safeAttackerId] || 0) + hitWeaponPoints;
+  }
 
   const prevContributions = normalizeContributionsMap(monster.contributions);
   const existingMember = prevContributions[safeAttackerId] || {
@@ -403,7 +437,7 @@ export const applyMonsterAttackToState = ({
       ...existingMember,
       memberName: attackerName || existingMember.memberName,
       memberAvatar: attackerAvatar || existingMember.memberAvatar,
-      points: existingMember.points + Math.max(0, pointsEarned),
+      points: existingMember.points,
       totalDamage: existingMember.totalDamage + actualDamage,
       attacksCount: existingMember.attacksCount + 1,
       weapons: nextWeapons,
@@ -413,12 +447,40 @@ export const applyMonsterAttackToState = ({
     },
   };
 
+  let tribeDonationsDelta = 0;
+  const defeatMemberPoints: Record<string, number> = {};
+  let killerPointsEarned = 0;
+
+  if (isKill) {
+    tribeDonationsDelta = TRIBE_MONSTER_DEFEAT_TRIBE_BONUS;
+    if (isCoopKill) {
+      for (const participantId of roundAttackerIds) {
+        const earned = Math.max(0, roundWeaponPoints[participantId] || 0);
+        defeatMemberPoints[participantId] = earned;
+        if (earned > 0 && updatedContributions[participantId]) {
+          updatedContributions[participantId] = {
+            ...updatedContributions[participantId],
+            points: updatedContributions[participantId].points + earned,
+          };
+        }
+      }
+      killerPointsEarned = defeatMemberPoints[safeAttackerId] || 0;
+    } else {
+      killerPointsEarned = TRIBE_MONSTER_SOLO_PLAYER_POINTS;
+      defeatMemberPoints[safeAttackerId] = TRIBE_MONSTER_SOLO_PLAYER_POINTS;
+      updatedContributions[safeAttackerId] = {
+        ...updatedContributions[safeAttackerId],
+        points: updatedContributions[safeAttackerId].points + TRIBE_MONSTER_SOLO_PLAYER_POINTS,
+      };
+    }
+  }
+
   const logEntry: TribeMonsterAttackLog = {
     id: `mhit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     attackerId: safeAttackerId,
     attackerName: attackerName || 'قبطان',
     damage: actualDamage,
-    pointsEarned: Math.max(0, pointsEarned),
+    pointsEarned: hitWeaponPoints,
     weaponKey,
     weaponLabel,
     isKill,
@@ -441,6 +503,7 @@ export const applyMonsterAttackToState = ({
           lastDamage: actualDamage,
           lastDefeatMode: isCoopKill ? 'coop' : 'solo',
           lastDefeatParticipants: roundAttackerIds,
+          lastDefeatMemberPoints: defeatMemberPoints,
         }
       : {
           ...monster,
@@ -452,9 +515,19 @@ export const applyMonsterAttackToState = ({
           attackLog: updatedLogs,
           contributions: updatedContributions,
           currentRoundAttackerIds: roundAttackerIds,
+          currentRoundWeaponPoints: roundWeaponPoints,
         };
 
-  return { nextMonster, actualDamage, isKill, roundAttackerIds, isCoopKill };
+  return {
+    nextMonster,
+    actualDamage,
+    isKill,
+    roundAttackerIds,
+    isCoopKill,
+    tribeDonationsDelta,
+    defeatMemberPoints,
+    killerPointsEarned,
+  };
 };
 
 export const sumTribeMonsterMemberPoints = (

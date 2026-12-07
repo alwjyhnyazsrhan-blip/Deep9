@@ -7,6 +7,8 @@ import {
 } from '../supabase';
 import {
   applyMonsterAttackToState,
+  getTribeLevelFromPower,
+  getTribeMaxMembers,
   MonsterAttackWeaponKey,
   normalizeTribeMonster,
 } from '../utils/tribeProgression';
@@ -957,6 +959,8 @@ export async function recordTribeMonsterContributionInDb(params: {
   applyHpDamage?: boolean;
   isKillOverride?: boolean;
   expectedMonsterLevel?: number;
+  rawMonster?: any;
+  tribeDonationsDelta?: number;
 }): Promise<Record<string, any> | null> {
   const { tribeId } = params;
   if (!tribeId) return null;
@@ -964,8 +968,8 @@ export async function recordTribeMonsterContributionInDb(params: {
   const existing = await getTribeDoc(tribeId);
   if (!existing) return null;
 
-  const { nextMonster } = applyMonsterAttackToState({
-    rawMonster: existing.monster,
+  const { nextMonster, tribeDonationsDelta } = applyMonsterAttackToState({
+    rawMonster: params.rawMonster ?? existing.monster,
     attackerId: params.attackerId,
     attackerName: params.attackerName,
     attackerAvatar: params.attackerAvatar,
@@ -978,10 +982,29 @@ export async function recordTribeMonsterContributionInDb(params: {
     expectedMonsterLevel: params.expectedMonsterLevel,
   });
 
-  const updated = await updateTribeDoc(tribeId, {}, { power: Math.max(0, params.pointsEarned) });
-  if (!updated) return null;
+  const resolvedTribeBonus =
+    typeof params.tribeDonationsDelta === 'number'
+      ? Math.max(0, params.tribeDonationsDelta)
+      : tribeDonationsDelta;
+
+  if (resolvedTribeBonus > 0) {
+    const nextPower = Math.max(0, (Number(existing.power) || 0) + resolvedTribeBonus);
+    const nextLevel = getTribeLevelFromPower(nextPower);
+    const nextMaxMembers = getTribeMaxMembers(nextLevel);
+    const updated = await updateTribeDoc(
+      tribeId,
+      { level: nextLevel, maxMembers: nextMaxMembers },
+      { power: resolvedTribeBonus }
+    );
+    if (!updated) return null;
+    return {
+      ...updated,
+      monster: nextMonster,
+    };
+  }
+
   return {
-    ...updated,
+    ...existing,
     monster: nextMonster,
   };
 }

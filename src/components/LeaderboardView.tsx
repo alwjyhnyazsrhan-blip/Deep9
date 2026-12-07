@@ -26,6 +26,9 @@ interface LeaderboardViewProps {
   handleOpenProfile: (player: any) => void;
   setActiveTab: (tab: any) => void;
   onOpenAttacksList?: () => void;
+  outgoingTribeJoinRequests?: Array<{ id: string; tribeId: string; status?: string; tribeName?: string }>;
+  onJoinTribe?: (tribe: any) => Promise<boolean> | boolean;
+  onCancelTribeJoin?: (req: any) => Promise<void> | void;
 }
 
 const COUNTRY_NAME_MAP: Record<string, string> = {
@@ -129,6 +132,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   setLeaderboardSearchQuery,
   handleOpenProfile,
   setActiveTab,
+  outgoingTribeJoinRequests = [],
+  onJoinTribe,
+  onCancelTribeJoin,
 }) => {
   const initialCategory: LeaderboardCategory =
     leaderboardFilter === 'tribes'
@@ -141,6 +147,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
   const [activeCategory, setActiveCategory] = useState<LeaderboardCategory>(initialCategory);
   const [tribesPage, setTribesPage] = useState<number>(0);
+  const [joiningTribeId, setJoiningTribeId] = useState<string | null>(null);
 
   useEffect(() => {
     if (activeCategory !== 'tribes' || !setTribes) return;
@@ -598,12 +605,22 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                     ? 'bg-gradient-to-b from-[#fdba74] via-[#b45309] to-[#6b2f0b] text-[#fff7ed] border-[#fed7aa] shadow-[0_0_18px_rgba(217,119,6,0.48)]'
                     : 'bg-gradient-to-b from-[#333d4b] to-[#192029] text-[#cbd5e1] border-[#64748b] shadow-inner';
 
+                  const myUid = String(currentUser?.uid || '').trim();
+                  const isMember = Boolean(
+                    tribe.isMyTribe || (myUid && Array.isArray(tribe.members) && tribe.members.includes(myUid))
+                  );
+                  const pendingReq = !isMember
+                    ? outgoingTribeJoinRequests.find(
+                        (r) => String(r.tribeId) === String(tribe.id) && r.status === 'PENDING'
+                      )
+                    : undefined;
+                  const isFull = !isMember && tribe.membersCount >= tribe.maxMembers;
+                  const isBusy = joiningTribeId === tribe.id;
+
                   return (
-                    <button
+                    <div
                       key={tribe.id}
-                      type="button"
-                      onClick={() => setActiveTab('tribes')}
-                      className={`relative w-full min-h-[112px] sm:min-h-[132px] text-right rounded-2xl border-2 ${cardBorder} px-4 sm:px-7 py-5 sm:py-6 flex items-center justify-between gap-3.5 sm:gap-5 transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] cursor-pointer`}
+                      className={`relative w-full min-h-[112px] sm:min-h-[132px] text-right rounded-2xl border-2 ${cardBorder} px-3.5 sm:px-7 py-4 sm:py-6 flex items-center justify-between gap-2.5 sm:gap-5 transition-transform duration-150`}
                       style={{
                         background:
                           'linear-gradient(180deg, rgba(24, 31, 44, 0.96) 0%, rgba(13, 17, 25, 0.98) 100%)',
@@ -616,46 +633,101 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       />
 
                       {/* Right Side (in RTL): Rank Circle + LV */}
-                      <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+                      <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
                         <span
-                          className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 font-black text-2xl sm:text-3xl flex items-center justify-center tabular-nums shrink-0 ${rankBadgeStyle}`}
+                          className={`w-12 h-12 sm:w-16 sm:h-16 rounded-full border-2 font-black text-xl sm:text-3xl flex items-center justify-center tabular-nums shrink-0 ${rankBadgeStyle}`}
                         >
                           {tribe.rank}
                         </span>
-                        <span className="text-lg sm:text-2xl font-black text-slate-200 tabular-nums whitespace-nowrap">
+                        <span className="text-base sm:text-2xl font-black text-slate-200 tabular-nums whitespace-nowrap">
                           LV {tribe.level}
                         </span>
                       </div>
 
                       {/* Middle: Tribe Name + Members & Points */}
-                      <div className="min-w-0 flex-1 flex flex-col justify-center gap-2 px-1">
+                      <div className="min-w-0 flex-1 flex flex-col justify-center gap-1.5 sm:gap-2 px-1">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className={`text-2xl sm:text-[32px] leading-tight font-black truncate drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] ${tribe.isMyTribe ? 'text-amber-300' : 'text-white'}`}>
+                          <span className={`text-xl sm:text-[32px] leading-tight font-black truncate drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] ${isMember ? 'text-amber-300' : 'text-white'}`}>
                             {tribe.name}
                           </span>
                         </div>
-                        <div className="flex items-center gap-4 sm:gap-5 text-base sm:text-xl font-bold text-slate-200 tabular-nums flex-wrap">
-                          <span className="inline-flex items-center gap-1.5 text-sky-200">
-                            <Users className="w-5 h-5 sm:w-6 sm:h-6 text-sky-300 shrink-0" />
+                        <div className="flex items-center gap-3 sm:gap-5 text-sm sm:text-xl font-bold text-slate-200 tabular-nums flex-wrap">
+                          <span className="inline-flex items-center gap-1 text-sky-200">
+                            <Users className="w-4 h-4 sm:w-6 sm:h-6 text-sky-300 shrink-0" />
                             <span>
                               {tribe.membersCount}/{tribe.maxMembers}
                             </span>
                           </span>
-                          <span className="inline-flex items-center gap-1.5 text-amber-300">
+                          <span className="inline-flex items-center gap-1 text-amber-300">
                             <span aria-hidden="true">🏅</span>
                             <span>{formatFullNumber(tribe.points)} نقطة</span>
                           </span>
                         </div>
                       </div>
 
-                      {/* Left Side (in RTL): Chevron + Framed Emblem */}
-                      <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
-                        <ChevronLeft className="w-6 h-6 sm:w-7 sm:h-7 text-[#bfa373] shrink-0" />
-                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[#080c13] border-2 border-[#a8894c] shadow-inner flex items-center justify-center overflow-hidden shrink-0">
+                      {/* Left Side (in RTL): Join/Status Button + Framed Emblem */}
+                      <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
+                        {isMember ? (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('tribes')}
+                            className="px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl border-2 border-emerald-400/70 bg-gradient-to-b from-emerald-600 to-emerald-800 hover:brightness-110 text-white font-black text-sm sm:text-lg flex items-center gap-1 shadow-lg cursor-pointer active:scale-95 transition-all whitespace-nowrap"
+                          >
+                            <span>قبيلتك</span>
+                            <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                          </button>
+                        ) : pendingReq ? (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              if (!onCancelTribeJoin || isBusy) return;
+                              setJoiningTribeId(tribe.id);
+                              try {
+                                await onCancelTribeJoin(pendingReq);
+                              } finally {
+                                setJoiningTribeId(null);
+                              }
+                            }}
+                            title="اضغط لإلغاء طلب الانضمام"
+                            className="px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl border-2 border-sky-400/75 bg-gradient-to-b from-sky-700 to-slate-900 hover:brightness-110 text-sky-100 font-black text-xs sm:text-base shadow-lg cursor-pointer disabled:opacity-60 active:scale-95 transition-all whitespace-nowrap"
+                          >
+                            {isBusy ? 'جاري...' : '⏳ بانتظار الشيخ'}
+                          </button>
+                        ) : isFull ? (
+                          <span className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl border-2 border-slate-600/70 bg-slate-800/90 text-slate-400 font-black text-xs sm:text-base whitespace-nowrap">
+                            مكتملة
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              if (isBusy) return;
+                              if (!onJoinTribe) {
+                                setActiveTab('tribes');
+                                return;
+                              }
+                              setJoiningTribeId(tribe.id);
+                              try {
+                                const joined = await onJoinTribe(tribe);
+                                if (joined) {
+                                  setActiveTab('tribes');
+                                }
+                              } finally {
+                                setJoiningTribeId(null);
+                              }
+                            }}
+                            className="px-3.5 sm:px-6 py-2 sm:py-2.5 rounded-xl border-2 border-[#d4a84f] bg-gradient-to-b from-[#f37f1c] via-[#c84c06] to-[#8e2d02] hover:brightness-110 text-white font-black text-sm sm:text-xl shadow-[0_4px_14px_rgba(234,88,12,0.4)] cursor-pointer disabled:opacity-60 active:scale-95 transition-all whitespace-nowrap"
+                          >
+                            {isBusy ? 'جاري...' : 'انضمام'}
+                          </button>
+                        )}
+                        <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-xl bg-[#080c13] border-2 border-[#a8894c] shadow-inner flex items-center justify-center overflow-hidden shrink-0">
                           <TribeSquareCrest emblem={tribe.emblem} />
                         </div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>

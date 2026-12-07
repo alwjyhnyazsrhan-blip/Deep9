@@ -137,58 +137,6 @@ const GoldenGavelIcon: React.FC = () => (
   </svg>
 );
 
-const GoldenHandshakeIcon: React.FC = () => (
-  <svg width="56" height="56" viewBox="0 0 64 64" fill="none" aria-hidden="true" style={{ filter: 'drop-shadow(0 3px 5px rgba(0,0,0,0.7))', flexShrink: 0 }}>
-    <path
-      d="M8 28L18 18L29 24L37 18L55 29L46 41L36 47L21 44L8 28Z"
-      fill="url(#handshakeGrad)"
-      stroke="#5e3a0a"
-      strokeWidth="2.4"
-      strokeLinejoin="round"
-    />
-    <path d="M24 27L31 22C34 20 38 21 40 24L29 33" stroke="#5e3a0a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M22 39L27 34M28 42L33 37M34 44L39 39" stroke="#5e3a0a" strokeWidth="2.2" strokeLinecap="round" />
-    <defs>
-      <linearGradient id="handshakeGrad" x1="8" y1="18" x2="55" y2="47" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#fde9b4" />
-        <stop offset="55%" stopColor="#d8ab5b" />
-        <stop offset="100%" stopColor="#94651c" />
-      </linearGradient>
-    </defs>
-  </svg>
-);
-
-const GoldenShieldIcon: React.FC = () => (
-  <svg width="52" height="52" viewBox="0 0 64 64" fill="none" aria-hidden="true" style={{ filter: 'drop-shadow(0 3px 5px rgba(0,0,0,0.7))', flexShrink: 0 }}>
-    <path
-      d="M32 8L52 15V31C52 44 43 52.5 32 57C21 52.5 12 44 12 31V15L32 8Z"
-      fill="url(#shieldOuterGrad)"
-      stroke="#5c3909"
-      strokeWidth="2.6"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M32 14L46 19V31C46 40.5 39.5 47 32 50.8C24.5 47 18 40.5 18 31V19L32 14Z"
-      fill="url(#shieldInnerGrad)"
-      stroke="#7a4e13"
-      strokeWidth="1.8"
-      strokeLinejoin="round"
-    />
-    <path d="M32 14V50.8" stroke="#805315" strokeWidth="1.6" strokeOpacity="0.45" />
-    <defs>
-      <linearGradient id="shieldOuterGrad" x1="12" y1="8" x2="52" y2="57" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#fce8b2" />
-        <stop offset="50%" stopColor="#cfa04d" />
-        <stop offset="100%" stopColor="#855814" />
-      </linearGradient>
-      <linearGradient id="shieldInnerGrad" x1="18" y1="14" x2="46" y2="50" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#e7bf73" />
-        <stop offset="100%" stopColor="#9d6d22" />
-      </linearGradient>
-    </defs>
-  </svg>
-);
-
 const EnvelopeInviteIcon: React.FC = () => (
   <svg width="36" height="30" viewBox="0 0 48 42" fill="none" aria-hidden="true" style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.65))', flexShrink: 0 }}>
     {/* Green letter sticking out */}
@@ -916,7 +864,7 @@ interface TribeViewProps {
   onMonsterXpEarned?: (xp: number) => void;
 }
 
-type TribeScreenMode = 'menu' | 'create' | 'join' | 'invitations' | 'manage' | 'donations' | 'levels';
+type TribeScreenMode = 'menu' | 'create' | 'invitations' | 'manage' | 'donations' | 'levels';
 type TribeManageTab = 'info' | 'monster' | 'members' | 'requests' | 'message';
 
 export default function TribeView({
@@ -962,7 +910,6 @@ export default function TribeView({
   const [showSoloMonsterShipModal, setShowSoloMonsterShipModal] = useState<boolean>(false);
   const [selectedSoloMonsterShipId, setSelectedSoloMonsterShipId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [tribeSearchQuery, setTribeSearchQuery] = useState('');
   const [inviteSearchQuery, setInviteSearchQuery] = useState('');
   const [expandedLevels, setExpandedLevels] = useState<Record<number, boolean>>({ 1: true });
   const [newTribeNameInput, setNewTribeNameInput] = useState('');
@@ -989,26 +936,6 @@ export default function TribeView({
     monsterRetaliationHitsRef.current = 0;
     setMyTribeDonations(0);
   }, [tribeId]);
-
-  useEffect(() => {
-    if (screenMode !== 'join') return;
-    let cancelled = false;
-    listTribes()
-      .then((fresh) => {
-        if (cancelled) return;
-        setTribes?.(Array.isArray(fresh) ? fresh : []);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        console.error('[Supabase TribeView Fetch Tribes Error]:', err);
-        if (showToast) {
-          showToast(`❌ تعذر جلب القبائل من قاعدة البيانات: ${formatSupabaseError(err)}`, 'error');
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [screenMode]);
 
   useEffect(() => {
     if (!tribeId) {
@@ -1308,14 +1235,17 @@ export default function TribeView({
       }
     >();
 
+    const pendingMap = currentTribeMonster.currentRoundWeaponPoints || {};
     realTribeDonors.forEach((member, idx) => {
       const c = contribMap[member.id];
+      const settledPts = c ? Math.max(0, Number(c.points) || 0) : 0;
+      const pendingPts = Math.max(0, Number(pendingMap[member.id]) || 0);
       rowsById.set(member.id, {
         id: member.id,
         name: member.name,
         avatar: member.avatar || '⚓',
         isLeader: member.isLeader || idx === 0,
-        points: c ? Math.max(0, Number(c.points) || 0) : 0,
+        points: settledPts + pendingPts,
         totalDamage: c ? Math.max(0, Number(c.totalDamage) || 0) : 0,
         attacksCount: c ? Math.max(0, Number(c.attacksCount) || 0) : 0,
         weapons: c?.weapons || {
@@ -1331,12 +1261,13 @@ export default function TribeView({
 
     Object.values(contribMap).forEach((c) => {
       if (!c?.memberId || rowsById.has(c.memberId)) return;
+      const pendingPts = Math.max(0, Number(pendingMap[c.memberId]) || 0);
       rowsById.set(c.memberId, {
         id: c.memberId,
         name: c.memberName || 'قبطان',
         avatar: c.memberAvatar || '⚓',
         isLeader: c.memberId === currentTribe?.leaderId,
-        points: Math.max(0, Number(c.points) || 0),
+        points: Math.max(0, Number(c.points) || 0) + pendingPts,
         totalDamage: Math.max(0, Number(c.totalDamage) || 0),
         attacksCount: Math.max(0, Number(c.attacksCount) || 0),
         weapons: c.weapons || {
@@ -1357,23 +1288,15 @@ export default function TribeView({
       return b.totalDamage - a.totalDamage;
     });
     return list;
-  }, [realTribeDonors, currentTribeMonster.contributions, currentTribe?.leaderId]);
+  }, [realTribeDonors, currentTribeMonster.contributions, currentTribeMonster.currentRoundWeaponPoints, currentTribe?.leaderId]);
 
-  const totalMonsterMembersPoints = useMemo(
-    () => sumTribeMonsterMemberPoints(currentTribeMonster.contributions),
-    [currentTribeMonster.contributions]
-  );
-
-  const filteredTribes = useMemo(() => {
-    if (!tribeSearchQuery.trim()) return tribes;
-    const q = tribeSearchQuery.trim().toLowerCase();
-    return tribes.filter(
-      (t) =>
-        (t.name || '').toLowerCase().includes(q) ||
-        (t.leaderName || '').toLowerCase().includes(q) ||
-        (t.description || '').toLowerCase().includes(q)
+  const totalMonsterMembersPoints = useMemo(() => {
+    const pendingTotal = Object.values(currentTribeMonster.currentRoundWeaponPoints || {}).reduce(
+      (sum, v) => sum + Math.max(0, Number(v) || 0),
+      0
     );
-  }, [tribes, tribeSearchQuery]);
+    return sumTribeMonsterMemberPoints(currentTribeMonster.contributions) + pendingTotal;
+  }, [currentTribeMonster.contributions, currentTribeMonster.currentRoundWeaponPoints]);
 
   const filteredLevels = useMemo(() => {
     if (!searchQuery.trim()) return TRIBE_DEPTHS;
@@ -1645,7 +1568,14 @@ export default function TribeView({
     const attackerDisplay =
       resolveRealUsername(username, currentUser?.displayName, extractEmailUsername(currentUser?.email)) || 'قبطان';
 
-    const { nextMonster, actualDamage, isKill } = applyMonsterAttackToState({
+    const {
+      nextMonster,
+      actualDamage,
+      isKill,
+      isCoopKill,
+      tribeDonationsDelta,
+      killerPointsEarned,
+    } = applyMonsterAttackToState({
       rawMonster: monster,
       attackerId: attackerUid,
       attackerName: attackerDisplay,
@@ -1659,21 +1589,27 @@ export default function TribeView({
 
     const expReward = isKill ? 500 * monster.level : 0;
     const nowIso = new Date().toISOString();
+    const prevPower = Math.max(0, Number(currentTribe.power) || 0);
     const prevDonations = Math.max(0, Number(currentTribe.donations) || 0);
-    const nextDonations = prevDonations + pointsEarned;
+    const nextPower = prevPower + tribeDonationsDelta;
+    const nextDonations = prevDonations + tribeDonationsDelta;
+    const nextLevel = getTribeLevelFromPower(nextPower);
+    const nextMaxMembers = getTribeMaxMembers(nextLevel);
 
     setIsMonsterHitAnimating(true);
     setLastMonsterHitText(
       isKill
-        ? `💀 ضربة قاضية بـ ${weaponLabel}! ضرر -${actualDamage.toLocaleString('en-US')} • احتُسبت لك +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة`
-        : `💥 ${weaponLabel} • ضرر -${actualDamage.toLocaleString('en-US')} • أُضيفت +${pointsEarned.toLocaleString('en-US')} نقطة لرصيدك`
+        ? `💀 ضربة قاضية بـ ${weaponLabel}! ضرر -${actualDamage.toLocaleString('en-US')} • +${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة ولك +${killerPointsEarned.toLocaleString('en-US')} نقطة`
+        : `💥 ${weaponLabel} • ضرر -${actualDamage.toLocaleString('en-US')} • نقاط السلاح المسجلة للضربة: +${pointsEarned.toLocaleString('en-US')}`
     );
     window.setTimeout(() => setIsMonsterHitAnimating(false), 550);
 
     if (expReward > 0) {
       onMonsterXpEarned?.(expReward);
     }
-    setMyTribeDonations((prev) => prev + pointsEarned);
+    if (killerPointsEarned > 0) {
+      setMyTribeDonations((prev) => prev + killerPointsEarned);
+    }
 
     if (setTribes) {
       setTribes((prev) =>
@@ -1681,7 +1617,10 @@ export default function TribeView({
           t.id === currentTribe.id
             ? {
                 ...t,
+                power: nextPower,
                 donations: nextDonations,
+                level: nextLevel,
+                maxMembers: nextMaxMembers,
                 monster: nextMonster,
                 lastUpdated: nowIso,
               }
@@ -1692,18 +1631,33 @@ export default function TribeView({
 
     if (currentUser?.uid) {
       const uid = currentUser.uid;
-      const userIncrements: Record<string, number> = {
-        tribeDonations: pointsEarned,
-      };
+      const userIncrements: Record<string, number> = {};
+      if (killerPointsEarned > 0) {
+        userIncrements.tribeDonations = killerPointsEarned;
+        userIncrements.donations = killerPointsEarned;
+        setRealPlayers?.((prev) =>
+          prev.map((p) => {
+            if ((p.userId || p.id) !== uid) return p;
+            const cur = Math.max(0, Number(p.tribeDonations ?? p.donations ?? 0) || 0);
+            return { ...p, tribeDonations: cur + killerPointsEarned, donations: cur + killerPointsEarned };
+          })
+        );
+      }
       if (expReward > 0) {
         userIncrements.exp = expReward;
       }
       const userPatch = nextWeaponsSnapshot ? { weapons: nextWeaponsSnapshot } : {};
-      void runSerializedUserDocOp(uid, () =>
-        upsertUserDoc(uid, userPatch, { increments: userIncrements })
-      ).catch((err) => {
-        console.error('[Supabase Tribe Monster User Contribution Error]:', err);
-      });
+      if (Object.keys(userPatch).length > 0 || Object.keys(userIncrements).length > 0) {
+        void runSerializedUserDocOp(uid, () =>
+          upsertUserDoc(
+            uid,
+            userPatch,
+            Object.keys(userIncrements).length > 0 ? { increments: userIncrements } : undefined
+          )
+        ).catch((err) => {
+          console.error('[Supabase Tribe Monster User Contribution Error]:', err);
+        });
+      }
     }
 
     void recordTribeMonsterContributionInDb({
@@ -1716,6 +1670,8 @@ export default function TribeView({
       damage: actualDamage,
       pointsEarned,
       applyHpDamage: true,
+      rawMonster: monster,
+      tribeDonationsDelta,
     }).catch((err) => {
       console.error('[Supabase Tribe Monster Attack Error]:', err);
     });
@@ -1723,12 +1679,14 @@ export default function TribeView({
     if (showToast) {
       if (isKill) {
         showToast(
-          `🏆 قضيت على وحش القبيلة (المستوى ${monster.level}) بـ ${weaponLabel} وحصلت على +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة للقبيلة!`,
+          isCoopKill
+            ? `🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء! +${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة ولك +${killerPointsEarned.toLocaleString('en-US')} نقطة حسب أسلحتك!`
+            : `🏆 قضيت على وحش القبيلة منفرداً! +${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة وحصلت على +${killerPointsEarned.toLocaleString('en-US')} نقطة!`,
           'success'
         );
       } else {
         showToast(
-          `⚔️ هاجمت وحش القبيلة بـ ${weaponLabel} (-${actualDamage.toLocaleString('en-US')}) واحتُسبت لك +${pointsEarned.toLocaleString('en-US')} نقطة!`,
+          `⚔️ هاجمت وحش القبيلة بـ ${weaponLabel} (-${actualDamage.toLocaleString('en-US')}) وسُجلت +${pointsEarned.toLocaleString('en-US')} نقطة سلاح لهذه الجولة!`,
           'success'
         );
       }
@@ -1751,8 +1709,10 @@ export default function TribeView({
     if (isKill && sendChatMessage) {
       sendChatMessage(
         'وحش القبيلة 🔱',
-        '🏆',
-        `🏆 أسقط القبطان @${attackerDisplay} وحش القبيلة (المستوى ${monster.level}) لصالح قبيلة [${currentTribe.name}] بضربة [${weaponLabel}] واحتُسبت له +${pointsEarned.toLocaleString('en-US')} نقطة مساهمة!`
+        isCoopKill ? '🤝' : '🏆',
+        isCoopKill
+          ? `🤝 تم القضاء على وحش القبيلة (المستوى ${monster.level}) بمشاركة القبطان @${attackerDisplay} وأعضاء القبيلة! أُضيفت +${tribeDonationsDelta.toLocaleString('en-US')} نقطة لتبرعات القبيلة ووُزعت النقاط على الأعضاء حسب أسلحتهم!`
+          : `🏆 قضى القبطان @${attackerDisplay} على وحش القبيلة (المستوى ${monster.level}) منفرداً! (+${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة و+${killerPointsEarned.toLocaleString('en-US')} نقطة للقبطان)`
       );
     }
   };
@@ -2371,9 +2331,7 @@ export default function TribeView({
                   letterSpacing: '0.5px',
                 }}
               >
-                {screenMode === 'join'
-                  ? 'القبائل المتاحة'
-                  : screenMode === 'invitations'
+                {screenMode === 'invitations'
                   ? 'رسائل الدعوة'
                   : screenMode === 'donations'
                   ? 'تبرعات القبيلة'
@@ -2546,80 +2504,6 @@ export default function TribeView({
 
               {/* Left side icon in RTL: Gavel */}
               <GoldenGavelIcon />
-            </button>
-
-            {/* Secondary Amber/Orange Button: الانضمام إلى قبيلة */}
-            <button
-              type="button"
-              onClick={() => setScreenMode('join')}
-              style={{
-                position: 'relative',
-                width: '100%',
-                height: '104px',
-                padding: '0 30px',
-                borderRadius: '14px',
-                border: '3.5px solid #967c5c',
-                background:
-                  'radial-gradient(ellipse at 50% 25%, rgba(255, 195, 110, 0.28) 0%, transparent 65%), linear-gradient(180deg, #f37f1c 0%, #c84c06 52%, #8e2d02 100%)',
-                boxShadow:
-                  '0 10px 24px rgba(0, 0, 0, 0.72), 0 0 24px rgba(249, 115, 22, 0.25), inset 0 2px 0 rgba(255, 225, 175, 0.6), inset 0 -4px 10px rgba(65, 15, 0, 0.65)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                cursor: 'pointer',
-                boxSizing: 'border-box',
-                transition: 'transform 0.14s ease, filter 0.14s ease',
-              }}
-            >
-              {/* Left & Right Ornamental Silver-Bronze Rivet Brackets */}
-              <span
-                aria-hidden="true"
-                style={{
-                  position: 'absolute',
-                  right: '-11px',
-                  top: '50%',
-                  transform: 'translateY(-50%) rotate(45deg)',
-                  width: '20px',
-                  height: '20px',
-                  background: 'linear-gradient(135deg, #fb923c 0%, #c2410c 100%)',
-                  border: '3px solid #b59a73',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.8)',
-                }}
-              />
-              <span
-                aria-hidden="true"
-                style={{
-                  position: 'absolute',
-                  left: '-11px',
-                  top: '50%',
-                  transform: 'translateY(-50%) rotate(45deg)',
-                  width: '20px',
-                  height: '20px',
-                  background: 'linear-gradient(135deg, #fb923c 0%, #c2410c 100%)',
-                  border: '3px solid #b59a73',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.8)',
-                }}
-              />
-
-              {/* Right side icon in RTL: Handshake */}
-              <GoldenHandshakeIcon />
-
-              {/* Center label */}
-              <span
-                style={{
-                  fontFamily: 'inherit',
-                  fontSize: '36px',
-                  fontWeight: '900',
-                  color: '#ffffff',
-                  textShadow: '0 3px 6px rgba(0, 0, 0, 0.85)',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                الانضمام إلى قبيلة
-              </span>
-
-              {/* Left side icon in RTL: Shield */}
-              <GoldenShieldIcon />
             </button>
 
             {/* Invitations Row: لديك 0 رسائل دعوة */}
@@ -3845,7 +3729,7 @@ export default function TribeView({
                       }}
                     >
                       <div style={{ fontSize: '22px', fontWeight: '900', color: '#fde047' }}>
-                        🎁 مكافأة العضو (عند القضاء على وحش القبيلة منفرداً دون مشاركة بقية الأعضاء من بعدك):
+                        🎁 مكافأة القضاء المنفرد (تنضاف +8,000 لتبرعات القبيلة وتحصل على +1,000 نقطة):
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                         {[
@@ -3898,7 +3782,7 @@ export default function TribeView({
                       }}
                     >
                       <div style={{ fontSize: '22px', fontWeight: '900', color: '#86efac' }}>
-                        🤝 مكافأة المشاركة (عند القضاء على وحش القبيلة بمشاركة الأعضاء من بعدك — لكل عضو مشارك):
+                        🤝 مكافأة المشاركة (توزع النقاط لكل عضو حسب سلاحه + 8,000 لتبرعات القبيلة):
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                         {[
@@ -5538,140 +5422,7 @@ export default function TribeView({
           </div>
         )}
 
-        {/* ===================== VIEW 4: JOIN TRIBE DIRECTORY ===================== */}
-        {screenMode === 'join' && (
-          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <input
-              type="text"
-              placeholder="ابحث عن اسم قبيلة أو قائد..."
-              value={tribeSearchQuery}
-              onChange={(e) => setTribeSearchQuery(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '14px 18px',
-                borderRadius: '12px',
-                border: '2px solid #8a6b41',
-                background: '#0f141e',
-                color: '#ffffff',
-                fontFamily: 'inherit',
-                fontSize: '22px',
-                fontWeight: '700',
-                boxSizing: 'border-box',
-                outline: 'none',
-              }}
-            />
-
-            {filteredTribes.length === 0 ? (
-              <div
-                style={{
-                  padding: '28px 20px',
-                  borderRadius: '14px',
-                  background: 'linear-gradient(180deg, #ecd8b4 0%, #d4b27d 100%)',
-                  border: '2px solid #967245',
-                  textAlign: 'center',
-                  color: '#2b1c0c',
-                  fontSize: '24px',
-                  fontWeight: '800',
-                }}
-              >
-                {tribes.length === 0 && !tribeSearchQuery.trim()
-                  ? 'لا توجد قبائل متاحة حالياً.'
-                  : 'لا توجد قبائل مطابقة للبحث حالياً.'}
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {filteredTribes.map((t) => {
-                  const isMember = (currentUser?.uid && t.members?.includes(currentUser.uid)) || t.id === tribeId;
-                  const isPendingRequest = !isMember && outgoingTribeJoinRequests.some(
-                    (r) => r.tribeId === t.id && r.status === 'PENDING'
-                  );
-                  const tLevel = getTribeLevelFromPower(t.power || 0);
-                  const tMaxMembers = getTribeMaxMembers(tLevel);
-                  const tMembersCount = Math.max(
-                    0,
-                    Number(t.membersCount ?? (Array.isArray(t.members) ? t.members.length : 0)) || 0
-                  );
-                  return (
-                    <div
-                      key={t.id}
-                      style={{
-                        background: 'linear-gradient(180deg, #1d2430 0%, #11161f 100%)',
-                        border: isMember ? '2.5px solid #facc15' : isPendingRequest ? '2.5px solid #38bdf8' : '2px solid #7f613b',
-                        borderRadius: '14px',
-                        padding: '16px 20px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '12px',
-                      }}
-                    >
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                          <TribeEmblemCrest emblem={t.emblem || '⚔️'} size={48} />
-                          <span style={{ fontSize: '25px', fontWeight: '900', color: '#f2d382' }}>{t.name}</span>
-                        </div>
-                        <div style={{ fontSize: '18px', color: '#e2e8f0', fontWeight: '700' }}>
-                          {resolveRealUsername(t.leaderName)
-                            ? `القائد: @${resolveRealUsername(t.leaderName)} • `
-                            : ''}المستوى: {tLevel} • الأعضاء: {tMembersCount}/{tMaxMembers} • القوة: {Number(t.power || 0).toLocaleString('en-US')}
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleToggleJoin(t)}
-                        style={{
-                          padding: '12px 24px',
-                          borderRadius: '10px',
-                          border: isPendingRequest ? '2px solid #7dd3fc' : '2px solid #b59a73',
-                          background: isMember
-                            ? 'linear-gradient(180deg, #b91c1c 0%, #7f1d1d 100%)'
-                            : isPendingRequest
-                            ? 'linear-gradient(180deg, #0369a1 0%, #0f172a 100%)'
-                            : 'linear-gradient(180deg, #f37f1c 0%, #b44305 100%)',
-                          color: '#ffffff',
-                          fontFamily: 'inherit',
-                          fontSize: isPendingRequest ? '18px' : '21px',
-                          fontWeight: '900',
-                          cursor: 'pointer',
-                          flexShrink: 0,
-                        }}
-                      >
-                        {isMember ? 'مغادرة' : isPendingRequest ? '⏳ بانتظار الشيخ' : 'انضمام'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleBackAction}
-              style={{
-                width: '100%',
-                height: '80px',
-                borderRadius: '10px',
-                border: '2.5px solid #8c6d45',
-                background: 'linear-gradient(180deg, #432e20 0%, #2b1d14 55%, #1d120b 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '12px',
-                cursor: 'pointer',
-                color: '#f2e0be',
-                fontFamily: 'inherit',
-                fontSize: '28px',
-                fontWeight: '900',
-              }}
-            >
-              <span>عودة</span>
-              <span>←</span>
-            </button>
-          </div>
-        )}
-
-        {/* ===================== VIEW 5: INVITATIONS ===================== */}
+        {/* ===================== VIEW 5: TRIBE INVITATIONS ===================== */}
         {screenMode === 'invitations' && (
           <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '16px', alignItems: 'center' }}>
             <div

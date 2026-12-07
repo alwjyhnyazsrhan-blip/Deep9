@@ -32,7 +32,11 @@ import {
   useMonsterCutoutUrl,
   useTribeMonsterRig,
 } from '../utils/transparentSprite';
-import { MONSTER_WEAPON_CONTRIBUTION_POINTS } from '../utils/tribeProgression';
+import {
+  MONSTER_WEAPON_CONTRIBUTION_POINTS,
+  TRIBE_MONSTER_DEFEAT_TRIBE_BONUS,
+  TRIBE_MONSTER_SOLO_PLAYER_POINTS,
+} from '../utils/tribeProgression';
 import { AtomicBombExplosion } from './AtomicBombExplosion';
 import { LargeRocketExplosion } from './LargeRocketExplosion';
 import { MediumRocketExplosion } from './MediumRocketExplosion';
@@ -192,7 +196,9 @@ export interface TribeMonsterHarborBattleProps {
     hp: number;
     maxHp: number;
     currentRoundAttackerIds?: string[];
+    currentRoundWeaponPoints?: Record<string, number>;
     currentRoundMemberShips?: Record<string, string>;
+    lastDefeatMemberPoints?: Record<string, number>;
   } | null;
   showToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
   onWeaponConsumed?: (info: {
@@ -276,6 +282,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   const [weaponEffects, setWeaponEffects] = useState<MonsterWeaponVisualEffect[]>([]);
   const [playerAttackCount, setPlayerAttackCount] = useState<number>(0);
   const [sessionTribePoints, setSessionTribePoints] = useState<number>(0);
+  const [victoryPlayerPoints, setVictoryPlayerPoints] = useState<number>(TRIBE_MONSTER_SOLO_PLAYER_POINTS);
 
   const prevOpenRef = useRef<boolean>(false);
   const encounterLevelRef = useRef<number>(monsterLevel);
@@ -286,7 +293,9 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
     hp: number;
     maxHp: number;
     currentRoundAttackerIds?: string[];
+    currentRoundWeaponPoints?: Record<string, number>;
     currentRoundMemberShips?: Record<string, string>;
+    lastDefeatMemberPoints?: Record<string, number>;
   } | null>(sharedMonster);
   sharedMonsterRef.current = sharedMonster;
   const currentUserIdRef = useRef<string>(currentUserId || '');
@@ -681,15 +690,18 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       setPlayerAttackCount(nextCount);
 
       const isKill = nextHp <= 0;
+      const hitPts = (tribeIdRef.current || '').trim() ? (MONSTER_WEAPON_CONTRIBUTION_POINTS[weapon.key] || 0) : 0;
+      const myId = (currentUserIdRef.current || '').trim();
+      const priorRoundWeaponPts = myId ? Math.max(0, Number(sharedMonsterRef.current?.currentRoundWeaponPoints?.[myId] || 0)) : 0;
+
       if ((tribeIdRef.current || '').trim()) {
-        const pts = MONSTER_WEAPON_CONTRIBUTION_POINTS[weapon.key] || 0;
-        if (pts > 0) {
-          setSessionTribePoints((prev) => prev + pts);
+        if (hitPts > 0) {
+          setSessionTribePoints((prev) => prev + hitPts);
           onMonsterWeaponContributionRef.current?.({
             weaponKey: weapon.key,
             weaponName: weapon.name,
             damage: actualDamage,
-            pointsEarned: pts,
+            pointsEarned: hitPts,
             isKill,
             monsterLevel: encounterLevelRef.current,
             nextHp,
@@ -698,7 +710,6 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       }
 
       if (isKill) {
-        const myId = (currentUserIdRef.current || '').trim();
         const existingRoundAttackers = Array.isArray(sharedMonsterRef.current?.currentRoundAttackerIds)
           ? sharedMonsterRef.current!.currentRoundAttackerIds!
           : [];
@@ -707,8 +718,12 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
         );
         const otherAttackers = mergedRoundAttackers.filter((id) => id && id !== myId);
         const isCoopKill = otherAttackers.length > 0;
+        const earnedPlayerPts = isCoopKill
+          ? priorRoundWeaponPts + hitPts
+          : TRIBE_MONSTER_SOLO_PLAYER_POINTS;
 
         setVictoryRewardMode(isCoopKill ? 'coop' : 'solo');
+        setVictoryPlayerPoints(earnedPlayerPts);
         battleOutcomeRef.current = 'victory';
         setBattleOutcome('victory');
         setMonsterAction('dying');
@@ -1771,11 +1786,11 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           >
             <span>
               {isCoopRoundActive
-                ? '🤝 مكافأة المشاركة (لكل عضو مشارك): 1 قنبلة الموت الأسود • 1 رسالة التفجير • 1 مصلح يصلح كل السفن • 1 مصلح كبير • 1 حظ'
-                : '🎁 مكافأة العضو (منفرداً): 2 قنبلة الموت الأسود • 2 رسالة التفجير • 3 مصلح يصلح كل السفن • 2 مصلح كبير • 2 حظ'}
+                ? `🤝 بمشاركة الأعضاء: توزيع النقاط حسب سلاح كل عضو + ${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لتبرعات القبيلة`
+                : `🎁 منفرداً: +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لتبرعات القبيلة و +${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة لك عند القضاء عليه`}
             </span>
             <span style={{ color: '#fde047', fontVariantNumeric: 'tabular-nums' }}>
-              +{sessionTribePoints.toLocaleString('en-US')} نقطة قبيلة
+              نقاط أسلحتك: +{sessionTribePoints.toLocaleString('en-US')}
             </span>
           </div>
         </div>
@@ -1921,6 +1936,23 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   {victoryRewardMode === 'coop'
                     ? '🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء!'
                     : '🏆 تم القضاء على وحش القبيلة منفرداً بنجاح!'}
+                </div>
+                <div
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: '14px',
+                    background: 'rgba(202, 138, 4, 0.2)',
+                    border: '2px solid rgba(250, 204, 21, 0.7)',
+                    color: '#fef08a',
+                    fontSize: '18px',
+                    fontWeight: '900',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {victoryRewardMode === 'coop'
+                    ? `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة (حسب أسلحتك)`
+                    : `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة • حصلت على +${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة`}
                 </div>
                 <div style={{ fontSize: '19px', fontWeight: '800', color: '#bae6fd' }}>
                   {victoryRewardMode === 'coop'

@@ -92,6 +92,8 @@ import {
   normalizeTribeMonster,
   applyMonsterAttackToState,
   TRIBE_PVP_POINTS,
+  TRIBE_MONSTER_DEFEAT_TRIBE_BONUS,
+  TRIBE_MONSTER_SOLO_PLAYER_POINTS,
 } from './utils/tribeProgression';
 
 import ShipImage, { getAllShipImageUrls, getShipImageUrl } from './components/ShipImage';
@@ -2283,6 +2285,7 @@ export default function App() {
     monsterLevel: number;
     participantIds: string[];
     killerName: string;
+    memberPointsMap?: Record<string, number>;
   }) => {
     const activeTribeId = (params.tribeId || '').trim();
     if (!activeTribeId) return 0;
@@ -2302,6 +2305,18 @@ export default function App() {
 
     if (uniqueTargets.size === 0) return 0;
 
+    const canonicalPointsMap: Record<string, number> = {};
+    if (params.memberPointsMap && typeof params.memberPointsMap === 'object') {
+      for (const [rawId, rawPts] of Object.entries(params.memberPointsMap)) {
+        const trimmed = String(rawId || '').trim();
+        const canonical = resolveCanonicalUid(trimmed) || trimmed;
+        const pts = Math.max(0, Number(rawPts) || 0);
+        if (canonical && pts > 0) {
+          canonicalPointsMap[canonical] = (canonicalPointsMap[canonical] || 0) + pts;
+        }
+      }
+    }
+
     const activeTribe = tribesRef.current.find((t) => t.id === activeTribeId);
     const activeTribeName = String(params.tribeName || activeTribe?.name || tribeName || 'القبيلة').trim();
     const safeLevel = Math.max(1, Number(params.monsterLevel) || 1);
@@ -2320,6 +2335,10 @@ export default function App() {
       const targetName =
         resolveRealUsername(playerObj?.username, playerObj?.name, extractEmailUsername(playerObj?.email)) || '';
       const targetEmail = (playerObj?.email || '').toLowerCase().trim();
+      const pointsReward = Math.max(
+        0,
+        canonicalPointsMap[memberUid] ?? (Number(params.memberPointsMap?.[memberUid]) || 0)
+      );
 
       void insertHarborEvent({
         type: 'MONSTER_TRIBE_COOP_REWARD',
@@ -2333,6 +2352,7 @@ export default function App() {
           killerName: actorName,
           monsterLevel: safeLevel,
           rewardKey: `tm_coop_${dedupKey}`,
+          pointsReward,
           rewards: {
             atomicBomb: 1,
             adBomb: 1,
@@ -2460,6 +2480,7 @@ export default function App() {
 
     const actorName = getEffectiveUsername() || username || 'قبطان';
     const defeatedLevel = Number(info?.monsterLevel || activeTribe?.monster?.level || 1) || 1;
+    const memberPointsMap = activeTribe?.monster?.lastDefeatMemberPoints;
 
     if (isCoop) {
       dispatchCoopMonsterRewardsToParticipants({
@@ -2468,25 +2489,26 @@ export default function App() {
         monsterLevel: defeatedLevel,
         participantIds: combinedParticipantIds,
         killerName: actorName,
+        memberPointsMap,
       });
       showToast(
-        '🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء! حصل كل عضو مشارك على: 1 قنبلة الموت الأسود • 1 رسالة التفجير • 1 مصلح يصلح كل السفن • 1 مصلح كبير • 1 حظ!',
+        `🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة وتم توزيع النقاط حسب سلاح كل عضو ومكافآت المشاركة!`,
         'success'
       );
       sendSecureChatMessage(
         'وحش القبيلة 🔱',
         '🤝',
-        `🏆 تم القضاء على وحش القبيلة بمشاركة القبطان @${actorName} وأعضاء القبيلة! حصل كل عضو مشارك على مكافأة المشاركة!`
+        `🏆 تم القضاء على وحش القبيلة بمشاركة القبطان @${actorName} وأعضاء القبيلة! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة ووُزعت النقاط على الأعضاء حسب أسلحتهم!`
       );
     } else {
       showToast(
-        '🏆 انتصرت على وحش القبيلة منفرداً! ربحت مكافأة العضو: 2 قنبلة الموت الأسود • 2 رسالة التفجير • 3 مصلح يصلح كل السفن • 2 مصلح كبير • 2 حظ!',
+        `🏆 انتصرت على وحش القبيلة منفرداً! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة وحصلت على +${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة + مكافآت العضو!`,
         'success'
       );
       sendSecureChatMessage(
         'وحش القبيلة 🔱',
         '🏆',
-        `🏆 تمكن القبطان @${actorName} من القضاء على وحش القبيلة منفرداً بميناء الوحش وفاز بمكافأة العضو!`
+        `🏆 تمكن القبطان @${actorName} من القضاء على وحش القبيلة منفرداً! (+${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لتبرعات القبيلة و+${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة للقبطان)`
       );
     }
 
@@ -5692,10 +5714,15 @@ export default function App() {
           typeof p.nextHp === 'number' && Number.isFinite(p.nextHp) ? Math.max(0, p.nextHp) : null;
         const nowIso = new Date().toISOString();
 
+        let computedKillMemberPoints: Record<string, number> =
+          p.defeatMemberPoints && typeof p.defeatMemberPoints === 'object'
+            ? (p.defeatMemberPoints as Record<string, number>)
+            : {};
+
         const applyUpdate = (prevList: any[]) =>
           prevList.map((t) => {
             if (t.id !== activeTribeId) return t;
-            const { nextMonster } = applyMonsterAttackToState({
+            const { nextMonster, tribeDonationsDelta, defeatMemberPoints } = applyMonsterAttackToState({
               rawMonster: t.monster,
               attackerId,
               attackerName,
@@ -5708,16 +5735,31 @@ export default function App() {
               isKillOverride: isKill,
               expectedMonsterLevel: monsterLevel,
             });
+            if (isKill && Object.keys(defeatMemberPoints).length > 0 && Object.keys(computedKillMemberPoints).length === 0) {
+              computedKillMemberPoints = defeatMemberPoints;
+            }
             const adjustedMonster =
               !isKill &&
               broadcastNextHp !== null &&
               nextMonster.level === monsterLevel
                 ? { ...nextMonster, hp: Math.min(nextMonster.hp, broadcastNextHp) }
                 : nextMonster;
+            const resolvedTribeDelta =
+              typeof p.tribeDonationsDelta === 'number'
+                ? Math.max(0, Number(p.tribeDonationsDelta) || 0)
+                : tribeDonationsDelta;
+            const curPower = Math.max(0, Number(t.power) || 0);
             const curDonations = Math.max(0, Number(t.donations) || 0);
+            const nextPower = curPower + resolvedTribeDelta;
+            const nextDonations = curDonations + resolvedTribeDelta;
+            const nextLevel = getTribeLevelFromPower(nextPower);
+            const nextMaxMembers = getTribeMaxMembers(nextLevel);
             return {
               ...t,
-              donations: curDonations + pointsEarned,
+              power: nextPower,
+              donations: nextDonations,
+              level: nextLevel,
+              maxMembers: nextMaxMembers,
               monster: adjustedMonster,
               lastUpdated: nowIso,
             };
@@ -5726,15 +5768,15 @@ export default function App() {
         tribesRef.current = applyUpdate(tribesRef.current || []);
         setTribes((prev) => applyUpdate(prev));
 
-        if (attackerId && pointsEarned > 0) {
+        if (isKill && Object.keys(computedKillMemberPoints).length > 0) {
           setRealPlayers((prev) =>
             prev.map((pl) => {
-              const pId = pl.userId || pl.id;
-              if (pId === attackerId) {
-                const cur = Math.max(0, Number(pl.tribeDonations ?? pl.donations ?? 0) || 0);
-                return { ...pl, tribeDonations: cur + pointsEarned };
-              }
-              return pl;
+              const pId = String(pl.userId || pl.id || '').trim();
+              if (!pId || (myUid && pId === myUid)) return pl;
+              const earned = Math.max(0, Number(computedKillMemberPoints[pId]) || 0);
+              if (earned <= 0) return pl;
+              const cur = Math.max(0, Number(pl.tribeDonations ?? pl.donations ?? 0) || 0);
+              return { ...pl, tribeDonations: cur + earned, donations: cur + earned };
             })
           );
         }
@@ -6352,6 +6394,7 @@ export default function App() {
       let adChanged = false;
       let harborSignChanged = false;
       let rewardsInventoryChanged = false;
+      let coopPointsRewardTotal = 0;
       let processedListChanged = false;
 
       const sortedEvents = [...events].sort((a, b) => {
@@ -6717,7 +6760,12 @@ export default function App() {
 
               const killerNameStr = resolveRealUsername(ev.payload?.killerName, ev.attackerName) || 'أحد الأعضاء';
               const rewTribeName = String(ev.payload?.tribeName || 'القبيلة').trim();
-              const rewMsg = `🤝 تم القضاء على وحش قبيلة [${rewTribeName}] بمشاركة القبطان @${killerNameStr}! حصلت على مكافأة المشاركة: ${atomicQty} قنبلة الموت الأسود • ${adQty} رسالة التفجير • ${epicQty} مصلح يصلح كل السفن • ${largeQty} مصلح كبير • ${luckQty} حظ!`;
+              const pointsReward = Math.max(0, Number(ev.payload?.pointsReward) || 0);
+              if (pointsReward > 0) {
+                coopPointsRewardTotal += pointsReward;
+              }
+              const pointsText = pointsReward > 0 ? ` (+${pointsReward.toLocaleString('en-US')} نقطة مساهمة حسب سلاحك)` : '';
+              const rewMsg = `🤝 تم القضاء على وحش قبيلة [${rewTribeName}] بمشاركة القبطان @${killerNameStr}! حصلت على مكافأة المشاركة${pointsText}: ${atomicQty} قنبلة الموت الأسود • ${adQty} رسالة التفجير • ${epicQty} مصلح يصلح كل السفن • ${largeQty} مصلح كبير • ${luckQty} حظ!`;
               queueNotification({
                 id: 'tmcr_' + evId,
                 type: 'SUPPORT',
@@ -7205,8 +7253,31 @@ export default function App() {
         };
       }
 
+      if (coopPointsRewardTotal > 0) {
+        setRealPlayers((prev) =>
+          prev.map((p) => {
+            const pId = p.userId || p.id;
+            if (pId === currentUser.uid || aliasSet.has(pId)) {
+              const cur = Math.max(0, Number(p.tribeDonations ?? p.donations ?? 0) || 0);
+              return {
+                ...p,
+                tribeDonations: cur + coopPointsRewardTotal,
+                donations: cur + coopPointsRewardTotal,
+              };
+            }
+            return p;
+          })
+        );
+      }
+
       runSerializedUserDocOp(currentUser.uid, () =>
-        upsertUserDoc(currentUser.uid, dbPatch)
+        upsertUserDoc(
+          currentUser.uid,
+          dbPatch,
+          coopPointsRewardTotal > 0
+            ? { increments: { tribeDonations: coopPointsRewardTotal, donations: coopPointsRewardTotal } }
+            : undefined
+        )
       ).catch((err) => {
         if (!isVersionConflictError(err)) {
           console.error('[Supabase Defender State Patch Error]:', err);
@@ -10208,6 +10279,11 @@ export default function App() {
         ]);
         return true;
       } else {
+        if (tribeId && String(tribeId) !== String(targetTribe.id)) {
+          showToast('⚠️ يجب مغادرة قبيلتك الحالية أولاً قبل طلب الانضمام إلى قبيلة أخرى!', 'error');
+          return false;
+        }
+
         const tribeLevel = getTribeLevelFromPower(targetTribe.power || 0);
         const maxMembers = Number(targetTribe.maxMembers) || getTribeMaxMembers(tribeLevel);
         const currentMembersCount = Array.isArray(targetTribe.members) ? targetTribe.members.length : (Number(targetTribe.membersCount) || 0);
@@ -10240,7 +10316,7 @@ export default function App() {
             return false;
           }
 
-          await insertHarborEvent({
+          const createdReqEvent = await insertHarborEvent({
             attackerId: realUserId,
             attackerName: getEffectiveUsername(),
             attackerAvatar: avatar || '⚓',
@@ -10261,6 +10337,26 @@ export default function App() {
             },
             status: 'PENDING',
           });
+
+          const optimisticReq: TribeJoinRequest = {
+            id: createdReqEvent.id,
+            tribeId: targetTribe.id,
+            tribeName: targetTribe.name || 'قبيلة',
+            tribeEmblem: targetTribe.emblem || '🛡️',
+            leaderId: resolvedLeaderId,
+            leaderName: targetTribe.leaderName || leaderPlayer?.username || '',
+            applicantId: realUserId,
+            applicantName: getEffectiveUsername(),
+            applicantAvatar: avatar || '⚓',
+            applicantLevel: playerLevel,
+            applicantPower: exp || 0,
+            status: 'PENDING',
+            createdAt: nowIso,
+          };
+          setOutgoingTribeJoinRequests((prev) => [
+            optimisticReq,
+            ...prev.filter((r) => r.id !== optimisticReq.id),
+          ]);
 
           showToast(`📩 تم إرسال طلب الانضمام إلى شيخ قبيلة [${targetTribe.name}] وبانتظار موافقته!`, 'success');
           return false;
@@ -13268,6 +13364,27 @@ export default function App() {
 
           const attackerName = getEffectiveUsername() || username || 'قبطان';
           const nowIso = new Date().toISOString();
+          const preHitTribe = (tribesRef.current || []).find((t) => t.id === activeTribeId);
+
+          const {
+            nextMonster,
+            tribeDonationsDelta,
+            defeatMemberPoints,
+            killerPointsEarned,
+            isCoopKill,
+          } = applyMonsterAttackToState({
+            rawMonster: preHitTribe?.monster,
+            attackerId: attackerUid,
+            attackerName,
+            attackerAvatar: avatar,
+            weaponKey,
+            weaponLabel: weaponName,
+            damage,
+            pointsEarned,
+            applyHpDamage: true,
+            isKillOverride: isKill,
+            expectedMonsterLevel: monsterLevel,
+          });
 
           // Instant WebSocket broadcast so all online tribe members see HP drop at the exact same moment
           void tribeMonsterChannelRef.current?.send({
@@ -13284,42 +13401,46 @@ export default function App() {
               pointsEarned,
               nextHp,
               isKill,
+              isCoopKill,
+              tribeDonationsDelta,
+              defeatMemberPoints,
               monsterLevel,
               sentAt: Date.now(),
             },
           });
 
-          setRealPlayers((prev) =>
-            prev.map((p) => {
-              const pId = p.userId || p.id;
-              if (pId === attackerUid) {
-                const cur = Math.max(0, Number(p.tribeDonations ?? p.donations ?? 0) || 0);
-                return { ...p, tribeDonations: cur + pointsEarned };
-              }
-              return p;
-            })
-          );
+          if (killerPointsEarned > 0) {
+            setRealPlayers((prev) =>
+              prev.map((p) => {
+                const pId = p.userId || p.id;
+                if (pId === attackerUid) {
+                  const cur = Math.max(0, Number(p.tribeDonations ?? p.donations ?? 0) || 0);
+                  return {
+                    ...p,
+                    tribeDonations: cur + killerPointsEarned,
+                    donations: cur + killerPointsEarned,
+                  };
+                }
+                return p;
+              })
+            );
+          }
 
           const applyLocalTribeHit = (prevList: any[]) =>
             prevList.map((t) => {
               if (t.id !== activeTribeId) return t;
-              const { nextMonster } = applyMonsterAttackToState({
-                rawMonster: t.monster,
-                attackerId: attackerUid,
-                attackerName,
-                attackerAvatar: avatar,
-                weaponKey,
-                weaponLabel: weaponName,
-                damage,
-                pointsEarned,
-                applyHpDamage: true,
-                isKillOverride: isKill,
-                expectedMonsterLevel: monsterLevel,
-              });
+              const curPower = Math.max(0, Number(t.power) || 0);
               const curDonations = Math.max(0, Number(t.donations) || 0);
+              const nextPower = curPower + tribeDonationsDelta;
+              const nextDonations = curDonations + tribeDonationsDelta;
+              const nextLevel = getTribeLevelFromPower(nextPower);
+              const nextMaxMembers = getTribeMaxMembers(nextLevel);
               return {
                 ...t,
-                donations: curDonations + pointsEarned,
+                power: nextPower,
+                donations: nextDonations,
+                level: nextLevel,
+                maxMembers: nextMaxMembers,
                 monster: nextMonster,
                 lastUpdated: nowIso,
               };
@@ -13328,11 +13449,17 @@ export default function App() {
           tribesRef.current = applyLocalTribeHit(tribesRef.current || []);
           setTribes((prev) => applyLocalTribeHit(prev));
 
-          void runSerializedUserDocOp(attackerUid, () =>
-            upsertUserDoc(attackerUid, {}, { increments: { tribeDonations: pointsEarned } })
-          ).catch((err) => {
-            console.error('[Supabase Tribe Monster Solo Contribution Error]:', err);
-          });
+          if (killerPointsEarned > 0) {
+            void runSerializedUserDocOp(attackerUid, () =>
+              upsertUserDoc(
+                attackerUid,
+                {},
+                { increments: { tribeDonations: killerPointsEarned, donations: killerPointsEarned } }
+              )
+            ).catch((err) => {
+              console.error('[Supabase Tribe Monster Solo Contribution Error]:', err);
+            });
+          }
 
           harborMonsterContribQueueRef.current = harborMonsterContribQueueRef.current
             .then(async () => {
@@ -13348,20 +13475,48 @@ export default function App() {
                 applyHpDamage: true,
                 isKillOverride: isKill,
                 expectedMonsterLevel: monsterLevel,
+                rawMonster: preHitTribe?.monster,
+                tribeDonationsDelta,
               });
               if (updatedTribe) {
-                setTribes((prev) => prev.map((t) => (t.id === activeTribeId ? updatedTribe : t)));
+                const mergeTribeUpdate = (list: any[]) =>
+                  list.map((t) => {
+                    if (t.id !== activeTribeId) return t;
+                    const curM = t.monster;
+                    const dbM = updatedTribe.monster || nextMonster;
+                    const bestMonster =
+                      curM && dbM
+                        ? (curM.level || 1) > (dbM.level || 1)
+                          ? curM
+                          : (curM.level || 1) < (dbM.level || 1)
+                            ? dbM
+                            : (curM.hp ?? 0) <= (dbM.hp ?? 0)
+                              ? curM
+                              : dbM
+                        : curM || dbM;
+                    return {
+                      ...updatedTribe,
+                      monster: bestMonster,
+                    };
+                  });
+                tribesRef.current = mergeTribeUpdate(tribesRef.current || []);
+                setTribes((prev) => mergeTribeUpdate(prev));
                 if (
                   isKill &&
-                  updatedTribe.monster?.lastDefeatMode === 'coop' &&
-                  Array.isArray(updatedTribe.monster?.lastDefeatParticipants)
+                  (updatedTribe.monster?.lastDefeatMode === 'coop' || isCoopKill)
                 ) {
+                  const participants =
+                    Array.isArray(updatedTribe.monster?.lastDefeatParticipants) &&
+                    updatedTribe.monster.lastDefeatParticipants.length > 0
+                      ? updatedTribe.monster.lastDefeatParticipants
+                      : nextMonster.lastDefeatParticipants || [];
                   dispatchCoopMonsterRewardsToParticipants({
                     tribeId: activeTribeId,
                     tribeName: String(updatedTribe.name || tribeName || 'القبيلة').trim(),
                     monsterLevel,
-                    participantIds: updatedTribe.monster.lastDefeatParticipants,
+                    participantIds: participants,
                     killerName: attackerName,
+                    memberPointsMap: updatedTribe.monster?.lastDefeatMemberPoints || defeatMemberPoints,
                   });
                 }
               }
@@ -15314,6 +15469,9 @@ export default function App() {
             setLeaderboardSearchQuery={setLeaderboardSearchQuery}
             handleOpenProfile={handleOpenProfile}
             setActiveTab={setActiveTab}
+            outgoingTribeJoinRequests={outgoingTribeJoinRequests}
+            onJoinTribe={joinTribe}
+            onCancelTribeJoin={handleCancelTribeJoin}
           />
 
           {/* Real Donation Modal Popup */}
