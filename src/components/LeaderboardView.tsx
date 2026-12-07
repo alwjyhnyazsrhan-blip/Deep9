@@ -85,7 +85,7 @@ const TribeSquareCrest: React.FC<{ emblem?: string }> = ({ emblem }) => {
   const sym = (emblem || '⚔️').trim();
   if (sym === '⚔️' || !sym) {
     return (
-      <svg viewBox="0 0 64 64" className="w-11 h-11 sm:w-12 sm:h-12" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 64 64" className="w-14 h-14 sm:w-16 sm:h-16" fill="none" aria-hidden="true">
         <defs>
           <linearGradient id={gradId} x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#f8fafc" />
@@ -104,16 +104,16 @@ const TribeSquareCrest: React.FC<{ emblem?: string }> = ({ emblem }) => {
   }
   if (sym === '⚓') {
     return (
-      <svg viewBox="0 0 64 64" className="w-11 h-11 sm:w-12 sm:h-12" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 64 64" className="w-14 h-14 sm:w-16 sm:h-16" fill="none" aria-hidden="true">
         <circle cx="32" cy="18" r="5" stroke="#e2c072" strokeWidth="3.2" />
         <path d="M32 23V48M22 29H42M16 38C16 47 23 51 32 51C41 51 48 47 48 38" stroke="#e2c072" strokeWidth="3.5" strokeLinecap="round" />
       </svg>
     );
   }
-  return <span className="text-3xl sm:text-4xl leading-none select-none">{sym}</span>;
+  return <span className="text-4xl sm:text-5xl leading-none select-none">{sym}</span>;
 };
 
-const TRIBES_PER_PAGE = 4;
+const TRIBES_PER_PAGE = 8;
 
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   realPlayers,
@@ -393,8 +393,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         style={{ backgroundImage: `url('/backgrounds/leaderboard_bg.jpg')` }}
       />
 
-      {/* Centered Content Container - Sized generously for 1024px desktop viewport scale */}
-      <div className="w-full max-w-[960px] px-4 sm:px-6 pt-5 pb-28 flex flex-col gap-5 relative z-10">
+      {/* Centered Content Container - Sized generously for desktop & mobile */}
+      <div
+        className={`w-full ${
+          activeCategory === 'tribes' ? 'max-w-[1060px]' : 'max-w-[960px]'
+        } px-3.5 sm:px-6 pt-5 pb-28 flex flex-col gap-5 relative z-10`}
+      >
 
         {/* 1. TOP HEADER BAR (Title + Live Gold & Gems Balances) */}
         <div
@@ -563,9 +567,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
         {/* 4. ALLIANCE RANKINGS OR PLAYER RANKINGS */}
         {activeCategory === 'tribes' ? (
-          <div className="w-full flex flex-col gap-4">
+          <div className="w-full flex flex-col gap-5">
             {/* Range Header */}
-            <div className="text-center text-xl sm:text-2xl font-black text-[#e5c16c] tracking-wide tabular-nums drop-shadow">
+            <div className="text-center text-2xl sm:text-3xl font-black text-[#e5c16c] tracking-wide tabular-nums drop-shadow">
               {filteredTribes.length > 0
                 ? `الترتيب من ${tribeRangeStart} إلى ${tribeRangeEnd}`
                 : isSearching
@@ -574,24 +578,24 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             </div>
 
             {pagedTribes.length > 0 ? (
-              <div className="flex flex-col gap-3.5">
+              <div className="flex flex-col gap-4 sm:gap-5">
                 {pagedTribes.map((tribe) => {
                   const isRank1 = tribe.rank === 1;
                   const isRank2 = tribe.rank === 2;
                   const isRank3 = tribe.rank === 3;
                   const cardBorder = isRank1
-                    ? 'border-[#d4a84f] shadow-[0_0_20px_rgba(212,168,79,0.2)]'
+                    ? 'border-[#d4a84f] shadow-[0_0_24px_rgba(212,168,79,0.24)]'
                     : isRank2
-                    ? 'border-[#94a3b8] shadow-[0_0_16px_rgba(148,163,184,0.16)]'
+                    ? 'border-[#94a3b8] shadow-[0_0_20px_rgba(148,163,184,0.18)]'
                     : isRank3
-                    ? 'border-[#b86b3a] shadow-[0_0_16px_rgba(184,107,58,0.18)]'
+                    ? 'border-[#b86b3a] shadow-[0_0_20px_rgba(184,107,58,0.2)]'
                     : 'border-[#5a4e3f]';
                   const rankBadgeStyle = isRank1
-                    ? 'bg-gradient-to-b from-[#fef08a] via-[#d99f3c] to-[#8a5713] text-[#1f1304] border-[#fde68a] shadow-[0_0_18px_rgba(250,204,21,0.55)]'
+                    ? 'bg-gradient-to-b from-[#fef08a] via-[#d99f3c] to-[#8a5713] text-[#1f1304] border-[#fde68a] shadow-[0_0_20px_rgba(250,204,21,0.58)]'
                     : isRank2
-                    ? 'bg-gradient-to-b from-[#f1f5f9] via-[#94a3b8] to-[#475569] text-[#0f172a] border-[#e2e8f0] shadow-[0_0_16px_rgba(203,213,225,0.45)]'
+                    ? 'bg-gradient-to-b from-[#f1f5f9] via-[#94a3b8] to-[#475569] text-[#0f172a] border-[#e2e8f0] shadow-[0_0_18px_rgba(203,213,225,0.48)]'
                     : isRank3
-                    ? 'bg-gradient-to-b from-[#fdba74] via-[#b45309] to-[#6b2f0b] text-[#fff7ed] border-[#fed7aa] shadow-[0_0_16px_rgba(217,119,6,0.45)]'
+                    ? 'bg-gradient-to-b from-[#fdba74] via-[#b45309] to-[#6b2f0b] text-[#fff7ed] border-[#fed7aa] shadow-[0_0_18px_rgba(217,119,6,0.48)]'
                     : 'bg-gradient-to-b from-[#333d4b] to-[#192029] text-[#cbd5e1] border-[#64748b] shadow-inner';
 
                   return (
@@ -599,7 +603,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       key={tribe.id}
                       type="button"
                       onClick={() => setActiveTab('tribes')}
-                      className={`relative w-full text-right rounded-xl border-2 ${cardBorder} px-3.5 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between gap-3 transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] cursor-pointer`}
+                      className={`relative w-full min-h-[112px] sm:min-h-[132px] text-right rounded-2xl border-2 ${cardBorder} px-4 sm:px-7 py-5 sm:py-6 flex items-center justify-between gap-3.5 sm:gap-5 transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] cursor-pointer`}
                       style={{
                         background:
                           'linear-gradient(180deg, rgba(24, 31, 44, 0.96) 0%, rgba(13, 17, 25, 0.98) 100%)',
@@ -608,31 +612,31 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       {/* Top Center Diamond Accent */}
                       <span
                         aria-hidden="true"
-                        className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rotate-45 border border-[#b6914b] bg-[#2a2319]"
+                        className="absolute -top-2 left-1/2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 border border-[#b6914b] bg-[#2a2319]"
                       />
 
                       {/* Right Side (in RTL): Rank Circle + LV */}
-                      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+                      <div className="flex items-center gap-3 sm:gap-4 shrink-0">
                         <span
-                          className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full border-2 font-black text-xl sm:text-2xl flex items-center justify-center tabular-nums shrink-0 ${rankBadgeStyle}`}
+                          className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 font-black text-2xl sm:text-3xl flex items-center justify-center tabular-nums shrink-0 ${rankBadgeStyle}`}
                         >
                           {tribe.rank}
                         </span>
-                        <span className="text-base sm:text-lg font-black text-slate-200 tabular-nums whitespace-nowrap">
+                        <span className="text-lg sm:text-2xl font-black text-slate-200 tabular-nums whitespace-nowrap">
                           LV {tribe.level}
                         </span>
                       </div>
 
                       {/* Middle: Tribe Name + Members & Points */}
-                      <div className="min-w-0 flex-1 flex flex-col justify-center gap-1 px-1">
+                      <div className="min-w-0 flex-1 flex flex-col justify-center gap-2 px-1">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className={`text-lg sm:text-2xl font-black truncate ${tribe.isMyTribe ? 'text-amber-300' : 'text-white'}`}>
+                          <span className={`text-2xl sm:text-[32px] leading-tight font-black truncate drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] ${tribe.isMyTribe ? 'text-amber-300' : 'text-white'}`}>
                             {tribe.name}
                           </span>
                         </div>
-                        <div className="flex items-center gap-3 sm:gap-4 text-sm sm:text-base font-bold text-slate-200 tabular-nums flex-wrap">
+                        <div className="flex items-center gap-4 sm:gap-5 text-base sm:text-xl font-bold text-slate-200 tabular-nums flex-wrap">
                           <span className="inline-flex items-center gap-1.5 text-sky-200">
-                            <Users className="w-4 h-4 sm:w-5 sm:h-5 text-sky-300 shrink-0" />
+                            <Users className="w-5 h-5 sm:w-6 sm:h-6 text-sky-300 shrink-0" />
                             <span>
                               {tribe.membersCount}/{tribe.maxMembers}
                             </span>
@@ -645,9 +649,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       </div>
 
                       {/* Left Side (in RTL): Chevron + Framed Emblem */}
-                      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                        <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6 text-[#bfa373] shrink-0" />
-                        <div className="w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-lg bg-[#080c13] border-2 border-[#a8894c] shadow-inner flex items-center justify-center overflow-hidden shrink-0">
+                      <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+                        <ChevronLeft className="w-6 h-6 sm:w-7 sm:h-7 text-[#bfa373] shrink-0" />
+                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[#080c13] border-2 border-[#a8894c] shadow-inner flex items-center justify-center overflow-hidden shrink-0">
                           <TribeSquareCrest emblem={tribe.emblem} />
                         </div>
                       </div>
@@ -656,7 +660,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 })}
               </div>
             ) : (
-              <div className="w-full py-12 text-center bg-[#0d192b]/90 border-2 border-slate-700/70 rounded-2xl px-5 text-slate-200 font-bold text-lg sm:text-xl">
+              <div className="w-full py-14 text-center bg-[#0d192b]/90 border-2 border-slate-700/70 rounded-2xl px-6 text-slate-200 font-bold text-xl sm:text-2xl">
                 {isSearching
                   ? 'جرب البحث باسم قبيلة آخر.'
                   : 'لا توجد قبائل منشأة حتى الآن. أنشئ قبيلتك لتتصدر ترتيب التحالفات! ⚔️'}
@@ -664,12 +668,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             )}
 
             {/* Pagination Row: السابق / التالي */}
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 pt-1">
+            <div className="grid grid-cols-2 gap-3.5 sm:gap-5 pt-1">
               <button
                 type="button"
                 disabled={safeTribesPage === 0}
                 onClick={() => setTribesPage((p) => Math.max(0, p - 1))}
-                className="h-12 sm:h-14 rounded-xl border-2 border-[#6e5e46] text-lg sm:text-xl font-black text-[#f2e2be] transition-opacity cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
+                className="h-14 sm:h-16 rounded-2xl border-2 border-[#6e5e46] text-xl sm:text-2xl font-black text-[#f2e2be] transition-opacity cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
                 style={{
                   background: 'linear-gradient(180deg, #1b2230 0%, #0f141d 100%)',
                 }}
@@ -680,7 +684,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 type="button"
                 disabled={safeTribesPage + 1 >= totalTribePages}
                 onClick={() => setTribesPage((p) => Math.min(totalTribePages - 1, p + 1))}
-                className="h-12 sm:h-14 rounded-xl border-2 border-[#6e5e46] text-lg sm:text-xl font-black text-[#f2e2be] transition-opacity cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
+                className="h-14 sm:h-16 rounded-2xl border-2 border-[#6e5e46] text-xl sm:text-2xl font-black text-[#f2e2be] transition-opacity cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
                 style={{
                   background: 'linear-gradient(180deg, #1b2230 0%, #0f141d 100%)',
                 }}

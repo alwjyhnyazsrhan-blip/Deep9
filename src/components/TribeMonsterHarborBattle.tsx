@@ -623,11 +623,20 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
             return;
           }
 
-          // Wait half a second (500ms) before starting the next strike cycle
+          // Spring back into water stance during the 1-second pause between strikes
+          scheduleTimer(() => {
+            if (!cancelled && battleOutcomeRef.current === 'active' && monsterHpRef.current > 0) {
+              setMonsterAction('recoil');
+              monsterPosRef.current = { x: 68, y: 60 };
+              setMonsterPos({ x: 68, y: 60 });
+            }
+          }, 220);
+
+          // Wait 1 second (1000ms) before starting the next strike cycle
           cycleTimer = window.setTimeout(() => {
             if (cancelled || battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
             runMonsterStrikeCycle();
-          }, 500);
+          }, 1000);
         }, 220);
       }, 250);
     };
