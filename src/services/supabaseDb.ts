@@ -922,13 +922,14 @@ export async function updateTribeDoc(
   let existingMembers: string[] | undefined;
   if (increments && (typeof increments.power === 'number' || typeof increments.level === 'number')) {
     const existing = await getTribeDoc(cleanTid);
-    if (!existing) return null;
-    existingMembers = existing.members;
-    if (typeof increments.power === 'number') {
-      updatePayload.power = Math.max(0, (Number(existing.power) || 0) + increments.power);
-    }
-    if (typeof increments.level === 'number') {
-      updatePayload.level = Math.max(1, (Number(existing.level) || 1) + increments.level);
+    if (existing) {
+      existingMembers = existing.members;
+      if (typeof increments.power === 'number') {
+        updatePayload.power = Math.max(0, (Number(existing.power) || 0) + increments.power);
+      }
+      if (typeof increments.level === 'number') {
+        updatePayload.level = Math.max(1, (Number(existing.level) || 1) + increments.level);
+      }
     }
   }
 
@@ -936,29 +937,49 @@ export async function updateTribeDoc(
     return null;
   }
 
+  const dbId = toDbIdValue(cleanTid);
   let { data, error } = await supabase
     .from('tribes')
     .update(updatePayload)
-    .eq('id', toDbIdValue(cleanTid))
+    .eq('id', dbId)
     .select('*')
-    .single();
+    .maybeSingle();
+
+  if (!data && !error) {
+    const altId = typeof dbId === 'number' ? String(cleanTid) : Number(cleanTid);
+    if (!isNaN(Number(altId)) || typeof altId === 'string') {
+      const retryAlt = await supabase
+        .from('tribes')
+        .update(updatePayload)
+        .eq('id', altId)
+        .select('*')
+        .maybeSingle();
+      data = retryAlt.data;
+      error = retryAlt.error;
+    }
+  }
 
   if (error && (error.code === '42703' || String(error.message || '').includes('monster'))) {
     delete updatePayload.monster;
     const retryRes = await supabase
       .from('tribes')
       .update(updatePayload)
-      .eq('id', toDbIdValue(cleanTid))
+      .eq('id', dbId)
       .select('*')
-      .single();
+      .maybeSingle();
     data = retryRes.data;
     error = retryRes.error;
   }
 
   if (error) {
+    if (error.code === 'PGRST116') {
+      return null;
+    }
     handleSupabaseError(error, OperationType.UPDATE, 'tribes');
-    throw error;
+    return null;
   }
+
+  if (!data) return null;
 
   return rowToTribe(data, existingMembers) || null;
 }
