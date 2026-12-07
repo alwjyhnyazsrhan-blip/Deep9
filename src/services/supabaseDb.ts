@@ -676,10 +676,51 @@ export async function removeTribeMemberInDb(tribeId: string, userId: string): Pr
   }
 }
 
+export async function saveTribeMonsterStateToDb(tribeId: string, monster: any): Promise<void> {
+  const cleanTid = String(tribeId || '').trim();
+  if (!cleanTid || !monster) return;
+
+  const norm = normalizeTribeMonster(monster);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(`tribe_monster_cache_${cleanTid}`, JSON.stringify(norm));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  try {
+    await supabase.from('harbor_events').upsert({
+      id: `tribe_monster_${cleanTid}`,
+      type: 'TRIBE_MONSTER_STATE',
+      target_id: cleanTid,
+      data: { monster: norm },
+      created_at: new Date().toISOString(),
+    }, { onConflict: 'id' });
+  } catch (err) {
+    console.error('[Supabase saveTribeMonsterStateToDb Error]:', err);
+  }
+}
+
+export function getCachedTribeMonster(tribeId: string): any | null {
+  const cleanTid = String(tribeId || '').trim();
+  if (!cleanTid) return null;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(`tribe_monster_cache_${cleanTid}`);
+      if (saved) return JSON.parse(saved);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
 export async function listTribes(): Promise<Record<string, any>[]> {
-  const [tribesRes, membersRes] = await Promise.all([
+  const [tribesRes, membersRes, monstersRes] = await Promise.all([
     supabase.from('tribes').select('*'),
     supabase.from('tribe_members').select('*'),
+    supabase.from('harbor_events').select('target_id, data').eq('type', 'TRIBE_MONSTER_STATE'),
   ]);
 
   if (tribesRes.error) {
@@ -710,6 +751,16 @@ export async function listTribes(): Promise<Record<string, any>[]> {
     }
   }
 
+  const monsterByTribe = new Map<string, any>();
+  if (Array.isArray(monstersRes.data)) {
+    for (const row of monstersRes.data) {
+      const tid = String(row.target_id || '').trim();
+      if (tid && row.data?.monster) {
+        monsterByTribe.set(tid, row.data.monster);
+      }
+    }
+  }
+
   const list: Record<string, any>[] = [];
   for (const r of tribesRes.data || []) {
     const tid = String(r.id ?? '').trim();
@@ -717,7 +768,13 @@ export async function listTribes(): Promise<Record<string, any>[]> {
     const fallbackMembers = r.leader_id ? [String(r.leader_id).trim()] : [];
     const members = useLeaderFallback ? fallbackMembers : (membersByTribe.get(tid) || []);
     const parsed = rowToTribe(r, members);
-    if (parsed) list.push(parsed);
+    if (parsed) {
+      const savedM = monsterByTribe.get(tid) || getCachedTribeMonster(tid);
+      if (savedM) {
+        parsed.monster = normalizeTribeMonster(savedM);
+      }
+      list.push(parsed);
+    }
   }
 
   return list.sort((a, b) => (b.power || 0) - (a.power || 0));
@@ -741,29 +798,44 @@ export async function getTribeDoc(tribeId: string): Promise<Record<string, any> 
   }
   if (!data) return null;
 
-  const { data: memberRows, error: memErr } = await supabase
-    .from('tribe_members')
-    .select('user_id')
-    .eq('tribe_id', toDbIdValue(data.id));
+  const [memberRowsRes, monsterRes] = await Promise.all([
+    supabase
+      .from('tribe_members')
+      .select('user_id')
+      .eq('tribe_id', toDbIdValue(data.id)),
+    supabase
+      .from('harbor_events')
+      .select('data')
+      .eq('id', `tribe_monster_${cleanTid}`)
+      .maybeSingle(),
+  ]);
 
   let members: string[] = [];
-  if (memErr) {
-    if (isMissingTableError(memErr) || memErr.code === '22P02') {
-      if (isMissingTableError(memErr)) {
-        warnMissingTribeMembersOnce(memErr);
+  if (memberRowsRes.error) {
+    if (isMissingTableError(memberRowsRes.error) || memberRowsRes.error.code === '22P02') {
+      if (isMissingTableError(memberRowsRes.error)) {
+        warnMissingTribeMembersOnce(memberRowsRes.error);
       }
       members = data.leader_id ? [String(data.leader_id).trim()] : [];
     } else {
-      handleSupabaseError(memErr, OperationType.LIST, 'tribe_members');
-      throw memErr;
+      handleSupabaseError(memberRowsRes.error, OperationType.LIST, 'tribe_members');
+      throw memberRowsRes.error;
     }
   } else {
-    members = (memberRows || [])
+    members = (memberRowsRes.data || [])
       .map((m: any) => String(m.user_id || '').trim())
       .filter(Boolean);
   }
 
-  return rowToTribe(data, members);
+  const parsed = rowToTribe(data, members);
+  if (parsed) {
+    const savedMonster = monsterRes.data?.data?.monster || getCachedTribeMonster(cleanTid);
+    if (savedMonster) {
+      parsed.monster = normalizeTribeMonster(savedMonster);
+    }
+  }
+
+  return parsed;
 }
 
 export async function findTribeByName(name: string): Promise<Record<string, any> | null> {
@@ -917,6 +989,7 @@ export async function updateTribeDoc(
   }
   if (patch.monster !== undefined) {
     updatePayload.monster = patch.monster;
+    void saveTribeMonsterStateToDb(cleanTid, patch.monster);
   }
 
   let existingMembers: string[] | undefined;
@@ -1059,6 +1132,8 @@ export async function recordTribeMonsterContributionInDb(params: {
     handleSupabaseError(error, OperationType.UPDATE, 'tribes');
   }
 
+  await saveTribeMonsterStateToDb(tribeId, nextMonster);
+
   return {
     ...(data ? rowToTribe(data, existing?.members) : existing || {
       id: tribeId,
@@ -1099,12 +1174,16 @@ export async function commitTribeMonsterMemberShipInDb(params: {
   }
 
   currentMap[memberId] = shipId;
+  const nextMonster = {
+    ...monster,
+    currentRoundMemberShips: currentMap,
+  };
+
+  await saveTribeMonsterStateToDb(tribeId, nextMonster);
+
   return {
     ...existing,
-    monster: {
-      ...monster,
-      currentRoundMemberShips: currentMap,
-    },
+    monster: nextMonster,
   };
 }
 

@@ -443,7 +443,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
 
   // Keep open Harbor Tribe Monster HP/level synchronized with shared Tribe Monster state
   useEffect(() => {
-    if (!isOpen || !sharedMonster || battleOutcome !== 'active' || battleOutcomeRef.current !== 'active') return;
+    if (!isOpen || !sharedMonster || battleOutcome === 'victory' || battleOutcomeRef.current === 'victory') return;
 
     if (sharedMonster.level > encounterLevelRef.current) {
       battleOutcomeRef.current = 'victory';

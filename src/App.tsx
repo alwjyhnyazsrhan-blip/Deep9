@@ -1839,58 +1839,8 @@ export default function App() {
       }
     });
 
-    // Update in-memory realPlayers / inspectedPlayer immediately so visiting teammates shows damaged ships
-    setRealPlayers((prev) =>
-      prev.map((p) => {
-        const canonical = getTargetDefenderId(p);
-        const plan = damagePlanByMember.get(canonical) || damagePlanByMember.get(String(p.id || '')) || damagePlanByMember.get(String(p.userId || ''));
-        if (!plan) return p;
-        return applyWeaponDamageToPlayerState(p, safeDamage, plan.targetShipId, plan.targetShipIdx, false);
-      })
-    );
-    setInspectedPlayer((prev: any) => {
-      if (!prev) return prev;
-      const canonical = getTargetDefenderId(prev);
-      const plan = damagePlanByMember.get(canonical);
-      if (!plan) return prev;
-      return applyWeaponDamageToPlayerState(prev, safeDamage, plan.targetShipId, plan.targetShipIdx, false);
-    });
-
-    // Dispatch PENDING harbor event to every other tribe member so their harbor applies -10,000 ship damage
-    targetIdsList.forEach((memberUid) => {
-      const playerObj = realPlayersRef.current.find(
-        (p) => getTargetDefenderId(p) === memberUid || p.id === memberUid || p.userId === memberUid
-      );
-      const targetName =
-        resolveRealUsername(playerObj?.username, playerObj?.name, extractEmailUsername(playerObj?.email)) || '';
-      const targetEmail = (playerObj?.email || '').toLowerCase().trim();
-      const plan = damagePlanByMember.get(memberUid);
-
-      void insertHarborEvent({
-        type: 'MONSTER_TRIBE_ATTACK',
-        attackerId: currentUid,
-        attackerName: 'وحش القبيلة 🔱',
-        attackerAvatar: '🔱',
-        defenderId: memberUid,
-        payload: {
-          damage: safeDamage,
-          monsterLevel: params.monsterLevel || 1,
-          monsterName: resolvedMonsterName,
-          triggeredByUid: currentUid,
-          triggeredByName: actorName,
-          tribeId: activeTribeId,
-          tribeName: activeTribe?.name || tribeName || '',
-          source: params.source,
-          ...(plan?.targetShipId ? { targetShipId: plan.targetShipId } : {}),
-          ...(typeof plan?.targetShipIdx === 'number' ? { targetShipIndex: plan.targetShipIdx } : {}),
-          ...(targetName ? { targetName } : {}),
-          ...(targetEmail ? { targetEmail } : {}),
-        },
-        status: 'PENDING',
-      }).catch((err) => {
-        console.error('[Supabase Monster Tribe Attack Dispatch Error]:', err);
-      });
-    });
+    // Remotely damaging other tribe members' harbors removed to protect teammates' ships
+    // Monster battle damage only applies to the active ship in the confrontation arena
 
     const nowMs = Date.now();
     if (nowMs - lastMonsterTribeNoticeAtRef.current >= 8000) {
@@ -2078,10 +2028,7 @@ export default function App() {
     }
 
     const committedShipId = getCommittedTribeMonsterShipId(activeTribeId);
-    if (committedShipId && committedShipId !== shipId) {
-      showToast('🔒 لا يمكن استبدال سفينتك المختارة بسفينة أخرى في هذه المواجهة!', 'warning');
-    }
-    const effectiveShipId = committedShipId || shipId;
+    const effectiveShipId = shipId || committedShipId;
 
     const chosen = (shipsRef.current || []).find((s) => s?.exists !== false && s?.id === effectiveShipId);
     if (!chosen) {
@@ -2092,13 +2039,7 @@ export default function App() {
     const maxH = getShipMaxHeart(norm);
     const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
     if (curH <= 0) {
-      showToast(
-        committedShipId
-          ? '💀 سفينتك المختارة لهذه المواجهة مدمرة حالياً! أصلحها من الورشة للمواصلة ولا يمكن استبدالها بسفينة أخرى.'
-          : '⚠️ هذه السفينة مدمرة حالياً! قم بإصلاحها أولاً أو اختر سفينة أخرى.',
-        'error'
-      );
-      return;
+      showToast('💀 سفينتك مدمرة — قم بإصلاحها داخل ساحة المواجهة لمواصلة القتال!', 'warning');
     }
 
     const myUid = String(auth.currentUser?.uid || currentUser?.uid || '').trim();
@@ -2260,15 +2201,13 @@ export default function App() {
               const lockedMaxH = getShipMaxHeart(lockedNorm);
               const lockedCurH =
                 typeof lockedNorm.heart === 'number' ? Math.min(lockedNorm.heart, lockedMaxH) : lockedMaxH;
-              if (lockedCurH <= 0) {
-                setIsTribeMonsterSoloOpen(false);
-                setTribeMonsterSoloShipId('');
-                showToast(
-                  '💀 سفينتك المختارة لهذه المواجهة مدمرة حالياً! أصلحها من الورشة للمواصلة ولا يمكن استبدالها بسفينة أخرى.',
-                  'error'
-                );
+              if (curH > 0) {
+                setTribeMonsterSoloShipId(norm.id);
               } else {
                 setTribeMonsterSoloShipId(lockedNorm.id);
+                if (lockedCurH <= 0) {
+                  showToast('💀 سفينتك مدمرة — قم بإصلاحها هنا في ساحة المواجهة لمواصلة القتال!', 'warning');
+                }
               }
             }
           }
@@ -5621,7 +5560,39 @@ export default function App() {
 
     const unsubscribe = subscribeToTribes(
       (list) => {
-        setTribes(Array.isArray(list) ? list : []);
+        if (!Array.isArray(list)) return;
+        setTribes((prev) => {
+          const prevMap = new Map((prev || []).map((t) => [t.id, t]));
+          return list.map((incoming) => {
+            const existing = prevMap.get(incoming.id);
+            if (!existing) return incoming;
+            const curM = normalizeTribeMonster(existing.monster);
+            const inM = normalizeTribeMonster(incoming.monster);
+            const mergedM =
+              inM.level > curM.level
+                ? inM
+                : {
+                    ...inM,
+                    hp: Math.min(curM.hp, inM.hp),
+                    currentRoundAttackerIds: Array.from(
+                      new Set([...(curM.currentRoundAttackerIds || []), ...(inM.currentRoundAttackerIds || [])])
+                    ),
+                    currentRoundMemberShips: {
+                      ...(curM.currentRoundMemberShips || {}),
+                      ...(inM.currentRoundMemberShips || {}),
+                    },
+                    currentRoundWeaponPoints: {
+                      ...(curM.currentRoundWeaponPoints || {}),
+                      ...(inM.currentRoundWeaponPoints || {}),
+                    },
+                  };
+            return {
+              ...existing,
+              ...incoming,
+              monster: mergedM,
+            };
+          });
+        });
       },
       (err: any) => {
         if (isTransientRealtimeError(err)) {

@@ -3985,7 +3985,7 @@ export default function TribeView({
                       </div>
 
                       {(() => {
-                        const effectiveShipId = lockedRoundShipId || selectedSoloMonsterShipId;
+                        const effectiveShipId = selectedSoloMonsterShipId || lockedRoundShipId;
                         const effectiveRaw = (ships || []).find((s) => s && s.exists !== false && s.id === effectiveShipId);
                         const effectiveNorm = effectiveRaw ? normalizeShipEnergyToCargo(effectiveRaw, false) : null;
                         const effectiveMax = effectiveNorm ? getShipMaxHeart(effectiveNorm) : 0;
@@ -3994,19 +3994,15 @@ export default function TribeView({
                             ? Math.max(0, Math.min(effectiveNorm.heart, effectiveMax))
                             : effectiveMax
                           : 0;
-                        const canLaunch = Boolean(effectiveShipId && effectiveCur > 0);
+                        const canLaunch = Boolean(effectiveShipId);
+                        const isShipBroken = Boolean(effectiveShipId && effectiveCur <= 0);
                         return (
                           <button
                             type="button"
                             disabled={!canLaunch}
                             onClick={() => {
-                              if (!effectiveShipId || effectiveCur <= 0) {
-                                showToast?.(
-                                  lockedRoundShipId
-                                    ? '💀 سفينتك المثبتة مدمرة! أصلحها من الورشة للمواصلة.'
-                                    : '⚠️ اختر سفينة سليمة أولاً!',
-                                  'info'
-                                );
+                              if (!effectiveShipId) {
+                                showToast?.('⚠️ اختر سفينة أولاً للمواجهة!', 'info');
                                 return;
                               }
                               setShowSoloMonsterShipModal(false);
@@ -4016,20 +4012,22 @@ export default function TribeView({
                               width: '100%',
                               padding: '13px 18px',
                               borderRadius: '12px',
-                              border: canLaunch ? '2px solid #86efac' : '2px solid #f87171',
+                              border: canLaunch ? (isShipBroken ? '2px solid #facc15' : '2px solid #86efac') : '2px solid #f87171',
                               background: canLaunch
-                                ? 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)'
+                                ? isShipBroken
+                                  ? 'linear-gradient(180deg, #b45309 0%, #78350f 100%)'
+                                  : 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)'
                                 : '#334155',
                               color: '#ffffff',
                               fontFamily: 'inherit',
-                              fontSize: '24px',
+                              fontSize: '22px',
                               fontWeight: '900',
                               cursor: canLaunch ? 'pointer' : 'not-allowed',
-                              boxShadow: canLaunch ? '0 6px 16px rgba(22, 163, 74, 0.4)' : 'none',
+                              boxShadow: canLaunch ? '0 6px 16px rgba(0, 0, 0, 0.4)' : 'none',
                             }}
                           >
-                            {lockedRoundShipId && effectiveCur <= 0
-                              ? '🔧 أصلح السفينة المثبتة من الورشة للمواصلة'
+                            {isShipBroken
+                              ? '🔧 دخول ساحة المواجهة لإصلاح السفينة والقتال ⚔️'
                               : '🚀 تحرك بالسفينة إلى ميناء وحش القبيلة'}
                           </button>
                         );
