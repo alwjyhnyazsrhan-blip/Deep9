@@ -542,8 +542,9 @@ export function rowToTribe(row: any, membersFromDb?: string[]): Record<string, a
     createdAt: row.created_at || new Date().toISOString(),
     lastUpdated: row.created_at || new Date().toISOString(),
     emblem: '🏴‍☠️',
-    description: '',
+    description: String(row.description || '').trim(),
     donations: power,
+    monster: normalizeTribeMonster(row.monster),
   };
 }
 
@@ -914,6 +915,9 @@ export async function updateTribeDoc(
   if (patch.maxMembers !== undefined || patch.max_members !== undefined) {
     updatePayload.max_members = Math.max(1, Number(patch.maxMembers ?? patch.max_members) || 10);
   }
+  if (patch.monster !== undefined) {
+    updatePayload.monster = patch.monster;
+  }
 
   let existingMembers: string[] | undefined;
   if (increments && (typeof increments.power === 'number' || typeof increments.level === 'number')) {
@@ -932,12 +936,24 @@ export async function updateTribeDoc(
     return null;
   }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('tribes')
     .update(updatePayload)
     .eq('id', toDbIdValue(cleanTid))
     .select('*')
     .single();
+
+  if (error && (error.code === '42703' || String(error.message || '').includes('monster'))) {
+    delete updatePayload.monster;
+    const retryRes = await supabase
+      .from('tribes')
+      .update(updatePayload)
+      .eq('id', toDbIdValue(cleanTid))
+      .select('*')
+      .single();
+    data = retryRes.data;
+    error = retryRes.error;
+  }
 
   if (error) {
     handleSupabaseError(error, OperationType.UPDATE, 'tribes');
@@ -987,24 +1003,29 @@ export async function recordTribeMonsterContributionInDb(params: {
       ? Math.max(0, params.tribeDonationsDelta)
       : tribeDonationsDelta;
 
+  const patch: Record<string, any> = {
+    monster: nextMonster,
+  };
+
   if (resolvedTribeBonus > 0) {
     const nextPower = Math.max(0, (Number(existing.power) || 0) + resolvedTribeBonus);
-    const nextLevel = getTribeLevelFromPower(nextPower);
-    const nextMaxMembers = getTribeMaxMembers(nextLevel);
+    patch.level = getTribeLevelFromPower(nextPower);
+    patch.maxMembers = getTribeMaxMembers(patch.level);
     const updated = await updateTribeDoc(
       tribeId,
-      { level: nextLevel, maxMembers: nextMaxMembers },
+      patch,
       { power: resolvedTribeBonus }
     );
-    if (!updated) return null;
+    if (!updated) return { ...existing, monster: nextMonster };
     return {
       ...updated,
       monster: nextMonster,
     };
   }
 
+  const updated = await updateTribeDoc(tribeId, patch);
   return {
-    ...existing,
+    ...(updated || existing),
     monster: nextMonster,
   };
 }

@@ -460,7 +460,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       return;
     }
 
-    if (sharedMonster.level === encounterLevelRef.current && sharedMonster.hp < monsterHpRef.current) {
+    if (sharedMonster.level === encounterLevelRef.current && sharedMonster.hp !== monsterHpRef.current) {
       monsterHpRef.current = sharedMonster.hp;
       setMonsterHp(sharedMonster.hp);
     }
