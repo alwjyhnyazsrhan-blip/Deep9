@@ -1002,11 +1002,9 @@ export async function recordTribeMonsterContributionInDb(params: {
   const { tribeId } = params;
   if (!tribeId) return null;
 
-  const existing = await getTribeDoc(tribeId);
-  if (!existing) return null;
-
+  const existing: any = await getTribeDoc(tribeId);
   const { nextMonster, tribeDonationsDelta } = applyMonsterAttackToState({
-    rawMonster: params.rawMonster ?? existing.monster,
+    rawMonster: params.rawMonster ?? existing?.monster,
     attackerId: params.attackerId,
     attackerName: params.attackerName,
     attackerAvatar: params.attackerAvatar,
@@ -1024,29 +1022,54 @@ export async function recordTribeMonsterContributionInDb(params: {
       ? Math.max(0, params.tribeDonationsDelta)
       : tribeDonationsDelta;
 
-  const patch: Record<string, any> = {
+  const nextPower = Math.max(0, (Number(existing?.power) || 0) + resolvedTribeBonus);
+  const nextLevel = getTribeLevelFromPower(nextPower);
+  const nextMaxMembers = getTribeMaxMembers(nextLevel);
+
+  const dbId = toDbIdValue(tribeId);
+  const rowToUpsert: Record<string, any> = {
+    id: dbId,
+    name: existing?.name || 'القبيلة',
+    leader_id: existing?.leaderId || params.attackerId,
+    leader_name: existing?.leaderName || params.attackerName,
+    level: nextLevel,
+    power: nextPower,
+    max_members: nextMaxMembers,
     monster: nextMonster,
   };
 
-  if (resolvedTribeBonus > 0) {
-    const nextPower = Math.max(0, (Number(existing.power) || 0) + resolvedTribeBonus);
-    patch.level = getTribeLevelFromPower(nextPower);
-    patch.maxMembers = getTribeMaxMembers(patch.level);
-    const updated = await updateTribeDoc(
-      tribeId,
-      patch,
-      { power: resolvedTribeBonus }
-    );
-    if (!updated) return { ...existing, monster: nextMonster };
-    return {
-      ...updated,
-      monster: nextMonster,
-    };
+  let { data, error } = await supabase
+    .from('tribes')
+    .upsert(rowToUpsert, { onConflict: 'id' })
+    .select('*')
+    .maybeSingle();
+
+  if (error && (error.code === '42703' || String(error.message || '').includes('monster'))) {
+    delete rowToUpsert.monster;
+    const retry = await supabase
+      .from('tribes')
+      .upsert(rowToUpsert, { onConflict: 'id' })
+      .select('*')
+      .maybeSingle();
+    data = retry.data;
+    error = retry.error;
   }
 
-  const updated = await updateTribeDoc(tribeId, patch);
+  if (error && error.code !== 'PGRST116') {
+    handleSupabaseError(error, OperationType.UPDATE, 'tribes');
+  }
+
   return {
-    ...(updated || existing),
+    ...(data ? rowToTribe(data, existing?.members) : existing || {
+      id: tribeId,
+      name: rowToUpsert.name,
+      leaderId: rowToUpsert.leader_id,
+      leaderName: rowToUpsert.leader_name,
+      level: nextLevel,
+      power: nextPower,
+      maxMembers: nextMaxMembers,
+      members: existing?.members || [params.attackerId],
+    }),
     monster: nextMonster,
   };
 }
