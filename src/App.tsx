@@ -15256,6 +15256,9 @@ export default function App() {
         <>
           <LeaderboardView
             realPlayers={realPlayers}
+            tribes={tribes}
+            setTribes={setTribes}
+            currentTribeId={tribeId}
             currentUser={currentUser}
             currentGold={gold}
             currentGems={gems}

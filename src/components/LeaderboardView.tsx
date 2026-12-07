@@ -1,16 +1,21 @@
-import React, { useState, useMemo } from 'react';
-import { Anchor, Search, X } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Anchor, ChevronLeft, Search, Users, X } from 'lucide-react';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
+import { getTribeLevelFromPower, getTribeMaxMembers } from '../utils/tribeProgression';
+import { listTribes } from '../services/supabaseDb';
 
 export function formatCombatPower(val: number): string {
   if (!val || isNaN(val)) return '0';
   return val.toLocaleString('en-US');
 }
 
-type LeaderboardCategory = 'gold' | 'gems' | 'boom';
+type LeaderboardCategory = 'tribes' | 'gold' | 'gems' | 'boom';
 
 interface LeaderboardViewProps {
   realPlayers: any[];
+  tribes?: any[];
+  setTribes?: React.Dispatch<React.SetStateAction<any[]>>;
+  currentTribeId?: string;
   currentUser: any;
   currentGold?: number;
   currentGems?: number;
@@ -75,8 +80,46 @@ function renderPlayerAvatar(avatar?: string, sizeClass = 'text-3xl') {
   return <span className={`leading-none select-none ${sizeClass}`}>{val || '⚓'}</span>;
 }
 
+const TribeSquareCrest: React.FC<{ emblem?: string }> = ({ emblem }) => {
+  const gradId = React.useId();
+  const sym = (emblem || '⚔️').trim();
+  if (sym === '⚔️' || !sym) {
+    return (
+      <svg viewBox="0 0 64 64" className="w-11 h-11 sm:w-12 sm:h-12" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id={gradId} x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#f8fafc" />
+            <stop offset="50%" stopColor="#cbd5e1" />
+            <stop offset="100%" stopColor="#64748b" />
+          </linearGradient>
+        </defs>
+        <path d="M13 11L20 13L48 44L44 48L15 17L13 11Z" fill={`url(#${gradId})`} stroke="#0f172a" strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M40 50L52 38" stroke="#d4a84f" strokeWidth="3.2" strokeLinecap="round" />
+        <path d="M46 46L53 53" stroke="#855814" strokeWidth="3.5" strokeLinecap="round" />
+        <path d="M51 11L44 13L16 44L20 48L49 17L51 11Z" fill={`url(#${gradId})`} stroke="#0f172a" strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M24 50L12 38" stroke="#d4a84f" strokeWidth="3.2" strokeLinecap="round" />
+        <path d="M18 46L11 53" stroke="#855814" strokeWidth="3.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (sym === '⚓') {
+    return (
+      <svg viewBox="0 0 64 64" className="w-11 h-11 sm:w-12 sm:h-12" fill="none" aria-hidden="true">
+        <circle cx="32" cy="18" r="5" stroke="#e2c072" strokeWidth="3.2" />
+        <path d="M32 23V48M22 29H42M16 38C16 47 23 51 32 51C41 51 48 47 48 38" stroke="#e2c072" strokeWidth="3.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return <span className="text-3xl sm:text-4xl leading-none select-none">{sym}</span>;
+};
+
+const TRIBES_PER_PAGE = 4;
+
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   realPlayers,
+  tribes = [],
+  setTribes,
+  currentTribeId = '',
   currentUser,
   currentGold = 0,
   currentGems = 0,
@@ -88,12 +131,37 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   setActiveTab,
 }) => {
   const initialCategory: LeaderboardCategory =
-    leaderboardFilter === 'gems' ? 'gems' : leaderboardFilter === 'xp' || leaderboardFilter === 'boom' ? 'boom' : 'gold';
+    leaderboardFilter === 'tribes'
+      ? 'tribes'
+      : leaderboardFilter === 'gems'
+      ? 'gems'
+      : leaderboardFilter === 'xp' || leaderboardFilter === 'boom'
+      ? 'boom'
+      : 'gold';
 
   const [activeCategory, setActiveCategory] = useState<LeaderboardCategory>(initialCategory);
+  const [tribesPage, setTribesPage] = useState<number>(0);
+
+  useEffect(() => {
+    if (activeCategory !== 'tribes' || !setTribes) return;
+    let cancelled = false;
+    listTribes()
+      .then((fresh) => {
+        if (!cancelled && Array.isArray(fresh)) {
+          setTribes(fresh);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCategory, setTribes]);
 
   const handleSelectCategory = (cat: LeaderboardCategory) => {
     setActiveCategory(cat);
+    if (cat === 'tribes') {
+      setTribesPage(0);
+    }
     if (cat === 'boom') {
       setLeaderboardFilter('xp');
     } else {
@@ -174,6 +242,67 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const normalizedSearch = leaderboardSearchQuery.trim().toLowerCase();
   const isSearching = normalizedSearch.length > 0;
 
+  const rankedTribes = useMemo(() => {
+    const normalized = (Array.isArray(tribes) ? tribes : [])
+      .filter((t) => t && t.id && String(t.name || '').trim().length > 0)
+      .map((t) => {
+        const points = Math.max(0, Number(t.power ?? t.donations ?? 0) || 0);
+        const level = Math.max(1, Number(t.level) || getTribeLevelFromPower(points));
+        const maxMembers = Math.max(1, Number(t.maxMembers) || getTribeMaxMembers(level));
+        const membersCount = Math.max(
+          0,
+          Number(t.membersCount ?? (Array.isArray(t.members) ? t.members.length : 0)) || 0
+        );
+        return {
+          ...t,
+          id: String(t.id),
+          name: String(t.name || '').trim(),
+          leaderName: resolveRealUsername(t.leaderName) || String(t.leaderName || '').trim(),
+          emblem: String(t.emblem || '⚔️').trim() || '⚔️',
+          points,
+          level,
+          maxMembers,
+          membersCount,
+          isMyTribe: Boolean(currentTribeId && String(t.id) === String(currentTribeId)),
+        };
+      });
+
+    normalized.sort((a, b) => {
+      if (b.points !== a.points) return b.points - a.points;
+      if (b.membersCount !== a.membersCount) return b.membersCount - a.membersCount;
+      const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return aTime - bTime;
+    });
+
+    return normalized.map((item, idx) => ({
+      ...item,
+      rank: idx + 1,
+    }));
+  }, [tribes, currentTribeId]);
+
+  const filteredTribes = useMemo(() => {
+    if (!isSearching) return rankedTribes;
+    return rankedTribes.filter((t) => {
+      const nameMatch = t.name.toLowerCase().includes(normalizedSearch);
+      const leaderMatch = t.leaderName.toLowerCase().includes(normalizedSearch);
+      return nameMatch || leaderMatch;
+    });
+  }, [rankedTribes, isSearching, normalizedSearch]);
+
+  const totalTribePages = Math.max(1, Math.ceil(filteredTribes.length / TRIBES_PER_PAGE));
+  const safeTribesPage = Math.min(tribesPage, totalTribePages - 1);
+  const pagedTribes = filteredTribes.slice(
+    safeTribesPage * TRIBES_PER_PAGE,
+    safeTribesPage * TRIBES_PER_PAGE + TRIBES_PER_PAGE
+  );
+  const tribeRangeStart = filteredTribes.length === 0 ? 0 : safeTribesPage * TRIBES_PER_PAGE + 1;
+  const tribeRangeEnd = safeTribesPage * TRIBES_PER_PAGE + pagedTribes.length;
+
+  useEffect(() => {
+    setTribesPage(0);
+  }, [normalizedSearch]);
+
   const searchResults = useMemo(() => {
     if (!isSearching) return [];
     return rankedPlayers.filter((player) => {
@@ -192,6 +321,19 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const hideAmountValues = activeCategory === 'gold' || activeCategory === 'gems' || activeCategory === 'boom';
 
   const categoryMeta = {
+    tribes: {
+      title: 'ترتيب التحالفات',
+      subtitle: 'أقوى القبائل والتحالفات حسب نقاط القبيلة من الأعلى',
+      columnLabel: 'نقاط القبيلة',
+      modalSubtitle: 'ترتيب التحالفات',
+      modalTag: 'التحالفات',
+      icon: '⚔️',
+      accentText: 'text-amber-300',
+      bannerBorder: 'border-amber-500/45',
+      pillBorder: 'border-amber-500/55',
+      pillText: 'text-amber-300',
+      buttonBg: 'bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950',
+    },
     gold: {
       title: 'ترتيب ملوك الذهب',
       subtitle: 'أغنى قباطنة البحار في عالم ملوك الأعماق',
@@ -287,13 +429,32 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </div>
         </div>
 
-        {/* 2. THREE CATEGORY SELECTOR CARDS (الذهب | الجواهر | تفجير BOOM) */}
-        <div className="grid grid-cols-3 gap-3.5 sm:gap-4">
+        {/* 2. FOUR CATEGORY SELECTOR CARDS (تحالفك | الذهب | الجواهر | تفجير BOOM) */}
+        <div className="grid grid-cols-4 gap-1.5 sm:gap-3.5">
+          {/* Alliances / Tribes Tab */}
+          <button
+            type="button"
+            onClick={() => handleSelectCategory('tribes')}
+            className={`h-[72px] sm:h-[88px] rounded-2xl px-1.5 sm:px-3 flex items-center justify-center gap-1 sm:gap-2.5 font-black text-sm sm:text-xl transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+              activeCategory === 'tribes'
+                ? 'border-2 border-amber-400 text-amber-200 shadow-[0_0_25px_rgba(245,158,11,0.38)]'
+                : 'border-2 border-slate-700/80 text-slate-200 hover:border-amber-500/45'
+            }`}
+            style={{
+              background:
+                activeCategory === 'tribes'
+                  ? 'linear-gradient(180deg, rgba(120, 74, 12, 0.78) 0%, rgba(28, 22, 16, 0.96) 100%)'
+                  : 'linear-gradient(180deg, rgba(18, 30, 50, 0.94) 0%, rgba(11, 20, 34, 0.98) 100%)',
+            }}
+          >
+            <span className="whitespace-nowrap">تحالفك</span>
+          </button>
+
           {/* Gold Tab */}
           <button
             type="button"
             onClick={() => handleSelectCategory('gold')}
-            className={`h-[88px] sm:h-[96px] rounded-2xl px-4 flex items-center justify-center gap-3 font-black text-xl sm:text-2xl transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+            className={`h-[72px] sm:h-[88px] rounded-2xl px-1.5 sm:px-3 flex items-center justify-center gap-1 sm:gap-2.5 font-black text-sm sm:text-xl transition-all duration-150 cursor-pointer active:scale-[0.98] ${
               activeCategory === 'gold'
                 ? 'border-2 border-amber-400 text-amber-200 shadow-[0_0_25px_rgba(245,158,11,0.38)]'
                 : 'border-2 border-slate-700/80 text-slate-300 hover:border-amber-500/45'
@@ -305,7 +466,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   : 'linear-gradient(180deg, rgba(18, 30, 50, 0.94) 0%, rgba(11, 20, 34, 0.98) 100%)',
             }}
           >
-            <span className="text-3xl sm:text-4xl">🪙</span>
+            <span className="text-lg sm:text-3xl shrink-0">🪙</span>
             <span className="whitespace-nowrap">الذهب</span>
           </button>
 
@@ -313,7 +474,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <button
             type="button"
             onClick={() => handleSelectCategory('gems')}
-            className={`h-[88px] sm:h-[96px] rounded-2xl px-4 flex items-center justify-center gap-3 font-black text-xl sm:text-2xl transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+            className={`h-[72px] sm:h-[88px] rounded-2xl px-1.5 sm:px-3 flex items-center justify-center gap-1 sm:gap-2.5 font-black text-xs sm:text-xl transition-all duration-150 cursor-pointer active:scale-[0.98] ${
               activeCategory === 'gems'
                 ? 'border-2 border-sky-400 text-white shadow-[0_0_25px_rgba(56,189,248,0.42)]'
                 : 'border-2 border-slate-700/80 text-slate-300 hover:border-sky-500/45'
@@ -325,7 +486,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   : 'linear-gradient(180deg, rgba(18, 30, 50, 0.94) 0%, rgba(11, 20, 34, 0.98) 100%)',
             }}
           >
-            <span className="text-3xl sm:text-4xl">💎</span>
+            <span className="text-lg sm:text-3xl shrink-0">💎</span>
             <span className="whitespace-nowrap">الجواهر</span>
           </button>
 
@@ -333,7 +494,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <button
             type="button"
             onClick={() => handleSelectCategory('boom')}
-            className={`h-[88px] sm:h-[96px] rounded-2xl px-4 flex items-center justify-center gap-3 font-black text-lg sm:text-xl transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+            className={`h-[72px] sm:h-[88px] rounded-2xl px-1.5 sm:px-3 flex items-center justify-center gap-1 sm:gap-2.5 font-black text-xs sm:text-lg transition-all duration-150 cursor-pointer active:scale-[0.98] ${
               activeCategory === 'boom'
                 ? 'border-2 border-red-500 text-white shadow-[0_0_25px_rgba(239,68,68,0.45)]'
                 : 'border-2 border-slate-700/80 text-slate-300 hover:border-red-500/45'
@@ -345,8 +506,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   : 'linear-gradient(180deg, rgba(18, 30, 50, 0.94) 0%, rgba(11, 20, 34, 0.98) 100%)',
             }}
           >
-            <span className="text-3xl sm:text-4xl">🔥</span>
-            <div className="flex flex-col leading-tight text-right">
+            <span className="text-lg sm:text-3xl shrink-0">🔥</span>
+            <div className="flex flex-col leading-tight text-right whitespace-nowrap">
               <span>تفجير</span>
               <span className="tracking-wider font-black">BOOM</span>
             </div>
@@ -358,7 +519,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           className={`w-full rounded-3xl border-2 ${categoryMeta.bannerBorder} px-6 py-4 text-center shadow-xl`}
           style={{
             background:
-              activeCategory === 'gold'
+              activeCategory === 'gold' || activeCategory === 'tribes'
                 ? 'linear-gradient(180deg, rgba(32, 34, 46, 0.95) 0%, rgba(16, 22, 36, 0.98) 100%)'
                 : activeCategory === 'gems'
                 ? 'linear-gradient(180deg, rgba(16, 36, 62, 0.95) 0%, rgba(11, 22, 40, 0.98) 100%)'
@@ -384,8 +545,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             type="text"
             value={leaderboardSearchQuery}
             onChange={(e) => setLeaderboardSearchQuery(e.target.value)}
-            placeholder="ابحث عن اسم القبطان أو التحالف..."
-            aria-label="ابحث عن لاعب في قائمة الترتيب"
+            placeholder={activeCategory === 'tribes' ? 'ابحث عن اسم القبيلة أو القائد...' : 'ابحث عن اسم القبطان أو التحالف...'}
+            aria-label={activeCategory === 'tribes' ? 'ابحث عن قبيلة في ترتيب التحالفات' : 'ابحث عن لاعب في قائمة الترتيب'}
             className="w-full bg-transparent text-white placeholder:text-slate-400 text-xl sm:text-2xl font-black focus:outline-none py-1.5"
           />
           {isSearching && (
@@ -400,8 +561,135 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           )}
         </div>
 
-        {/* 4. TOP 3 DISPLAY OR SEARCH RESULTS */}
-        {isSearching ? (
+        {/* 4. ALLIANCE RANKINGS OR PLAYER RANKINGS */}
+        {activeCategory === 'tribes' ? (
+          <div className="w-full flex flex-col gap-4">
+            {/* Range Header */}
+            <div className="text-center text-xl sm:text-2xl font-black text-[#e5c16c] tracking-wide tabular-nums drop-shadow">
+              {filteredTribes.length > 0
+                ? `الترتيب من ${tribeRangeStart} إلى ${tribeRangeEnd}`
+                : isSearching
+                ? `لا توجد قبائل مطابقة للبحث "${leaderboardSearchQuery.trim()}"`
+                : 'لا توجد قبائل مسجلة حالياً'}
+            </div>
+
+            {pagedTribes.length > 0 ? (
+              <div className="flex flex-col gap-3.5">
+                {pagedTribes.map((tribe) => {
+                  const isRank1 = tribe.rank === 1;
+                  const isRank2 = tribe.rank === 2;
+                  const isRank3 = tribe.rank === 3;
+                  const cardBorder = isRank1
+                    ? 'border-[#d4a84f] shadow-[0_0_20px_rgba(212,168,79,0.2)]'
+                    : isRank2
+                    ? 'border-[#94a3b8] shadow-[0_0_16px_rgba(148,163,184,0.16)]'
+                    : isRank3
+                    ? 'border-[#b86b3a] shadow-[0_0_16px_rgba(184,107,58,0.18)]'
+                    : 'border-[#5a4e3f]';
+                  const rankBadgeStyle = isRank1
+                    ? 'bg-gradient-to-b from-[#fef08a] via-[#d99f3c] to-[#8a5713] text-[#1f1304] border-[#fde68a] shadow-[0_0_18px_rgba(250,204,21,0.55)]'
+                    : isRank2
+                    ? 'bg-gradient-to-b from-[#f1f5f9] via-[#94a3b8] to-[#475569] text-[#0f172a] border-[#e2e8f0] shadow-[0_0_16px_rgba(203,213,225,0.45)]'
+                    : isRank3
+                    ? 'bg-gradient-to-b from-[#fdba74] via-[#b45309] to-[#6b2f0b] text-[#fff7ed] border-[#fed7aa] shadow-[0_0_16px_rgba(217,119,6,0.45)]'
+                    : 'bg-gradient-to-b from-[#333d4b] to-[#192029] text-[#cbd5e1] border-[#64748b] shadow-inner';
+
+                  return (
+                    <button
+                      key={tribe.id}
+                      type="button"
+                      onClick={() => setActiveTab('tribes')}
+                      className={`relative w-full text-right rounded-xl border-2 ${cardBorder} px-3.5 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between gap-3 transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] cursor-pointer`}
+                      style={{
+                        background:
+                          'linear-gradient(180deg, rgba(24, 31, 44, 0.96) 0%, rgba(13, 17, 25, 0.98) 100%)',
+                      }}
+                    >
+                      {/* Top Center Diamond Accent */}
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rotate-45 border border-[#b6914b] bg-[#2a2319]"
+                      />
+
+                      {/* Right Side (in RTL): Rank Circle + LV */}
+                      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+                        <span
+                          className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full border-2 font-black text-xl sm:text-2xl flex items-center justify-center tabular-nums shrink-0 ${rankBadgeStyle}`}
+                        >
+                          {tribe.rank}
+                        </span>
+                        <span className="text-base sm:text-lg font-black text-slate-200 tabular-nums whitespace-nowrap">
+                          LV {tribe.level}
+                        </span>
+                      </div>
+
+                      {/* Middle: Tribe Name + Members & Points */}
+                      <div className="min-w-0 flex-1 flex flex-col justify-center gap-1 px-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`text-lg sm:text-2xl font-black truncate ${tribe.isMyTribe ? 'text-amber-300' : 'text-white'}`}>
+                            {tribe.name}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3 sm:gap-4 text-sm sm:text-base font-bold text-slate-200 tabular-nums flex-wrap">
+                          <span className="inline-flex items-center gap-1.5 text-sky-200">
+                            <Users className="w-4 h-4 sm:w-5 sm:h-5 text-sky-300 shrink-0" />
+                            <span>
+                              {tribe.membersCount}/{tribe.maxMembers}
+                            </span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 text-amber-300">
+                            <span aria-hidden="true">🏅</span>
+                            <span>{formatFullNumber(tribe.points)} نقطة</span>
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Left Side (in RTL): Chevron + Framed Emblem */}
+                      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                        <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6 text-[#bfa373] shrink-0" />
+                        <div className="w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-lg bg-[#080c13] border-2 border-[#a8894c] shadow-inner flex items-center justify-center overflow-hidden shrink-0">
+                          <TribeSquareCrest emblem={tribe.emblem} />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="w-full py-12 text-center bg-[#0d192b]/90 border-2 border-slate-700/70 rounded-2xl px-5 text-slate-200 font-bold text-lg sm:text-xl">
+                {isSearching
+                  ? 'جرب البحث باسم قبيلة آخر.'
+                  : 'لا توجد قبائل منشأة حتى الآن. أنشئ قبيلتك لتتصدر ترتيب التحالفات! ⚔️'}
+              </div>
+            )}
+
+            {/* Pagination Row: السابق / التالي */}
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 pt-1">
+              <button
+                type="button"
+                disabled={safeTribesPage === 0}
+                onClick={() => setTribesPage((p) => Math.max(0, p - 1))}
+                className="h-12 sm:h-14 rounded-xl border-2 border-[#6e5e46] text-lg sm:text-xl font-black text-[#f2e2be] transition-opacity cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
+                style={{
+                  background: 'linear-gradient(180deg, #1b2230 0%, #0f141d 100%)',
+                }}
+              >
+                السابق
+              </button>
+              <button
+                type="button"
+                disabled={safeTribesPage + 1 >= totalTribePages}
+                onClick={() => setTribesPage((p) => Math.min(totalTribePages - 1, p + 1))}
+                className="h-12 sm:h-14 rounded-xl border-2 border-[#6e5e46] text-lg sm:text-xl font-black text-[#f2e2be] transition-opacity cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
+                style={{
+                  background: 'linear-gradient(180deg, #1b2230 0%, #0f141d 100%)',
+                }}
+              >
+                التالي
+              </button>
+            </div>
+          </div>
+        ) : isSearching ? (
           <div className="w-full rounded-3xl border-2 border-amber-400/45 bg-[#0d1728]/95 overflow-hidden shadow-2xl">
             <div className="flex items-center justify-between px-6 py-4 border-b-2 border-slate-700/65 bg-[#122036]/95 text-xl sm:text-2xl font-black text-amber-300">
               <span>نتائج البحث ({searchResults.length})</span>
@@ -799,15 +1087,28 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         )}
 
         {/* 6. BOTTOM RETURN TO HARBOR BUTTON */}
-        <div className="w-full pt-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('harbor')}
-            className="w-full py-4 sm:py-5 px-6 rounded-2xl font-black text-lg sm:text-xl text-white border-2 border-sky-400/45 bg-[#132033]/95 hover:bg-[#1a2c46] transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-3 shadow-2xl"
-          >
-            <Anchor className="w-6 h-6 sm:w-7 sm:h-7 text-sky-400" />
-            <span>إغلاق والعودة للميناء</span>
-          </button>
+        <div className="w-full pt-1 flex justify-center">
+          {activeCategory === 'tribes' ? (
+            <button
+              type="button"
+              onClick={() => setActiveTab('harbor')}
+              className="w-full max-w-[340px] h-14 sm:h-16 px-8 rounded-2xl font-black text-2xl sm:text-3xl text-[#e7c46e] border-2 border-[#b48f48] shadow-[0_8px_24px_rgba(0,0,0,0.65)] hover:brightness-110 transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center"
+              style={{
+                background: 'linear-gradient(180deg, #1d2636 0%, #0e141f 100%)',
+              }}
+            >
+              عودة
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setActiveTab('harbor')}
+              className="w-full py-4 sm:py-5 px-6 rounded-2xl font-black text-lg sm:text-xl text-white border-2 border-sky-400/45 bg-[#132033]/95 hover:bg-[#1a2c46] transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-3 shadow-2xl"
+            >
+              <Anchor className="w-6 h-6 sm:w-7 sm:h-7 text-sky-400" />
+              <span>إغلاق والعودة للميناء</span>
+            </button>
+          )}
         </div>
       </div>
     </div>
