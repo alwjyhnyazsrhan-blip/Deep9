@@ -571,7 +571,8 @@ export function tribeToRow(tribeObj: Record<string, any>, includeId: boolean = f
 export async function addTribeMemberInDb(
   tribeId: string,
   userId: string,
-  role: string = 'member'
+  role: string = 'member',
+  options?: { skipExistingCheck?: boolean }
 ): Promise<void> {
   const cleanTid = String(tribeId || '').trim();
   const cleanUid = String(userId || '').trim();
@@ -584,39 +585,41 @@ export async function addTribeMemberInDb(
 
   const dbTid = toDbIdValue(cleanTid);
 
-  const { data: existing, error: checkErr } = await supabase
-    .from('tribe_members')
-    .select('id, role')
-    .eq('tribe_id', dbTid)
-    .eq('user_id', cleanUid)
-    .maybeSingle();
+  if (!options?.skipExistingCheck) {
+    const { data: existing, error: checkErr } = await supabase
+      .from('tribe_members')
+      .select('id, role')
+      .eq('tribe_id', dbTid)
+      .eq('user_id', cleanUid)
+      .maybeSingle();
 
-  if (checkErr) {
-    if (isMissingTableError(checkErr)) {
-      warnMissingTribeMembersOnce(checkErr);
+    if (checkErr) {
+      if (isMissingTableError(checkErr)) {
+        warnMissingTribeMembersOnce(checkErr);
+        throw checkErr;
+      }
+      if (checkErr.code === '22P02' && String(checkErr.message || '').toLowerCase().includes('uuid')) {
+        throw new Error(
+          `نوع عمود tribe_id في جدول public.tribe_members هو uuid بينما id في public.tribes هو bigint (${cleanTid}). يرجى تعديل tribe_id إلى bigint في Supabase SQL Editor.`
+        );
+      }
+      handleSupabaseError(checkErr, OperationType.GET, 'tribe_members');
       throw checkErr;
     }
-    if (checkErr.code === '22P02' && String(checkErr.message || '').toLowerCase().includes('uuid')) {
-      throw new Error(
-        `نوع عمود tribe_id في جدول public.tribe_members هو uuid بينما id في public.tribes هو bigint (${cleanTid}). يرجى تعديل tribe_id إلى bigint في Supabase SQL Editor.`
-      );
-    }
-    handleSupabaseError(checkErr, OperationType.GET, 'tribe_members');
-    throw checkErr;
-  }
 
-  if (existing?.id !== undefined && existing?.id !== null) {
-    if (existing.role !== role) {
-      const { error: updErr } = await supabase
-        .from('tribe_members')
-        .update({ role })
-        .eq('id', existing.id);
-      if (updErr) {
-        handleSupabaseError(updErr, OperationType.UPDATE, 'tribe_members');
-        throw updErr;
+    if (existing?.id !== undefined && existing?.id !== null) {
+      if (existing.role !== role) {
+        const { error: updErr } = await supabase
+          .from('tribe_members')
+          .update({ role })
+          .eq('id', existing.id);
+        if (updErr) {
+          handleSupabaseError(updErr, OperationType.UPDATE, 'tribe_members');
+          throw updErr;
+        }
       }
+      return;
     }
-    return;
   }
 
   const baseRow = {
@@ -802,6 +805,21 @@ export async function findTribeByName(name: string): Promise<Record<string, any>
   return rowToTribe(row, members);
 }
 
+export async function tribeNameExists(name: string): Promise<boolean> {
+  const clean = String(name || '').trim();
+  if (!clean) return false;
+  const { data, error } = await supabase
+    .from('tribes')
+    .select('id')
+    .eq('name', clean)
+    .limit(1);
+  if (error) {
+    handleSupabaseError(error, OperationType.LIST, 'tribes');
+    throw error;
+  }
+  return Array.isArray(data) && data.length > 0;
+}
+
 export async function createTribeDoc(tribeData: Record<string, any>): Promise<Record<string, any>> {
   const leaderId = String(tribeData.leaderId || tribeData.leader_id || '').trim();
   if (!leaderId) {
@@ -849,7 +867,7 @@ export async function createTribeDoc(tribeData: Record<string, any>): Promise<Re
   }
 
   try {
-    await addTribeMemberInDb(createdId, leaderId, 'leader');
+    await addTribeMemberInDb(createdId, leaderId, 'leader', { skipExistingCheck: true });
   } catch (memberErr) {
     if (isMissingTableError(memberErr)) {
       warnMissingTribeMembersOnce(memberErr);
@@ -881,9 +899,6 @@ export async function updateTribeDoc(
   const cleanTid = String(tribeId || '').trim();
   if (!cleanTid) return null;
 
-  const existing = await getTribeDoc(cleanTid);
-  if (!existing) return null;
-
   const updatePayload: Record<string, any> = {};
   if (patch.name !== undefined) updatePayload.name = String(patch.name).trim();
   if (patch.leaderId !== undefined || patch.leader_id !== undefined) {
@@ -898,7 +913,11 @@ export async function updateTribeDoc(
     updatePayload.max_members = Math.max(1, Number(patch.maxMembers ?? patch.max_members) || 10);
   }
 
-  if (increments) {
+  let existingMembers: string[] | undefined;
+  if (increments && (typeof increments.power === 'number' || typeof increments.level === 'number')) {
+    const existing = await getTribeDoc(cleanTid);
+    if (!existing) return null;
+    existingMembers = existing.members;
     if (typeof increments.power === 'number') {
       updatePayload.power = Math.max(0, (Number(existing.power) || 0) + increments.power);
     }
@@ -908,7 +927,7 @@ export async function updateTribeDoc(
   }
 
   if (Object.keys(updatePayload).length === 0) {
-    return existing;
+    return null;
   }
 
   const { data, error } = await supabase
@@ -923,7 +942,7 @@ export async function updateTribeDoc(
     throw error;
   }
 
-  return rowToTribe(data, existing.members) || existing;
+  return rowToTribe(data, existingMembers) || null;
 }
 
 export async function recordTribeMonsterContributionInDb(params: {

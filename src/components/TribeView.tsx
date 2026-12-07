@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import tribeMonsterIconImg from '../assets/images/tribe_monster_icon_1796481600139.jpg';
 import { supabase } from '../supabase';
 import {
-  findTribeByName,
+  tribeNameExists,
   createTribeDoc,
   updateTribeDoc,
   deleteTribeDoc,
@@ -988,7 +988,7 @@ export default function TribeView({
   }, [tribeId]);
 
   useEffect(() => {
-    if (screenMode !== 'join' && screenMode !== 'menu' && screenMode !== 'manage') return;
+    if (screenMode !== 'join') return;
     let cancelled = false;
     listTribes()
       .then((fresh) => {
@@ -998,7 +998,7 @@ export default function TribeView({
       .catch((err) => {
         if (cancelled) return;
         console.error('[Supabase TribeView Fetch Tribes Error]:', err);
-        if (screenMode === 'join' && showToast) {
+        if (showToast) {
           showToast(`❌ تعذر جلب القبائل من قاعدة البيانات: ${formatSupabaseError(err)}`, 'error');
         }
       });
@@ -1394,36 +1394,37 @@ export default function TribeView({
       await updateTribeDoc(currentTribe.id, fullPatch);
     } catch (err) {
       console.error('[Supabase TribeView Update Error]:', err);
+      if (showToast) showToast(`⚠️ تعذر حفظ التعديل: ${formatSupabaseError(err)}`, 'error');
     }
   };
 
-  const handleSaveTribeName = async () => {
+  const handleSaveTribeName = () => {
     const trimmed = editTribeNameInput.trim().slice(0, 50);
     if (!trimmed) {
       if (showToast) showToast('⚠️ يرجى كتابة اسم القبيلة أولاً!', 'error');
       return;
     }
     setTribeName(trimmed);
+    setIsEditingTribeName(false);
+    if (showToast) showToast(`✅ تم تغيير اسم القبيلة إلى [${trimmed}].`, 'success');
     if (currentUser?.uid) {
-      upsertUserDoc(currentUser.uid, { tribeName: trimmed }).catch((err) => {
+      void upsertUserDoc(currentUser.uid, { tribeName: trimmed }).catch((err) => {
         console.error('[Supabase TribeView SaveName User Error]:', err);
       });
     }
-    await updateActiveTribeFields({ name: trimmed });
-    setIsEditingTribeName(false);
-    if (showToast) showToast(`✅ تم تغيير اسم القبيلة إلى [${trimmed}].`, 'success');
+    void updateActiveTribeFields({ name: trimmed });
   };
 
-  const handleChangeManageEmblem = async (emblemId: string) => {
-    await updateActiveTribeFields({ emblem: emblemId });
+  const handleChangeManageEmblem = (emblemId: string) => {
     setShowManageEmblemPicker(false);
     if (showToast) showToast('✅ تم تحديث شعار القبيلة بنجاح.', 'success');
+    void updateActiveTribeFields({ emblem: emblemId });
   };
 
-  const handleSaveStatement = async () => {
+  const handleSaveStatement = () => {
     const trimmed = statementDraft.trim().slice(0, 500);
-    await updateActiveTribeFields({ statement: trimmed });
     if (showToast) showToast('✅ تم حفظ تصريح القبيلة.', 'success');
+    void updateActiveTribeFields({ statement: trimmed });
   };
 
   const handleInvitePlayer = async (player: any) => {
@@ -1502,21 +1503,22 @@ export default function TribeView({
       );
     }
 
+    const syncOps: Promise<any>[] = [];
     if (currentUser?.uid) {
-      try {
-        await upsertUserDoc(currentUser.uid, {}, {
+      syncOps.push(
+        upsertUserDoc(currentUser.uid, {}, {
           increments: {
             gold: -50,
             tribeDonations: 50,
           },
-        });
-      } catch (err) {
-        console.error('[Supabase TribeView Donate User Error]:', err);
-      }
+        }).catch((err) => {
+          console.error('[Supabase TribeView Donate User Error]:', err);
+        })
+      );
     }
 
-    try {
-      await updateTribeDoc(
+    syncOps.push(
+      updateTribeDoc(
         currentTribe.id,
         {
           level: nextLevel,
@@ -1527,10 +1529,12 @@ export default function TribeView({
           donations: 50,
           power: 50,
         }
-      );
-    } catch (err) {
-      console.error('[Supabase TribeView Donate Tribe Error]:', err);
-    }
+      ).catch((err) => {
+        console.error('[Supabase TribeView Donate Tribe Error]:', err);
+      })
+    );
+
+    void Promise.all(syncOps);
 
     if (showToast) {
       if (nextLevel > curLvl) {
@@ -1689,21 +1693,19 @@ export default function TribeView({
       });
     }
 
-    try {
-      await recordTribeMonsterContributionInDb({
-        tribeId: currentTribe.id,
-        attackerId: attackerUid,
-        attackerName: attackerDisplay,
-        attackerAvatar: currentUser?.photoURL || undefined,
-        weaponKey: attackMode,
-        weaponLabel,
-        damage: actualDamage,
-        pointsEarned,
-        applyHpDamage: true,
-      });
-    } catch (err) {
+    void recordTribeMonsterContributionInDb({
+      tribeId: currentTribe.id,
+      attackerId: attackerUid,
+      attackerName: attackerDisplay,
+      attackerAvatar: currentUser?.photoURL || undefined,
+      weaponKey: attackMode,
+      weaponLabel,
+      damage: actualDamage,
+      pointsEarned,
+      applyHpDamage: true,
+    }).catch((err) => {
       console.error('[Supabase Tribe Monster Attack Error]:', err);
-    }
+    });
 
     if (showToast) {
       if (isKill) {
@@ -1766,10 +1768,18 @@ export default function TribeView({
       return;
     }
 
+    const alreadyInState = tribes.some(
+      (t) => String(t.name || '').trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (alreadyInState) {
+      if (showToast) showToast(`⚠️ يوجد بالفعل قبيلة بنفس الاسم [${trimmedName}]!`, 'error');
+      return;
+    }
+
     setIsTribeActionPending(true);
     try {
-      const existing = await findTribeByName(trimmedName);
-      if (existing) {
+      const existsInDb = await tribeNameExists(trimmedName);
+      if (existsInDb) {
         if (showToast) showToast(`⚠️ يوجد بالفعل قبيلة بنفس الاسم [${trimmedName}]!`, 'error');
         return;
       }
@@ -1795,25 +1805,8 @@ export default function TribeView({
       const resolvedId = String(createdTribe?.id || '');
       const resolvedName = String(createdTribe?.name || newTribe.name);
 
-      try {
-        await upsertUserDoc(
-          realLeaderId,
-          {
-            tribeId: resolvedId,
-            tribeName: resolvedName,
-          },
-          { increments: { gold: -CREATE_TRIBE_COST } }
-        );
-      } catch (userErr) {
-        console.error('[Supabase TribeView Create User Error]:', userErr);
-        if (showToast) {
-          showToast(`⚠️ تم إنشاء القبيلة لكن تعذر تحديث بيانات اللاعب: ${formatSupabaseError(userErr)}`, 'error');
-        }
-      }
-
-      const freshTribes = await listTribes();
-      if (setTribes) {
-        setTribes(freshTribes);
+      if (setTribes && createdTribe) {
+        setTribes((prev) => [createdTribe, ...prev.filter((t) => String(t.id) !== resolvedId)]);
       }
 
       setGold((prev) => Math.max(0, prev - CREATE_TRIBE_COST));
@@ -1837,6 +1830,27 @@ export default function TribeView({
           `أسس القبطان @${realLeaderName || username} قبيلة جديدة [${resolvedName}]!`
         );
       }
+
+      void Promise.all([
+        upsertUserDoc(
+          realLeaderId,
+          {
+            tribeId: resolvedId,
+            tribeName: resolvedName,
+          },
+          { increments: { gold: -CREATE_TRIBE_COST } }
+        ).catch((userErr) => {
+          console.error('[Supabase TribeView Create User Error]:', userErr);
+          if (showToast) {
+            showToast(`⚠️ تم إنشاء القبيلة لكن تعذر تحديث بيانات اللاعب: ${formatSupabaseError(userErr)}`, 'error');
+          }
+        }),
+        listTribes()
+          .then((fresh) => {
+            setTribes?.(fresh);
+          })
+          .catch(() => {}),
+      ]);
     } catch (err) {
       console.error('[Supabase TribeView Create Tribe Error]:', err);
       if (showToast) {
@@ -1859,26 +1873,37 @@ export default function TribeView({
       return;
     }
 
+    const deletedId = String(currentTribe.id);
+    const deletedName = currentTribe.name;
+
     setIsTribeActionPending(true);
     try {
-      await deleteTribeDoc(currentTribe.id, realUserId);
-      await upsertUserDoc(realUserId, {
-        tribeId: '',
-        tribeName: '',
-      });
+      await deleteTribeDoc(deletedId, realUserId);
 
-      const freshTribes = await listTribes();
       if (setTribes) {
-        setTribes(freshTribes);
+        setTribes((prev) => prev.filter((t) => String(t.id) !== deletedId));
       }
-
       setTribeId('');
       setTribeName('');
       setScreenMode('menu');
 
       if (showToast) {
-        showToast(`🗑️ تم حذف قبيلة [${currentTribe.name}] نهائياً من قاعدة البيانات.`, 'info');
+        showToast(`🗑️ تم حذف قبيلة [${deletedName}] نهائياً من قاعدة البيانات.`, 'info');
       }
+
+      void Promise.all([
+        upsertUserDoc(realUserId, {
+          tribeId: '',
+          tribeName: '',
+        }).catch((userErr) => {
+          console.error('[Supabase TribeView Delete User Sync Error]:', userErr);
+        }),
+        listTribes()
+          .then((fresh) => {
+            setTribes?.(fresh);
+          })
+          .catch(() => {}),
+      ]);
     } catch (err) {
       console.error('[Supabase TribeView Delete Tribe Error]:', err);
       if (showToast) {
@@ -1962,29 +1987,51 @@ export default function TribeView({
           return;
         }
         await removeTribeMemberInDb(targetTribe.id, realUserId);
-        await upsertUserDoc(realUserId, {
-          tribeId: '',
-          tribeName: '',
-        });
-        const freshTribes = await listTribes();
-        if (setTribes) setTribes(freshTribes);
+        if (setTribes) {
+          setTribes((prev) =>
+            prev.map((t) =>
+              String(t.id) === String(targetTribe.id)
+                ? {
+                    ...t,
+                    members: (t.members || []).filter((m: string) => m !== realUserId),
+                    membersCount: Math.max(0, (t.membersCount || 1) - 1),
+                  }
+                : t
+            )
+          );
+        }
         setTribeId('');
         setTribeName('');
         setScreenMode('menu');
         if (showToast) showToast(`تمت مغادرة قبيلة [${targetTribe.name}].`, 'info');
+        void Promise.all([
+          upsertUserDoc(realUserId, { tribeId: '', tribeName: '' }).catch(() => {}),
+          listTribes().then((fresh) => setTribes?.(fresh)).catch(() => {}),
+        ]);
       } else {
         await addTribeMemberInDb(targetTribe.id, realUserId, targetTribe.leaderId === realUserId ? 'leader' : 'member');
-        await upsertUserDoc(realUserId, {
-          tribeId: targetTribe.id,
-          tribeName: targetTribe.name,
-        });
-        const freshTribes = await listTribes();
-        if (setTribes) setTribes(freshTribes);
+        if (setTribes) {
+          setTribes((prev) =>
+            prev.map((t) =>
+              String(t.id) === String(targetTribe.id)
+                ? {
+                    ...t,
+                    members: Array.from(new Set([...(t.members || []), realUserId])),
+                    membersCount: (Array.isArray(t.members) ? t.members.length : (t.membersCount || 0)) + (t.members?.includes(realUserId) ? 0 : 1),
+                  }
+                : t
+            )
+          );
+        }
         setTribeId(targetTribe.id);
         setTribeName(targetTribe.name);
         setManageTab('info');
         setScreenMode('manage');
         if (showToast) showToast(`🎉 تهانينا! انضممت بنجاح إلى قبيلة [${targetTribe.name}].`, 'success');
+        void Promise.all([
+          upsertUserDoc(realUserId, { tribeId: targetTribe.id, tribeName: targetTribe.name }).catch(() => {}),
+          listTribes().then((fresh) => setTribes?.(fresh)).catch(() => {}),
+        ]);
       }
     } catch (err) {
       console.error('[Supabase TribeView Direct Join/Leave Error]:', err);
@@ -5372,7 +5419,7 @@ export default function TribeView({
                     textShadow: '0 3px 6px rgba(0, 0, 0, 0.9)',
                   }}
                 >
-                  إنشاء
+                  {isTribeActionPending ? '⏳ جاري الإنشاء...' : 'إنشاء'}
                 </span>
               </button>
 

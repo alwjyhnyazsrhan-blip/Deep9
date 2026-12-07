@@ -10093,30 +10093,36 @@ export default function App() {
     try {
       const createdTribe = await createTribeDoc(baseTribeData);
       const resolvedId = String(createdTribe?.id || '');
+      const resolvedName = createdTribe?.name || baseTribeData.name;
 
-      const freshTribes = await listTribes();
-      setTribes(freshTribes);
+      setTribes((prev) => [createdTribe, ...prev.filter((t) => String(t.id) !== resolvedId)]);
       setTribeId(resolvedId);
-      setTribeName(createdTribe?.name || baseTribeData.name);
-
-      await runSerializedUserDocOp(realLeaderId, () =>
-        upsertUserDoc(realLeaderId, {
-          tribeId: resolvedId,
-          tribeName: createdTribe?.name || baseTribeData.name,
-          updatedAt: nowIso
-        })
-      );
+      setTribeName(resolvedName);
+      setShowCreateTribeModal(false);
+      setNewTribeName('');
+      setNewTribeDesc('');
 
       sendSecureChatMessage(
         'إشعار التحالفات 🛡️',
         '🛡️',
-        `🎉 قام القبطان @${resolvedLeaderName} بتأسيس تحالف جديد باسم [${baseTribeData.name}]! انضموا الآن!`
+        `🎉 قام القبطان @${resolvedLeaderName} بتأسيس تحالف جديد باسم [${resolvedName}]! انضموا الآن!`
       );
-
-      setShowCreateTribeModal(false);
-      setNewTribeName('');
-      setNewTribeDesc('');
       showToast("🎉 تم إنشاء القبيلة وحفظها في قاعدة البيانات بنجاح!", 'success');
+
+      void Promise.all([
+        runSerializedUserDocOp(realLeaderId, () =>
+          upsertUserDoc(realLeaderId, {
+            tribeId: resolvedId,
+            tribeName: resolvedName,
+            updatedAt: nowIso
+          })
+        ).catch((err) => {
+          console.error('[Supabase Create Tribe User Sync Error]:', err);
+        }),
+        listTribes()
+          .then((freshTribes) => setTribes(freshTribes))
+          .catch(() => {}),
+      ]);
     } catch (err: any) {
       console.error("Error creating tribe:", err);
       showToast(`❌ فشل إنشاء القبيلة: ${formatSupabaseError(err)}`, 'error');
@@ -10144,19 +10150,35 @@ export default function App() {
 
         await removeTribeMemberInDb(targetTribe.id, realUserId);
 
-        await runSerializedUserDocOp(realUserId, () =>
-          upsertUserDoc(realUserId, {
-            tribeId: '',
-            tribeName: '',
-            updatedAt: nowIso
-          })
+        setTribes((prev) =>
+          prev.map((t) =>
+            String(t.id) === String(targetTribe.id)
+              ? {
+                  ...t,
+                  members: (t.members || []).filter((m: string) => m !== realUserId),
+                  membersCount: Math.max(0, (t.membersCount || 1) - 1),
+                }
+              : t
+          )
         );
-
-        const freshTribes = await listTribes();
-        setTribes(freshTribes);
         setTribeId('');
         setTribeName('');
         showToast(`تمت مغادرة قبيلة [${targetTribe.name}].`, 'info');
+
+        void Promise.all([
+          runSerializedUserDocOp(realUserId, () =>
+            upsertUserDoc(realUserId, {
+              tribeId: '',
+              tribeName: '',
+              updatedAt: nowIso
+            })
+          ).catch((err) => {
+            console.error('[Supabase Leave Tribe User Sync Error]:', err);
+          }),
+          listTribes()
+            .then((freshTribes) => setTribes(freshTribes))
+            .catch(() => {}),
+        ]);
         return true;
       } else {
         const tribeLevel = getTribeLevelFromPower(targetTribe.power || 0);
@@ -10218,16 +10240,18 @@ export default function App() {
         }
 
         await addTribeMemberInDb(targetTribe.id, realUserId, isSelfLeader ? 'leader' : 'member');
-        await runSerializedUserDocOp(realUserId, () =>
-          upsertUserDoc(realUserId, {
-            tribeId: targetTribe.id,
-            tribeName: targetTribe.name,
-            updatedAt: nowIso
-          })
-        );
 
-        const freshTribes = await listTribes();
-        setTribes(freshTribes);
+        setTribes((prev) =>
+          prev.map((t) =>
+            String(t.id) === String(targetTribe.id)
+              ? {
+                  ...t,
+                  members: Array.from(new Set([...(t.members || []), realUserId])),
+                  membersCount: (Array.isArray(t.members) ? t.members.length : (t.membersCount || 0)) + (t.members?.includes(realUserId) ? 0 : 1),
+                }
+              : t
+          )
+        );
         setTribeId(targetTribe.id);
         setTribeName(targetTribe.name);
 
@@ -10237,6 +10261,21 @@ export default function App() {
           `⚔️ انضم القبطان @${username} إلى التحالف [${targetTribe.name}]! مرحباً به!`
         );
         showToast(`🎉 تم الانضمام إلى قبيلة [${targetTribe.name}] بنجاح!`, 'success');
+
+        void Promise.all([
+          runSerializedUserDocOp(realUserId, () =>
+            upsertUserDoc(realUserId, {
+              tribeId: targetTribe.id,
+              tribeName: targetTribe.name,
+              updatedAt: nowIso
+            })
+          ).catch((err) => {
+            console.error('[Supabase Join Tribe User Sync Error]:', err);
+          }),
+          listTribes()
+            .then((freshTribes) => setTribes(freshTribes))
+            .catch(() => {}),
+        ]);
         return true;
       }
     } catch (err: any) {
