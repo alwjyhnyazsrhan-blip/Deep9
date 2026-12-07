@@ -7032,6 +7032,13 @@ export default function App() {
             if (approvedTribeId) {
               setTribeId(approvedTribeId);
               setTribeName(approvedTribeName);
+              setRealPlayers((prev) =>
+                prev.map((p) =>
+                  (p.userId || p.id) === currentUser.uid
+                    ? { ...p, tribeId: approvedTribeId, tribeName: approvedTribeName, tribeDonations: 0, donations: 0 }
+                    : p
+                )
+              );
               addTribeMemberInDb(approvedTribeId, currentUser.uid, 'member')
                 .then(() => listTribes())
                 .then((fresh) => setTribes(fresh))
@@ -7040,6 +7047,8 @@ export default function App() {
                 upsertUserDoc(currentUser.uid, {
                   tribeId: approvedTribeId,
                   tribeName: approvedTribeName,
+                  tribeDonations: 0,
+                  donations: 0,
                   updatedAt: new Date().toISOString()
                 })
               ).catch((err) => console.error('[Supabase Tribe Approved User Update Error]:', err));
@@ -10098,6 +10107,13 @@ export default function App() {
       setTribes((prev) => [createdTribe, ...prev.filter((t) => String(t.id) !== resolvedId)]);
       setTribeId(resolvedId);
       setTribeName(resolvedName);
+      setRealPlayers((prev) =>
+        prev.map((p) =>
+          (p.userId || p.id) === realLeaderId
+            ? { ...p, tribeId: resolvedId, tribeName: resolvedName, tribeDonations: 0, donations: 0 }
+            : p
+        )
+      );
       setShowCreateTribeModal(false);
       setNewTribeName('');
       setNewTribeDesc('');
@@ -10114,6 +10130,8 @@ export default function App() {
           upsertUserDoc(realLeaderId, {
             tribeId: resolvedId,
             tribeName: resolvedName,
+            tribeDonations: 0,
+            donations: 0,
             updatedAt: nowIso
           })
         ).catch((err) => {
@@ -10163,6 +10181,13 @@ export default function App() {
         );
         setTribeId('');
         setTribeName('');
+        setRealPlayers((prev) =>
+          prev.map((p) =>
+            (p.userId || p.id) === realUserId
+              ? { ...p, tribeId: '', tribeName: '', tribeDonations: 0, donations: 0 }
+              : p
+          )
+        );
         showToast(`تمت مغادرة قبيلة [${targetTribe.name}].`, 'info');
 
         void Promise.all([
@@ -10170,6 +10195,8 @@ export default function App() {
             upsertUserDoc(realUserId, {
               tribeId: '',
               tribeName: '',
+              tribeDonations: 0,
+              donations: 0,
               updatedAt: nowIso
             })
           ).catch((err) => {
@@ -10254,6 +10281,13 @@ export default function App() {
         );
         setTribeId(targetTribe.id);
         setTribeName(targetTribe.name);
+        setRealPlayers((prev) =>
+          prev.map((p) =>
+            (p.userId || p.id) === realUserId
+              ? { ...p, tribeId: targetTribe.id, tribeName: targetTribe.name, tribeDonations: 0, donations: 0 }
+              : p
+          )
+        );
 
         sendSecureChatMessage(
           'إشعار التحالفات 🛡️',
@@ -10267,6 +10301,8 @@ export default function App() {
             upsertUserDoc(realUserId, {
               tribeId: targetTribe.id,
               tribeName: targetTribe.name,
+              tribeDonations: 0,
+              donations: 0,
               updatedAt: nowIso
             })
           ).catch((err) => {
@@ -10540,6 +10576,13 @@ export default function App() {
 
       setTribeId(updatedTribe.id);
       setTribeName(updatedTribe.name);
+      setRealPlayers((prev) =>
+        prev.map((p) =>
+          (p.userId || p.id) === currentUser.uid
+            ? { ...p, tribeId: updatedTribe.id, tribeName: updatedTribe.name, tribeDonations: 0, donations: 0 }
+            : p
+        )
+      );
 
       setTribes((prev) => {
         const exists = prev.some((t) => t.id === updatedTribe.id);
@@ -10554,6 +10597,8 @@ export default function App() {
         upsertUserDoc(currentUser.uid, {
           tribeId: updatedTribe.id,
           tribeName: updatedTribe.name,
+          tribeDonations: 0,
+          donations: 0,
           updatedAt: nowIso,
         })
       );
@@ -15063,6 +15108,7 @@ export default function App() {
           showToast={showToast}
           sendChatMessage={sendSecureChatMessage}
           realPlayers={realPlayers}
+          setRealPlayers={setRealPlayers}
           joinTribe={joinTribe}
           donateToTribe={donateToTribe}
           incomingTribeJoinRequests={incomingTribeJoinRequests}

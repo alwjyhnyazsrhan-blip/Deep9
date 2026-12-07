@@ -881,6 +881,7 @@ interface TribeViewProps {
   showToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
   sendChatMessage?: (sender: string, avatar: string, text: string) => void;
   realPlayers?: any[];
+  setRealPlayers?: React.Dispatch<React.SetStateAction<any[]>>;
   joinTribe?: (targetTribe: any) => Promise<boolean | void>;
   donateToTribe?: (targetTribe: any) => Promise<void>;
   incomingTribeJoinRequests?: TribeJoinRequest[];
@@ -933,6 +934,7 @@ export default function TribeView({
   showToast,
   sendChatMessage,
   realPlayers = [],
+  setRealPlayers,
   joinTribe,
   incomingTribeJoinRequests = [],
   outgoingTribeJoinRequests = [],
@@ -985,6 +987,7 @@ export default function TribeView({
 
   useEffect(() => {
     monsterRetaliationHitsRef.current = 0;
+    setMyTribeDonations(0);
   }, [tribeId]);
 
   useEffect(() => {
@@ -1158,16 +1161,25 @@ export default function TribeView({
   const currentTribeTarget = getTribeLevelTarget(currentTribeLevel);
   const currentTribeDonations = Math.max(0, Number(currentTribe?.donations) || 0);
   const myStoredTribeDonations = useMemo(() => {
-    if (!currentUser?.uid) return 0;
+    if (!hasJoinedTribe || !currentTribe?.id || !currentUser?.uid) return 0;
+    if (currentTribePower === 0 && currentTribeDonations === 0) return 0;
     const me = realPlayers.find((p) => (p.userId || p.id) === currentUser.uid);
     return Math.max(0, Number(me?.tribeDonations ?? me?.donations ?? 0) || 0);
-  }, [realPlayers, currentUser?.uid]);
+  }, [hasJoinedTribe, currentTribe?.id, currentTribePower, currentTribeDonations, realPlayers, currentUser?.uid]);
 
   useEffect(() => {
-    if (hasJoinedTribe && myStoredTribeDonations > myTribeDonations) {
+    if (!hasJoinedTribe) {
+      if (myTribeDonations !== 0) setMyTribeDonations(0);
+      return;
+    }
+    if (currentTribePower === 0 && currentTribeDonations === 0) {
+      if (myTribeDonations !== 0) setMyTribeDonations(0);
+      return;
+    }
+    if (myStoredTribeDonations > myTribeDonations) {
       setMyTribeDonations(myStoredTribeDonations);
     }
-  }, [hasJoinedTribe, myStoredTribeDonations, myTribeDonations]);
+  }, [hasJoinedTribe, currentTribePower, currentTribeDonations, myStoredTribeDonations, myTribeDonations]);
   const currentTribeMonster: TribeMonsterState = useMemo(
     () => normalizeTribeMonster(currentTribe?.monster),
     [currentTribe?.monster]
@@ -1245,7 +1257,8 @@ export default function TribeView({
     const mapped = matched.map((p) => {
       const pId = p.userId || p.id;
       const isMe = Boolean(currentUser?.uid && pId === currentUser.uid);
-      const rawDonations = Number(p.tribeDonations ?? p.donations ?? 0) || 0;
+      const tribeHasAnyPoints = currentTribePower > 0 || currentTribeDonations > 0;
+      const rawDonations = tribeHasAnyPoints ? (Number(p.tribeDonations ?? p.donations ?? 0) || 0) : 0;
       const memberMonsterPts = currentTribeMonster.contributions?.[pId]?.points || 0;
       const memberDonations = isMe
         ? Math.max(rawDonations, myTribeDonations, memberMonsterPts)
@@ -1813,6 +1826,15 @@ export default function TribeView({
       setTribeId(resolvedId);
       setTribeName(resolvedName);
       setMyTribeDonations(0);
+      if (setRealPlayers) {
+        setRealPlayers((prev) =>
+          prev.map((p) =>
+            (p.userId || p.id) === realLeaderId
+              ? { ...p, tribeId: resolvedId, tribeName: resolvedName, tribeDonations: 0, donations: 0 }
+              : p
+          )
+        );
+      }
       setNewTribeNameInput('');
       setNewTribeDescInput('');
       setShowEmblemPicker(false);
@@ -1837,6 +1859,8 @@ export default function TribeView({
           {
             tribeId: resolvedId,
             tribeName: resolvedName,
+            tribeDonations: 0,
+            donations: 0,
           },
           { increments: { gold: -CREATE_TRIBE_COST } }
         ).catch((userErr) => {
@@ -1885,6 +1909,16 @@ export default function TribeView({
       }
       setTribeId('');
       setTribeName('');
+      setMyTribeDonations(0);
+      if (setRealPlayers) {
+        setRealPlayers((prev) =>
+          prev.map((p) =>
+            (p.userId || p.id) === realUserId
+              ? { ...p, tribeId: '', tribeName: '', tribeDonations: 0, donations: 0 }
+              : p
+          )
+        );
+      }
       setScreenMode('menu');
 
       if (showToast) {
@@ -1895,6 +1929,8 @@ export default function TribeView({
         upsertUserDoc(realUserId, {
           tribeId: '',
           tribeName: '',
+          tribeDonations: 0,
+          donations: 0,
         }).catch((userErr) => {
           console.error('[Supabase TribeView Delete User Sync Error]:', userErr);
         }),
@@ -2002,10 +2038,20 @@ export default function TribeView({
         }
         setTribeId('');
         setTribeName('');
+        setMyTribeDonations(0);
+        if (setRealPlayers) {
+          setRealPlayers((prev) =>
+            prev.map((p) =>
+              (p.userId || p.id) === realUserId
+                ? { ...p, tribeId: '', tribeName: '', tribeDonations: 0, donations: 0 }
+                : p
+            )
+          );
+        }
         setScreenMode('menu');
         if (showToast) showToast(`تمت مغادرة قبيلة [${targetTribe.name}].`, 'info');
         void Promise.all([
-          upsertUserDoc(realUserId, { tribeId: '', tribeName: '' }).catch(() => {}),
+          upsertUserDoc(realUserId, { tribeId: '', tribeName: '', tribeDonations: 0, donations: 0 }).catch(() => {}),
           listTribes().then((fresh) => setTribes?.(fresh)).catch(() => {}),
         ]);
       } else {
@@ -2025,11 +2071,21 @@ export default function TribeView({
         }
         setTribeId(targetTribe.id);
         setTribeName(targetTribe.name);
+        setMyTribeDonations(0);
+        if (setRealPlayers) {
+          setRealPlayers((prev) =>
+            prev.map((p) =>
+              (p.userId || p.id) === realUserId
+                ? { ...p, tribeId: targetTribe.id, tribeName: targetTribe.name, tribeDonations: 0, donations: 0 }
+                : p
+            )
+          );
+        }
         setManageTab('info');
         setScreenMode('manage');
         if (showToast) showToast(`🎉 تهانينا! انضممت بنجاح إلى قبيلة [${targetTribe.name}].`, 'success');
         void Promise.all([
-          upsertUserDoc(realUserId, { tribeId: targetTribe.id, tribeName: targetTribe.name }).catch(() => {}),
+          upsertUserDoc(realUserId, { tribeId: targetTribe.id, tribeName: targetTribe.name, tribeDonations: 0, donations: 0 }).catch(() => {}),
           listTribes().then((fresh) => setTribes?.(fresh)).catch(() => {}),
         ]);
       }
