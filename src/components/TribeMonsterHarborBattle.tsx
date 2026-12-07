@@ -3,6 +3,8 @@ import tribeMonsterIconImg from '../assets/images/tribe_monster_icon_17964816001
 import {
   FIXER_LARGE_ICON,
   FIXER_LEGENDARY_ICON,
+  FIXER_MEDIUM_ICON,
+  FIXER_SMALL_ICON,
   getShipMaxHeart,
   LUCK_PIRATE_ICON,
   normalizeShipEnergyToCargo,
@@ -228,6 +230,14 @@ export interface TribeMonsterHarborBattleProps {
     isCoopKill: boolean;
   }) => void;
   onShipRepairClick?: (ship: any) => void;
+  onRepairShip?: (
+    shipId: string,
+    type: 'small' | 'medium' | 'large' | 'legendary' | 'gold' | 'gems'
+  ) => Promise<void> | void;
+  crewServices?: Record<string, any>;
+  gold?: number;
+  gems?: number;
+  isRepairModalOpen?: boolean;
   canStartOrContinueSolo?: () => boolean;
   onShipDamaged?: (shipId: string, damage: number, updatedShips: any[]) => void;
 }
@@ -252,6 +262,11 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   lastRemoteMonsterHit = null,
   onSoloVictoryRewards,
   onShipRepairClick,
+  onRepairShip,
+  crewServices = {},
+  gold = 0,
+  gems: _gems = 0,
+  isRepairModalOpen = false,
   canStartOrContinueSolo,
   onShipDamaged,
 }) => {
@@ -509,11 +524,27 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
     return raw.some((id) => id && id !== myId);
   }, [sharedMonster?.currentRoundAttackerIds, currentUserId]);
 
+  // Automatically resume battle right inside the arena once the destroyed ship is repaired
+  useEffect(() => {
+    if (!isOpen) return;
+    if (battleOutcome === 'defeat' && selectedShip && shipCurHeart > 0) {
+      battleOutcomeRef.current = 'active';
+      setBattleOutcome('active');
+      setShowOutcomeModal(false);
+      setShipStrikeVisual(null);
+      setMonsterPos({ x: 74, y: 60 });
+      monsterPosRef.current = { x: 74, y: 60 };
+      setMonsterAction('idle');
+      playerAttackCountRef.current = 0;
+      setPlayerAttackCount(0);
+    }
+  }, [isOpen, battleOutcome, selectedShip, shipCurHeart]);
+
   // Monster counterattack loop: starts after player ship arrives and lands at least 1 attack
   // Full living cycle: coil back & raise claws -> pounce across water onto the ship -> dual claw slash -> spring back!
   const hasAttackedMonsterOnce = playerAttackCount >= 1;
   useEffect(() => {
-    if (!isOpen || !shipArrived || battleOutcome !== 'active' || !hasAttackedMonsterOnce) return;
+    if (!isOpen || !shipArrived || battleOutcome !== 'active' || !hasAttackedMonsterOnce || isRepairModalOpen) return;
 
     let cancelled = false;
     let cycleTimer: number | null = null;
@@ -656,7 +687,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       cancelled = true;
       if (cycleTimer !== null) window.clearTimeout(cycleTimer);
     };
-  }, [isOpen, shipArrived, battleOutcome, hasAttackedMonsterOnce, shipsRef, setShips, scheduleTimer]);
+  }, [isOpen, shipArrived, battleOutcome, hasAttackedMonsterOnce, isRepairModalOpen, shipsRef, setShips, scheduleTimer]);
 
   const applyWeaponDamageToMonster = useCallback(
     (weapon: MonsterWeaponOption) => {
@@ -756,7 +787,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       }
 
       if (isShipDestroyed) {
-        showToast('💀 سفينتك مدمرة ولا يمكنها الإطلاق — عد للميناء لإصلاحها!', 'error');
+        showToast('💀 سفينتك مدمرة — أصلحها هنا في ساحة المواجهة لمواصلة الإطلاق!', 'error');
+        setShowOutcomeModal(true);
         return;
       }
 
@@ -1128,22 +1160,25 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onClose();
-                    onShipRepairClickRef.current?.(selectedShip);
+                    if (onShipRepairClickRef.current) {
+                      onShipRepairClickRef.current(selectedShip);
+                    } else {
+                      setShowOutcomeModal(true);
+                    }
                   }}
-                  title="اضغط لفتح ورشة إصلاح السفينة"
+                  title="إصلاح السفينة داخل ساحة المواجهة"
                   style={{
                     position: 'absolute',
                     bottom: '-10px',
                     left: '50%',
                     transform: 'translateX(-50%)',
                     zIndex: 35,
-                    padding: '4px 12px',
+                    padding: '5px 14px',
                     borderRadius: '16px',
-                    border: '1.5px solid #f87171',
+                    border: '2px solid #86efac',
                     background: 'linear-gradient(135deg, #b91c1c, #7f1d1d)',
                     color: '#ffffff',
-                    fontSize: '12px',
+                    fontSize: '13px',
                     fontWeight: '900',
                     cursor: 'pointer',
                     whiteSpace: 'nowrap',
@@ -1155,8 +1190,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   }}
                 >
                   <span>🔥 مدمرة</span>
-                  <span style={{ background: '#10b981', color: '#fff', padding: '1px 6px', borderRadius: '8px', fontSize: '10px' }}>
-                    🔧 إصلاح
+                  <span style={{ background: '#16a34a', color: '#fff', padding: '1px 8px', borderRadius: '8px', fontSize: '11px' }}>
+                    🔧 إصلاح هنا
                   </span>
                 </button>
               </>
@@ -1703,7 +1738,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                       ? '🤝 انتصار جماعي! تم القضاء على وحش القبيلة بمشاركة الأعضاء وحصل كل مشارك على مكافأته!'
                       : '🏆 انتصار ساحق! تم القضاء على وحش القبيلة منفرداً وحصلت على مكافأة العضو!'
                     : battleOutcome === 'defeat'
-                    ? '💀 تحطمت سفينتك! أصلح هذه السفينة من الورشة للمواصلة (لا يمكن استبدالها بسفينة أخرى في هذه المواجهة).'
+                    ? '💀 تحطمت سفينتك! أصلح سفينتك هنا في ساحة المواجهة لمواصلة القتال!'
                     : !shipArrived
                     ? `⛵ تتحرك سفينتك [${selectedShip?.name || 'السفينة'}] الآن إلى ميناء وحش القبيلة...`
                     : shipStrikeVisual
@@ -1713,25 +1748,46 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              style={{
-                padding: '6px 14px',
-                borderRadius: '10px',
-                border: '2px solid #f87171',
-                background: 'linear-gradient(180deg, #b91c1c 0%, #7f1d1d 100%)',
-                color: '#ffffff',
-                fontFamily: 'inherit',
-                fontSize: '16px',
-                fontWeight: '900',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
-            >
-              {battleOutcome === 'victory' ? 'إغلاق ✕' : 'انسحاب للميناء ✕'}
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+              {selectedShip && shipCurHeart < shipMaxHeart && battleOutcome !== 'victory' && (
+                <button
+                  type="button"
+                  onClick={() => onShipRepairClickRef.current?.(selectedShip)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '10px',
+                    border: '2px solid #86efac',
+                    background: 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)',
+                    color: '#ffffff',
+                    fontFamily: 'inherit',
+                    fontSize: '15px',
+                    fontWeight: '900',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  🔧 إصلاح
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: '10px',
+                  border: '2px solid #f87171',
+                  background: 'linear-gradient(180deg, #b91c1c 0%, #7f1d1d 100%)',
+                  color: '#ffffff',
+                  fontFamily: 'inherit',
+                  fontSize: '16px',
+                  fontWeight: '900',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {battleOutcome === 'victory' ? 'إغلاق ✕' : 'انسحاب للميناء ✕'}
+              </button>
+            </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -2033,31 +2089,197 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
               </>
             ) : (
               <>
-                <div style={{ fontSize: '30px', fontWeight: '900', color: '#fca5a5' }}>
-                  💀 تحطمت سفينتك في المعركة!
+                <div style={{ fontSize: '28px', fontWeight: '900', color: '#fca5a5' }}>
+                  💀 تحطمت سفينتك في ساحة المواجهة!
                 </div>
-                <div style={{ fontSize: '19px', fontWeight: '800', color: '#e2e8f0', lineHeight: 1.6 }}>
-                  تبقى من طاقة وحش القبيلة {monsterHp.toLocaleString('en-US')} / {monsterMaxHp.toLocaleString('en-US')} — يمكنك إصلاح نفس هذه السفينة من الورشة لمواصلة الهجوم (لا يمكن استبدالها بسفينة أخرى في هذه المواجهة).
+                <div style={{ fontSize: '17px', fontWeight: '800', color: '#e2e8f0', lineHeight: 1.5 }}>
+                  تبقى من طاقة وحش القبيلة{' '}
+                  <span style={{ color: '#fde047' }}>
+                    {monsterHp.toLocaleString('en-US')} / {monsterMaxHp.toLocaleString('en-US')}
+                  </span>{' '}
+                  — أصلح سفينتك هنا فوراً لمواصلة الهجوم دون مغادرة الساحة!
                 </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  style={{
-                    marginTop: '6px',
-                    padding: '12px 32px',
-                    borderRadius: '14px',
-                    border: '2.5px solid #fca5a5',
-                    background: 'linear-gradient(180deg, #dc2626 0%, #991b1b 100%)',
-                    color: '#ffffff',
-                    fontFamily: 'inherit',
-                    fontSize: '22px',
-                    fontWeight: '900',
-                    cursor: 'pointer',
-                    boxShadow: '0 6px 18px rgba(220, 38, 38, 0.4)',
-                  }}
-                >
-                  ⚓ العودة إلى الميناء
-                </button>
+
+                {/* In-Arena Quick Repair Kits */}
+                {selectedShip && (
+                  <div
+                    style={{
+                      width: '100%',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                      gap: '10px',
+                    }}
+                  >
+                    {[
+                      {
+                        type: 'small' as const,
+                        label: 'مصلح صغير',
+                        desc: '+25% طاقة',
+                        count: Number(crewServices?.repairer_small || 0),
+                        icon: FIXER_SMALL_ICON,
+                        border: '#38bdf8',
+                      },
+                      {
+                        type: 'medium' as const,
+                        label: 'مصلح وسيط',
+                        desc: '+50% طاقة',
+                        count: Number(crewServices?.repairer_medium || 0),
+                        icon: FIXER_MEDIUM_ICON,
+                        border: '#0ea5e9',
+                      },
+                      {
+                        type: 'large' as const,
+                        label: 'مصلح كبير',
+                        desc: '100% للسفينة',
+                        count: Number(crewServices?.repairer_large || 0),
+                        icon: FIXER_LARGE_ICON,
+                        border: '#22c55e',
+                      },
+                      {
+                        type: 'legendary' as const,
+                        label: 'مصلح كل السفن',
+                        desc: '100% للأسطول',
+                        count: Number(crewServices?.repairer_legendary || 0),
+                        icon: FIXER_LEGENDARY_ICON,
+                        border: '#facc15',
+                      },
+                    ].map((kit) => {
+                      const canUse = kit.count > 0 && Boolean(onRepairShip);
+                      return (
+                        <button
+                          key={kit.type}
+                          type="button"
+                          disabled={!canUse}
+                          onClick={() => {
+                            if (canUse && selectedShip) {
+                              void onRepairShip?.(selectedShip.id, kit.type);
+                            }
+                          }}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            padding: '10px 12px',
+                            borderRadius: '14px',
+                            border: `2px solid ${canUse ? kit.border : '#475569'}`,
+                            background: canUse
+                              ? 'linear-gradient(180deg, rgba(16, 46, 82, 0.96) 0%, rgba(8, 22, 42, 0.98) 100%)'
+                              : 'rgba(15, 23, 42, 0.72)',
+                            color: '#ffffff',
+                            cursor: canUse ? 'pointer' : 'not-allowed',
+                            opacity: canUse ? 1 : 0.55,
+                            fontFamily: 'inherit',
+                            textAlign: 'right',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                            <img
+                              src={kit.icon}
+                              alt={kit.label}
+                              width={38}
+                              height={38}
+                              referrerPolicy="no-referrer"
+                              style={{ width: '38px', height: '38px', objectFit: 'contain', flexShrink: 0 }}
+                            />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: '14px', fontWeight: '900', color: '#fde047', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {kit.label}
+                              </div>
+                              <div style={{ fontSize: '12px', fontWeight: '800', color: '#7dd3fc' }}>
+                                {kit.desc}
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            style={{
+                              fontSize: '13px',
+                              fontWeight: '900',
+                              padding: '2px 8px',
+                              borderRadius: '999px',
+                              background: canUse ? 'rgba(22, 163, 74, 0.35)' : 'rgba(127, 29, 29, 0.45)',
+                              border: `1.5px solid ${canUse ? '#4ade80' : '#ef4444'}`,
+                              color: canUse ? '#dcfce7' : '#fca5a5',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {kit.count}x
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {selectedShip && onRepairShip && (
+                  <button
+                    type="button"
+                    disabled={gold < 500}
+                    onClick={() => void onRepairShip(selectedShip.id, 'gold')}
+                    style={{
+                      width: '100%',
+                      padding: '11px 18px',
+                      borderRadius: '14px',
+                      border: '2px solid #facc15',
+                      background: gold >= 500
+                        ? 'linear-gradient(180deg, #d97706 0%, #92400e 100%)'
+                        : 'rgba(51, 65, 85, 0.65)',
+                      color: '#ffffff',
+                      fontFamily: 'inherit',
+                      fontSize: '17px',
+                      fontWeight: '900',
+                      cursor: gold >= 500 ? 'pointer' : 'not-allowed',
+                      opacity: gold >= 500 ? 1 : 0.6,
+                    }}
+                  >
+                    🪙 إصلاح فوري بالذهب (500 🪙)
+                  </button>
+                )}
+
+                <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  {selectedShip && onShipRepairClick && (
+                    <button
+                      type="button"
+                      onClick={() => onShipRepairClick(selectedShip)}
+                      style={{
+                        flex: 1,
+                        minWidth: '170px',
+                        padding: '11px 20px',
+                        borderRadius: '14px',
+                        border: '2.5px solid #86efac',
+                        background: 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)',
+                        color: '#ffffff',
+                        fontFamily: 'inherit',
+                        fontSize: '18px',
+                        fontWeight: '900',
+                        cursor: 'pointer',
+                        boxShadow: '0 6px 18px rgba(22, 163, 74, 0.4)',
+                      }}
+                    >
+                      🔧 فتح ورشة الإصلاح
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    style={{
+                      flex: 1,
+                      minWidth: '150px',
+                      padding: '11px 20px',
+                      borderRadius: '14px',
+                      border: '2.5px solid #fca5a5',
+                      background: 'linear-gradient(180deg, #dc2626 0%, #991b1b 100%)',
+                      color: '#ffffff',
+                      fontFamily: 'inherit',
+                      fontSize: '18px',
+                      fontWeight: '900',
+                      cursor: 'pointer',
+                      boxShadow: '0 6px 18px rgba(220, 38, 38, 0.4)',
+                    }}
+                  >
+                    ⚓ العودة إلى الميناء
+                  </button>
+                </div>
               </>
             )}
           </div>

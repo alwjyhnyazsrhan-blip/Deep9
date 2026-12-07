@@ -9072,6 +9072,8 @@ export default function App() {
     const stillAllDestroyed = activeUpdatedShips.length > 0 && activeUpdatedShips.every(s => typeof s.heart === 'number' && s.heart <= 0);
     setPortDestroyed(stillAllDestroyed);
 
+    shipsRef.current = updatedShips;
+    crewServicesRef.current = updatedCrewServices;
     setShips(updatedShips);
     setCrewServices(updatedCrewServices);
     setGold(newGold);
@@ -13322,7 +13324,7 @@ export default function App() {
 
       {/* Solo Member Single-Ship Tribe Monster Harbor ("ميناء وحش القبيلة") */}
       <TribeMonsterHarborBattle
-        isOpen={isTribeMonsterSoloOpen && activeTab === 'harbor' && !inspectedPlayerShipVisit && !portDestroyed}
+        isOpen={isTribeMonsterSoloOpen && activeTab === 'harbor' && !inspectedPlayerShipVisit}
         onClose={() => {
           setIsTribeMonsterSoloOpen(false);
           setTribeMonsterSoloShipId('');
@@ -13546,6 +13548,11 @@ export default function App() {
         onShipRepairClick={(ship) => {
           setRepairModalShip(ship);
         }}
+        onRepairShip={handleRepairShip}
+        crewServices={crewServices}
+        gold={gold}
+        gems={gems}
+        isRepairModalOpen={Boolean(repairModalShip)}
         canStartOrContinueSolo={() => {
           const activeTribeId = (tribeIdRef.current || tribeId || '').trim();
           const tribeCooldown = getTribeMonsterRaidCooldownRemaining(activeTribeId);
