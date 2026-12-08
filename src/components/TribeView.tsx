@@ -1101,13 +1101,26 @@ export default function TribeView({
   );
   const currentTribeTarget = getTribeLevelTarget(currentTribeLevel);
   const currentTribeDonations = Math.max(0, Number(currentTribe?.donations) || 0);
+  const currentTribeMonster: TribeMonsterState = useMemo(
+    () => normalizeTribeMonster(currentTribe?.monster),
+    [currentTribe?.monster]
+  );
   const myStoredTribeDonations = useMemo(() => {
     if (!hasJoinedTribe || !currentTribe?.id || !currentUser?.uid) return 0;
     if (currentTribePower === 0 && currentTribeDonations === 0) return 0;
-    const me = realPlayers.find((p) => (p.userId || p.id) === currentUser.uid);
-    if (!me || me.tribeId !== currentTribe.id) return 0;
-    return Math.max(0, Number(me?.tribeDonations ?? me?.donations ?? 0) || 0);
-  }, [hasJoinedTribe, currentTribe?.id, currentTribePower, currentTribeDonations, realPlayers, currentUser?.uid]);
+    const cleanTribeId = String(currentTribe.id).trim();
+    const cleanUid = String(currentUser.uid).trim();
+    const membersIds = Array.isArray(currentTribe.members)
+      ? currentTribe.members.map((m: any) => String(m || '').trim())
+      : [];
+    const me = realPlayers.find((p) => String(p.userId || p.id || '').trim() === cleanUid);
+    const isMeInTribe =
+      (me && String(me.tribeId || '').trim() === cleanTribeId) || membersIds.includes(cleanUid);
+    if (!isMeInTribe) return 0;
+    const storedPts = Math.max(0, Number(me?.tribeDonations ?? me?.donations ?? 0) || 0);
+    const monsterPts = Math.max(0, Number(currentTribeMonster.contributions?.[cleanUid]?.points) || 0);
+    return Math.max(storedPts, monsterPts);
+  }, [hasJoinedTribe, currentTribe?.id, currentTribe?.members, currentTribePower, currentTribeDonations, currentTribeMonster.contributions, realPlayers, currentUser?.uid]);
 
   useEffect(() => {
     if (!hasJoinedTribe) {
@@ -1122,10 +1135,6 @@ export default function TribeView({
       setMyTribeDonations(myStoredTribeDonations);
     }
   }, [hasJoinedTribe, currentTribePower, currentTribeDonations, myStoredTribeDonations, myTribeDonations]);
-  const currentTribeMonster: TribeMonsterState = useMemo(
-    () => normalizeTribeMonster(currentTribe?.monster),
-    [currentTribe?.monster]
-  );
   const lockedRoundShipId = useMemo(() => {
     const uid = String(currentUser?.uid || '').trim();
     if (!uid) return '';
@@ -1182,10 +1191,13 @@ export default function TribeView({
 
   const realTribeDonors = useMemo(() => {
     if (!currentTribe) return [];
-    const membersIds = Array.isArray(currentTribe.members) ? currentTribe.members : [];
+    const cleanTribeId = String(currentTribe.id || '').trim();
+    const membersIds = Array.isArray(currentTribe.members)
+      ? currentTribe.members.map((m: any) => String(m || '').trim()).filter(Boolean)
+      : [];
     const matched = realPlayers.filter((p) => {
-      const pId = p.userId || p.id;
-      return membersIds.includes(pId) || p.tribeId === currentTribe.id;
+      const pId = String(p.userId || p.id || '').trim();
+      return membersIds.includes(pId) || String(p.tribeId || '').trim() === cleanTribeId;
     });
 
     if (matched.length === 0 && currentUser) {
@@ -1206,9 +1218,10 @@ export default function TribeView({
     }
 
     const mapped = matched.map((p) => {
-      const pId = p.userId || p.id;
-      const isMe = Boolean(currentUser?.uid && pId === currentUser.uid);
-      const isMemberOfThisTribe = p.tribeId === currentTribe.id;
+      const pId = String(p.userId || p.id || '').trim();
+      const isMe = Boolean(currentUser?.uid && pId === String(currentUser.uid).trim());
+      const isMemberOfThisTribe =
+        String(p.tribeId || '').trim() === cleanTribeId || membersIds.includes(pId);
       const tribeHasAnyPoints = currentTribePower > 0 || currentTribeDonations > 0;
       const rawDonations = tribeHasAnyPoints && isMemberOfThisTribe ? (Number(p.tribeDonations ?? p.donations ?? 0) || 0) : 0;
       const memberMonsterPts = tribeHasAnyPoints ? (currentTribeMonster.contributions?.[pId]?.points || 0) : 0;
@@ -1218,7 +1231,7 @@ export default function TribeView({
         ? Math.max(rawDonations, myTribeDonations, memberMonsterPts)
         : Math.max(rawDonations, memberMonsterPts);
       const isLeader = Boolean(
-        pId === currentTribe.leaderId ||
+        pId === String(currentTribe.leaderId || '').trim() ||
           (currentTribe.leaderName && p.username === currentTribe.leaderName)
       );
       return {
@@ -3774,7 +3787,7 @@ export default function TribeView({
                       }}
                     >
                       <div style={{ fontSize: '22px', fontWeight: '900', color: '#fde047' }}>
-                        🎁 مكافأة القضاء المنفرد (تنضاف +8,000 لتبرعات القبيلة وتحصل على +1,000 نقطة):
+                        🎁 مكافأة القضاء المنفرد (تنضاف +8,000 لتبرعات القبيلة وتحصل على +1,100 نقطة):
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                         {[

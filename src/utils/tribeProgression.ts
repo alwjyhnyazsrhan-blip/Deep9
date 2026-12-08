@@ -345,6 +345,113 @@ export const normalizeTribeMonster = (rawMonster: any): TribeMonsterState => {
   };
 };
 
+export const mergeTribeMonsterStates = (baseRaw: any, otherRaw: any): TribeMonsterState => {
+  if (!otherRaw) return normalizeTribeMonster(baseRaw);
+  if (!baseRaw) return normalizeTribeMonster(otherRaw);
+
+  const a = normalizeTribeMonster(baseRaw);
+  const b = normalizeTribeMonster(otherRaw);
+
+  const mergedContributions: Record<string, TribeMonsterMemberContribution> = {};
+  const allMemberIds = new Set<string>([
+    ...Object.keys(a.contributions || {}),
+    ...Object.keys(b.contributions || {}),
+  ]);
+  for (const mid of allMemberIds) {
+    const ca = a.contributions?.[mid];
+    const cb = b.contributions?.[mid];
+    if (ca && cb) {
+      const aTime = Date.parse(ca.lastAttackAt || '') || 0;
+      const bTime = Date.parse(cb.lastAttackAt || '') || 0;
+      const latest = bTime > aTime ? cb : ca;
+      mergedContributions[mid] = {
+        memberId: mid,
+        memberName: latest.memberName || ca.memberName || cb.memberName || 'قبطان',
+        memberAvatar: latest.memberAvatar || ca.memberAvatar || cb.memberAvatar,
+        points: Math.max(ca.points || 0, cb.points || 0),
+        totalDamage: Math.max(ca.totalDamage || 0, cb.totalDamage || 0),
+        attacksCount: Math.max(ca.attacksCount || 0, cb.attacksCount || 0),
+        weapons: {
+          smallRocket: Math.max(ca.weapons?.smallRocket || 0, cb.weapons?.smallRocket || 0),
+          mediumRocket: Math.max(ca.weapons?.mediumRocket || 0, cb.weapons?.mediumRocket || 0),
+          largeRocket: Math.max(ca.weapons?.largeRocket || 0, cb.weapons?.largeRocket || 0),
+          adBomb: Math.max(ca.weapons?.adBomb || 0, cb.weapons?.adBomb || 0),
+          atomicBomb: Math.max(ca.weapons?.atomicBomb || 0, cb.weapons?.atomicBomb || 0),
+          fleet: Math.max(ca.weapons?.fleet || 0, cb.weapons?.fleet || 0),
+        },
+        lastWeaponKey: latest.lastWeaponKey,
+        lastWeaponLabel: latest.lastWeaponLabel,
+        lastAttackAt: latest.lastAttackAt,
+      };
+    } else if (ca) {
+      mergedContributions[mid] = ca;
+    } else if (cb) {
+      mergedContributions[mid] = cb;
+    }
+  }
+
+  const seenLogs = new Set<string>();
+  const mergedLogs: TribeMonsterAttackLog[] = [];
+  for (const entry of [...(a.attackLog || []), ...(b.attackLog || [])]) {
+    if (!entry?.id || seenLogs.has(entry.id)) continue;
+    seenLogs.add(entry.id);
+    mergedLogs.push(entry);
+    if (mergedLogs.length >= 20) break;
+  }
+
+  if (a.level !== b.level) {
+    const winner = a.level > b.level ? a : b;
+    return {
+      ...winner,
+      defeatsCount: Math.max(a.defeatsCount, b.defeatsCount),
+      contributions: mergedContributions,
+      attackLog: mergedLogs,
+    };
+  }
+
+  const mergedRoundAttackers = Array.from(
+    new Set([...(a.currentRoundAttackerIds || []), ...(b.currentRoundAttackerIds || [])])
+  );
+  const mergedRoundWeaponPoints: Record<string, number> = {};
+  for (const mid of new Set([
+    ...Object.keys(a.currentRoundWeaponPoints || {}),
+    ...Object.keys(b.currentRoundWeaponPoints || {}),
+  ])) {
+    const val = Math.max(
+      a.currentRoundWeaponPoints?.[mid] || 0,
+      b.currentRoundWeaponPoints?.[mid] || 0
+    );
+    if (val > 0) mergedRoundWeaponPoints[mid] = val;
+  }
+
+  const aLastMs = Date.parse(a.lastAttackAt || '') || 0;
+  const bLastMs = Date.parse(b.lastAttackAt || '') || 0;
+  const newest = bLastMs > aLastMs ? b : a;
+
+  return {
+    ...newest,
+    hp: Math.min(a.hp, b.hp),
+    defeatsCount: Math.max(a.defeatsCount, b.defeatsCount),
+    attackLog: mergedLogs,
+    contributions: mergedContributions,
+    currentRoundAttackerIds: mergedRoundAttackers,
+    currentRoundWeaponPoints: mergedRoundWeaponPoints,
+    currentRoundMemberShips: {
+      ...(b.currentRoundMemberShips || {}),
+      ...(a.currentRoundMemberShips || {}),
+    },
+    ...(a.lastDefeatMode || b.lastDefeatMode
+      ? { lastDefeatMode: a.lastDefeatMode || b.lastDefeatMode }
+      : {}),
+    ...(a.lastDefeatParticipants || b.lastDefeatParticipants
+      ? { lastDefeatParticipants: a.lastDefeatParticipants || b.lastDefeatParticipants }
+      : {}),
+    ...(a.lastDefeatMemberPoints || b.lastDefeatMemberPoints
+      ? { lastDefeatMemberPoints: a.lastDefeatMemberPoints || b.lastDefeatMemberPoints }
+      : {}),
+  };
+};
+
 export interface RecordMonsterContributionParams {
   rawMonster: any;
   attackerId: string;
@@ -361,7 +468,7 @@ export interface RecordMonsterContributionParams {
 
 /**
  * Records a player's weapon strike in the current monster round and settles points upon defeat:
- * - Solo kill (1 attacker): +8,000 tribe donations, +1,000 points for the solo killer.
+ * - Solo kill (1 attacker): +8,000 tribe donations, +1,100 points for the solo killer.
  * - Co-op kill (2+ attackers): each participating member receives their weapon points sum, plus +8,000 tribe donations.
  */
 export const applyMonsterAttackToState = ({

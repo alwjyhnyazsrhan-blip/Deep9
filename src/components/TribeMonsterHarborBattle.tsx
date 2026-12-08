@@ -318,6 +318,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   const battleOutcomeRef = useRef<'active' | 'victory' | 'defeat'>('active');
   const monsterPosRef = useRef<{ x: number; y: number }>({ x: 74, y: 60 });
   const playerAttackCountRef = useRef<number>(0);
+  const initialRoundWeaponPtsRef = useRef<number>(0);
+  const sessionWeaponPointsRef = useRef<number>(0);
   const attackLockRef = useRef<number>(0);
   const holdMoveUntilRef = useRef<number>(0);
   const pendingTimersRef = useRef<number[]>([]);
@@ -384,6 +386,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       setShowOutcomeModal(false);
       setPlayerAttackCount(0);
       playerAttackCountRef.current = 0;
+      initialRoundWeaponPtsRef.current = 0;
+      sessionWeaponPointsRef.current = 0;
       return;
     }
 
@@ -420,6 +424,11 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       setWeaponEffects([]);
       setPlayerAttackCount(0);
       playerAttackCountRef.current = 0;
+      const myUidAtOpen = (currentUserIdRef.current || '').trim();
+      initialRoundWeaponPtsRef.current = myUidAtOpen
+        ? Math.max(0, Number(activeShared?.currentRoundWeaponPoints?.[myUidAtOpen] || 0))
+        : 0;
+      sessionWeaponPointsRef.current = 0;
       setSessionTribePoints(0);
       holdMoveUntilRef.current = 0;
 
@@ -691,7 +700,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
 
   const applyWeaponDamageToMonster = useCallback(
     (weapon: MonsterWeaponOption) => {
-      if (battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
+      if (battleOutcomeRef.current === 'victory' || monsterHpRef.current <= 0) return;
 
       const popupId = effectSeqRef.current++;
       setIsMonsterShaking(true);
@@ -727,6 +736,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
 
       if ((tribeIdRef.current || '').trim()) {
         if (hitPts > 0) {
+          sessionWeaponPointsRef.current += hitPts;
           setSessionTribePoints((prev) => prev + hitPts);
           onMonsterWeaponContributionRef.current?.({
             weaponKey: weapon.key,
@@ -749,8 +759,12 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
         );
         const otherAttackers = mergedRoundAttackers.filter((id) => id && id !== myId);
         const isCoopKill = otherAttackers.length > 0;
+        const accumulatedRoundWeaponPts = Math.max(
+          priorRoundWeaponPts + hitPts,
+          initialRoundWeaponPtsRef.current + sessionWeaponPointsRef.current
+        );
         const earnedPlayerPts = isCoopKill
-          ? priorRoundWeaponPts + hitPts
+          ? accumulatedRoundWeaponPts
           : TRIBE_MONSTER_SOLO_PLAYER_POINTS;
 
         setVictoryRewardMode(isCoopKill ? 'coop' : 'solo');

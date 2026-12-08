@@ -10,6 +10,7 @@ import {
   createTribeMonster,
   getTribeLevelFromPower,
   getTribeMaxMembers,
+  mergeTribeMonsterStates,
   MonsterAttackWeaponKey,
   normalizeTribeMonster,
 } from '../utils/tribeProgression';
@@ -1181,8 +1182,13 @@ export async function recordTribeMonsterContributionInDb(params: {
   if (!tribeId) return null;
 
   const existing: any = await getTribeDoc(tribeId);
+  const mergedPreHitMonster =
+    existing?.monster && params.rawMonster
+      ? mergeTribeMonsterStates(existing.monster, params.rawMonster)
+      : existing?.monster ?? params.rawMonster;
+
   const { nextMonster, tribeDonationsDelta } = applyMonsterAttackToState({
-    rawMonster: params.rawMonster ?? existing?.monster,
+    rawMonster: mergedPreHitMonster,
     attackerId: params.attackerId,
     attackerName: params.attackerName,
     attackerAvatar: params.attackerAvatar,
@@ -1195,10 +1201,7 @@ export async function recordTribeMonsterContributionInDb(params: {
     expectedMonsterLevel: params.expectedMonsterLevel,
   });
 
-  const resolvedTribeBonus =
-    typeof params.tribeDonationsDelta === 'number'
-      ? Math.max(0, params.tribeDonationsDelta)
-      : tribeDonationsDelta;
+  const resolvedTribeBonus = Math.max(0, Number(tribeDonationsDelta) || 0);
 
   const nextPower = Math.max(0, (Number(existing?.power) || 0) + resolvedTribeBonus);
   const nextLevel = getTribeLevelFromPower(nextPower);
@@ -1237,19 +1240,21 @@ export async function recordTribeMonsterContributionInDb(params: {
     handleSupabaseError(error, OperationType.UPDATE, 'tribes');
   }
 
-  await saveTribeMonsterStateToDb(tribeId, nextMonster);
+  await saveTribeMonsterStateToDb(tribeId, nextMonster, existing?.createdAt);
 
+  const parsedReturned = data ? rowToTribe(data, existing?.members) : null;
   return {
-    ...(data ? rowToTribe(data, existing?.members) : existing || {
+    ...(parsedReturned || existing || {
       id: tribeId,
       name: rowToUpsert.name,
       leaderId: rowToUpsert.leader_id,
       leaderName: rowToUpsert.leader_name,
-      level: nextLevel,
-      power: nextPower,
-      maxMembers: nextMaxMembers,
       members: existing?.members || [params.attackerId],
     }),
+    level: nextLevel,
+    power: nextPower,
+    donations: nextPower,
+    maxMembers: nextMaxMembers,
     monster: nextMonster,
   };
 }
