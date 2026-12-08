@@ -1285,7 +1285,7 @@ export default function TribeView({
         name: member.name,
         avatar: member.avatar || '⚓',
         isLeader: member.isLeader || idx === 0,
-        points: settledPts + pendingPts,
+        points: Math.max(settledPts, pendingPts),
         totalDamage: c ? Math.max(0, Number(c.totalDamage) || 0) : 0,
         attacksCount: c ? Math.max(0, Number(c.attacksCount) || 0) : 0,
         weapons: c?.weapons || {
@@ -1307,7 +1307,7 @@ export default function TribeView({
         name: c.memberName || 'قبطان',
         avatar: c.memberAvatar || '⚓',
         isLeader: c.memberId === currentTribe?.leaderId,
-        points: Math.max(0, Number(c.points) || 0) + pendingPts,
+        points: Math.max(Math.max(0, Number(c.points) || 0), pendingPts),
         totalDamage: Math.max(0, Number(c.totalDamage) || 0),
         attacksCount: Math.max(0, Number(c.attacksCount) || 0),
         weapons: c.weapons || {

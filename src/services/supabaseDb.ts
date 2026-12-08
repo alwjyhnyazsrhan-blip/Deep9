@@ -1187,7 +1187,7 @@ export async function recordTribeMonsterContributionInDb(params: {
       ? mergeTribeMonsterStates(existing.monster, params.rawMonster)
       : existing?.monster ?? params.rawMonster;
 
-  const { nextMonster, tribeDonationsDelta } = applyMonsterAttackToState({
+  const { nextMonster, tribeDonationsDelta, killerPointsEarned } = applyMonsterAttackToState({
     rawMonster: mergedPreHitMonster,
     attackerId: params.attackerId,
     attackerName: params.attackerName,
@@ -1256,6 +1256,7 @@ export async function recordTribeMonsterContributionInDb(params: {
     donations: nextPower,
     maxMembers: nextMaxMembers,
     monster: nextMonster,
+    lastAppliedKillerPoints: Math.max(0, Number(killerPointsEarned) || 0),
   };
 }
 

@@ -765,7 +765,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
         );
         const earnedPlayerPts = isCoopKill
           ? accumulatedRoundWeaponPts
-          : TRIBE_MONSTER_SOLO_PLAYER_POINTS;
+          : Math.max(TRIBE_MONSTER_SOLO_PLAYER_POINTS, accumulatedRoundWeaponPts);
 
         setVictoryRewardMode(isCoopKill ? 'coop' : 'solo');
         setVictoryPlayerPoints(earnedPlayerPts);
@@ -2022,7 +2022,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                 >
                   {victoryRewardMode === 'coop'
                     ? `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة (حسب أسلحتك)`
-                    : `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة • حصلت على +${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة`}
+                    : `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة`}
                 </div>
                 <div style={{ fontSize: '19px', fontWeight: '800', color: '#bae6fd' }}>
                   {victoryRewardMode === 'coop'

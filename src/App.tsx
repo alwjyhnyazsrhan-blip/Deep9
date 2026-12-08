@@ -5684,15 +5684,12 @@ export default function App() {
           typeof p.nextHp === 'number' && Number.isFinite(p.nextHp) ? Math.max(0, p.nextHp) : null;
         const nowIso = new Date().toISOString();
 
-        let computedKillMemberPoints: Record<string, number> =
-          p.defeatMemberPoints && typeof p.defeatMemberPoints === 'object'
-            ? (p.defeatMemberPoints as Record<string, number>)
-            : {};
+        let computedRemoteHitDelta = 0;
 
         const applyUpdate = (prevList: any[]) =>
           prevList.map((t) => {
             if (t.id !== activeTribeId) return t;
-            const { nextMonster, tribeDonationsDelta, defeatMemberPoints } = applyMonsterAttackToState({
+            const { nextMonster, tribeDonationsDelta, killerPointsEarned } = applyMonsterAttackToState({
               rawMonster: t.monster,
               attackerId,
               attackerName,
@@ -5705,9 +5702,10 @@ export default function App() {
               isKillOverride: isKill,
               expectedMonsterLevel: monsterLevel,
             });
-            if (isKill && Object.keys(defeatMemberPoints).length > 0 && Object.keys(computedKillMemberPoints).length === 0) {
-              computedKillMemberPoints = defeatMemberPoints;
-            }
+            computedRemoteHitDelta =
+              typeof p.killerPointsEarned === 'number'
+                ? Math.max(0, Number(p.killerPointsEarned) || 0)
+                : killerPointsEarned;
             const adjustedMonster =
               !isKill &&
               broadcastNextHp !== null &&
@@ -5738,15 +5736,21 @@ export default function App() {
         tribesRef.current = applyUpdate(tribesRef.current || []);
         setTribes((prev) => applyUpdate(prev));
 
-        if (isKill && Object.keys(computedKillMemberPoints).length > 0) {
+        const remotePointsForAttacker =
+          typeof p.killerPointsEarned === 'number'
+            ? Math.max(0, Number(p.killerPointsEarned) || 0)
+            : computedRemoteHitDelta;
+        if (attackerId && remotePointsForAttacker > 0) {
           setRealPlayers((prev) =>
             prev.map((pl) => {
               const pId = String(pl.userId || pl.id || '').trim();
-              if (!pId || (myUid && pId === myUid)) return pl;
-              const earned = Math.max(0, Number(computedKillMemberPoints[pId]) || 0);
-              if (earned <= 0) return pl;
+              if (!pId || pId !== attackerId || (myUid && pId === myUid)) return pl;
               const cur = Math.max(0, Number(pl.tribeDonations ?? pl.donations ?? 0) || 0);
-              return { ...pl, tribeDonations: cur + earned, donations: cur + earned };
+              return {
+                ...pl,
+                tribeDonations: cur + remotePointsForAttacker,
+                donations: cur + remotePointsForAttacker,
+              };
             })
           );
         }
@@ -6731,10 +6735,7 @@ export default function App() {
               const killerNameStr = resolveRealUsername(ev.payload?.killerName, ev.attackerName) || 'أحد الأعضاء';
               const rewTribeName = String(ev.payload?.tribeName || 'القبيلة').trim();
               const pointsReward = Math.max(0, Number(ev.payload?.pointsReward) || 0);
-              if (pointsReward > 0) {
-                coopPointsRewardTotal += pointsReward;
-              }
-              const pointsText = pointsReward > 0 ? ` (+${pointsReward.toLocaleString('en-US')} نقطة مساهمة حسب سلاحك)` : '';
+              const pointsText = pointsReward > 0 ? ` (+${pointsReward.toLocaleString('en-US')} نقطة مساهمة حسب أسلحتك)` : '';
               const rewMsg = `🤝 تم القضاء على وحش قبيلة [${rewTribeName}] بمشاركة القبطان @${killerNameStr}! حصلت على مكافأة المشاركة${pointsText}: ${atomicQty} قنبلة الموت الأسود • ${adQty} رسالة التفجير • ${epicQty} مصلح يصلح كل السفن • ${largeQty} مصلح كبير • ${luckQty} حظ!`;
               queueNotification({
                 id: 'tmcr_' + evId,
@@ -13376,7 +13377,7 @@ export default function App() {
             expectedMonsterLevel: monsterLevel,
           });
 
-          // Instant WebSocket broadcast so all online tribe members see HP drop at the exact same moment
+          // Instant WebSocket broadcast so all online tribe members see HP drop and donations at the exact same moment
           void tribeMonsterChannelRef.current?.send({
             type: 'broadcast',
             event: 'monster:damage',
@@ -13393,6 +13394,7 @@ export default function App() {
               isKill,
               isCoopKill,
               tribeDonationsDelta,
+              killerPointsEarned,
               defeatMemberPoints,
               monsterLevel,
               sentAt: Date.now(),
@@ -13486,6 +13488,38 @@ export default function App() {
                 tribesRef.current = mergeTribeUpdate(tribesRef.current || []);
                 setTribes((prev) => mergeTribeUpdate(prev));
 
+                const dbAppliedPoints =
+                  typeof updatedTribe.lastAppliedKillerPoints === 'number'
+                    ? Math.max(0, Number(updatedTribe.lastAppliedKillerPoints) || 0)
+                    : killerPointsEarned;
+
+                if (dbAppliedPoints !== killerPointsEarned) {
+                  const diff = dbAppliedPoints - killerPointsEarned;
+                  setRealPlayers((prev) =>
+                    prev.map((p) => {
+                      const pId = p.userId || p.id;
+                      if (pId === attackerUid) {
+                        const cur = Math.max(0, Number(p.tribeDonations ?? p.donations ?? 0) || 0);
+                        const nextVal = Math.max(0, cur + diff);
+                        return { ...p, tribeDonations: nextVal, donations: nextVal };
+                      }
+                      return p;
+                    })
+                  );
+                }
+
+                if (dbAppliedPoints > 0) {
+                  void runSerializedUserDocOp(attackerUid, () =>
+                    upsertUserDoc(
+                      attackerUid,
+                      {},
+                      { increments: { tribeDonations: dbAppliedPoints, donations: dbAppliedPoints } }
+                    )
+                  ).catch((err) => {
+                    console.error('[Supabase Tribe Monster Contribution Error]:', err);
+                  });
+                }
+
                 if (isKill) {
                   const dbM = updatedTribe.monster ? normalizeTribeMonster(updatedTribe.monster) : nextMonster;
                   const finalDefeatMode = dbM.lastDefeatMode || (isCoopKill ? 'coop' : 'solo');
@@ -13493,39 +13527,6 @@ export default function App() {
                     dbM.lastDefeatMemberPoints && Object.keys(dbM.lastDefeatMemberPoints).length > 0
                       ? dbM.lastDefeatMemberPoints
                       : defeatMemberPoints;
-                  const finalKillerPoints =
-                    typeof finalMemberPoints[attackerUid] === 'number'
-                      ? Math.max(0, Number(finalMemberPoints[attackerUid]) || 0)
-                      : finalDefeatMode === 'solo'
-                        ? TRIBE_MONSTER_SOLO_PLAYER_POINTS
-                        : killerPointsEarned;
-
-                  if (finalKillerPoints !== killerPointsEarned) {
-                    const diff = finalKillerPoints - killerPointsEarned;
-                    setRealPlayers((prev) =>
-                      prev.map((p) => {
-                        const pId = p.userId || p.id;
-                        if (pId === attackerUid) {
-                          const cur = Math.max(0, Number(p.tribeDonations ?? p.donations ?? 0) || 0);
-                          const nextVal = Math.max(0, cur + diff);
-                          return { ...p, tribeDonations: nextVal, donations: nextVal };
-                        }
-                        return p;
-                      })
-                    );
-                  }
-
-                  if (finalKillerPoints > 0) {
-                    void runSerializedUserDocOp(attackerUid, () =>
-                      upsertUserDoc(
-                        attackerUid,
-                        {},
-                        { increments: { tribeDonations: finalKillerPoints, donations: finalKillerPoints } }
-                      )
-                    ).catch((err) => {
-                      console.error('[Supabase Tribe Monster Solo Contribution Error]:', err);
-                    });
-                  }
 
                   if (finalDefeatMode === 'coop') {
                     const participants =
@@ -13542,7 +13543,7 @@ export default function App() {
                     });
                   }
                 }
-              } else if (isKill) {
+              } else {
                 if (killerPointsEarned > 0) {
                   void runSerializedUserDocOp(attackerUid, () =>
                     upsertUserDoc(
@@ -13551,10 +13552,10 @@ export default function App() {
                       { increments: { tribeDonations: killerPointsEarned, donations: killerPointsEarned } }
                     )
                   ).catch((err) => {
-                    console.error('[Supabase Tribe Monster Solo Contribution Error]:', err);
+                    console.error('[Supabase Tribe Monster Contribution Error]:', err);
                   });
                 }
-                if (isCoopKill) {
+                if (isKill && isCoopKill) {
                   dispatchCoopMonsterRewardsToParticipants({
                     tribeId: activeTribeId,
                     tribeName: String(preHitTribe?.name || tribeName || 'القبيلة').trim(),
@@ -13568,28 +13569,26 @@ export default function App() {
             })
             .catch((err) => {
               console.error('[Supabase Tribe Monster Solo Contribution Save Error]:', err);
-              if (isKill) {
-                if (killerPointsEarned > 0) {
-                  void runSerializedUserDocOp(attackerUid, () =>
-                    upsertUserDoc(
-                      attackerUid,
-                      {},
-                      { increments: { tribeDonations: killerPointsEarned, donations: killerPointsEarned } }
-                    )
-                  ).catch((saveErr) => {
-                    console.error('[Supabase Tribe Monster Fallback User Points Error]:', saveErr);
-                  });
-                }
-                if (isCoopKill) {
-                  dispatchCoopMonsterRewardsToParticipants({
-                    tribeId: activeTribeId,
-                    tribeName: String(preHitTribe?.name || tribeName || 'القبيلة').trim(),
-                    monsterLevel,
-                    participantIds: nextMonster.lastDefeatParticipants || [],
-                    killerName: attackerName,
-                    memberPointsMap: defeatMemberPoints,
-                  });
-                }
+              if (killerPointsEarned > 0) {
+                void runSerializedUserDocOp(attackerUid, () =>
+                  upsertUserDoc(
+                    attackerUid,
+                    {},
+                    { increments: { tribeDonations: killerPointsEarned, donations: killerPointsEarned } }
+                  )
+                ).catch((saveErr) => {
+                  console.error('[Supabase Tribe Monster Fallback User Points Error]:', saveErr);
+                });
+              }
+              if (isKill && isCoopKill) {
+                dispatchCoopMonsterRewardsToParticipants({
+                  tribeId: activeTribeId,
+                  tribeName: String(preHitTribe?.name || tribeName || 'القبيلة').trim(),
+                  monsterLevel,
+                  participantIds: nextMonster.lastDefeatParticipants || [],
+                  killerName: attackerName,
+                  memberPointsMap: defeatMemberPoints,
+                });
               }
             });
         }}
