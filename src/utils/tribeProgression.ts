@@ -286,6 +286,8 @@ const normalizeRoundWeaponPointsMap = (raw: any): Record<string, number> => {
   return result;
 };
 
+export const TRIBE_MONSTER_FIXED_MAX_HP = 1_100_000;
+
 export const createTribeMonster = (
   monsterLevel: number = 1,
   defeatsCount: number = 0,
@@ -294,7 +296,7 @@ export const createTribeMonster = (
 ): TribeMonsterState => {
   const safeLvl = Math.max(1, Number(monsterLevel) || 1);
   const template = MONSTER_ROSTER[(safeLvl - 1) % MONSTER_ROSTER.length];
-  const maxHp = 1_100_000;
+  const maxHp = TRIBE_MONSTER_FIXED_MAX_HP;
   return {
     level: safeLvl,
     name: template.name,
@@ -316,13 +318,17 @@ export const normalizeTribeMonster = (rawMonster: any): TribeMonsterState => {
   }
   const lvl = Math.max(1, Number(rawMonster.level) || 1);
   const template = MONSTER_ROSTER[(lvl - 1) % MONSTER_ROSTER.length];
-  const maxHp = Math.max(10_000, Number(rawMonster.maxHp) || 1_100_000);
-  const hp = Math.max(0, Math.min(maxHp, typeof rawMonster.hp === 'number' ? rawMonster.hp : maxHp));
+  const maxHp = TRIBE_MONSTER_FIXED_MAX_HP;
+  const rawHp =
+    typeof rawMonster.hp === 'number' && Number.isFinite(rawMonster.hp)
+      ? rawMonster.hp
+      : maxHp;
+  const hp = Math.max(0, Math.min(maxHp, rawHp));
   return {
     level: lvl,
     name: template.name,
     icon: template.icon,
-    hp: hp === 0 ? maxHp : hp,
+    hp,
     maxHp,
     defeatsCount: Math.max(0, Number(rawMonster.defeatsCount) || 0),
     lastAttackAt: rawMonster.lastAttackAt,
@@ -403,6 +409,8 @@ export const mergeTribeMonsterStates = (baseRaw: any, otherRaw: any): TribeMonst
     const winner = a.level > b.level ? a : b;
     return {
       ...winner,
+      maxHp: TRIBE_MONSTER_FIXED_MAX_HP,
+      hp: Math.min(TRIBE_MONSTER_FIXED_MAX_HP, winner.hp),
       defeatsCount: Math.max(a.defeatsCount, b.defeatsCount),
       contributions: mergedContributions,
       attackLog: mergedLogs,
@@ -430,7 +438,8 @@ export const mergeTribeMonsterStates = (baseRaw: any, otherRaw: any): TribeMonst
 
   return {
     ...newest,
-    hp: Math.min(a.hp, b.hp),
+    maxHp: TRIBE_MONSTER_FIXED_MAX_HP,
+    hp: Math.min(TRIBE_MONSTER_FIXED_MAX_HP, Math.min(a.hp, b.hp)),
     defeatsCount: Math.max(a.defeatsCount, b.defeatsCount),
     attackLog: mergedLogs,
     contributions: mergedContributions,
@@ -499,10 +508,11 @@ export const applyMonsterAttackToState = ({
 
   const alreadyLeveledUp =
     typeof expectedMonsterLevel === 'number' && monster.level > expectedMonsterLevel;
-  const shouldApplyDamage = applyHpDamage && !alreadyLeveledUp;
-  const actualDamage = shouldApplyDamage ? Math.min(monster.hp, Math.max(0, damage)) : Math.max(0, damage);
+  const isAlreadyDead = monster.hp <= 0;
+  const shouldApplyDamage = applyHpDamage && !alreadyLeveledUp && !isAlreadyDead;
+  const actualDamage = shouldApplyDamage ? Math.min(monster.hp, Math.max(0, damage)) : 0;
   const remainingHp = shouldApplyDamage ? Math.max(0, monster.hp - actualDamage) : monster.hp;
-  const isKill = !alreadyLeveledUp && (isKillOverride || (shouldApplyDamage && remainingHp <= 0));
+  const isKill = !alreadyLeveledUp && !isAlreadyDead && (isKillOverride || (shouldApplyDamage && remainingHp <= 0));
 
   const safeAttackerId = String(attackerId || 'captain').trim() || 'captain';
   const prevRoundAttackers = normalizeAttackerIdList(monster.currentRoundAttackerIds);
@@ -555,27 +565,28 @@ export const applyMonsterAttackToState = ({
     },
   };
 
-  let tribeDonationsDelta = awardedHitPoints;
+  let tribeDonationsDelta = 0;
   const defeatMemberPoints: Record<string, number> = {};
-  let killerPointsEarned = awardedHitPoints;
+  let killerPointsEarned = 0;
 
   if (isKill) {
-    tribeDonationsDelta += TRIBE_MONSTER_DEFEAT_TRIBE_BONUS;
+    tribeDonationsDelta = TRIBE_MONSTER_DEFEAT_TRIBE_BONUS;
     if (isCoopKill) {
       for (const participantId of roundAttackerIds) {
         defeatMemberPoints[participantId] = Math.max(0, roundWeaponPoints[participantId] || 0);
       }
+      killerPointsEarned = Math.max(0, roundWeaponPoints[safeAttackerId] || 0);
+      updatedContributions[safeAttackerId] = {
+        ...updatedContributions[safeAttackerId],
+        points: killerPointsEarned,
+      };
     } else {
-      const soloRoundAccumulated = Math.max(0, roundWeaponPoints[safeAttackerId] || 0);
-      const soloTopUp = Math.max(0, TRIBE_MONSTER_SOLO_PLAYER_POINTS - soloRoundAccumulated);
-      if (soloTopUp > 0) {
-        killerPointsEarned += soloTopUp;
-        updatedContributions[safeAttackerId] = {
-          ...updatedContributions[safeAttackerId],
-          points: updatedContributions[safeAttackerId].points + soloTopUp,
-        };
-      }
-      defeatMemberPoints[safeAttackerId] = Math.max(TRIBE_MONSTER_SOLO_PLAYER_POINTS, soloRoundAccumulated);
+      killerPointsEarned = TRIBE_MONSTER_SOLO_PLAYER_POINTS;
+      updatedContributions[safeAttackerId] = {
+        ...updatedContributions[safeAttackerId],
+        points: TRIBE_MONSTER_SOLO_PLAYER_POINTS,
+      };
+      defeatMemberPoints[safeAttackerId] = TRIBE_MONSTER_SOLO_PLAYER_POINTS;
     }
   }
 

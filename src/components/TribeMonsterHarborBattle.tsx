@@ -395,8 +395,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       clearAllTimers();
       const activeShared = sharedMonsterRef.current;
       const activeLevel = activeShared ? activeShared.level : monsterLevel;
-      const nextMaxHp =
-        activeShared && activeShared.maxHp > 0 ? activeShared.maxHp : TRIBE_MONSTER_SOLO_MAX_HP;
+      const nextMaxHp = TRIBE_MONSTER_SOLO_MAX_HP;
       const nextHp =
         activeShared && typeof activeShared.hp === 'number' && activeShared.hp > 0
           ? Math.min(nextMaxHp, activeShared.hp)
@@ -765,7 +764,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
         );
         const earnedPlayerPts = isCoopKill
           ? accumulatedRoundWeaponPts
-          : Math.max(TRIBE_MONSTER_SOLO_PLAYER_POINTS, accumulatedRoundWeaponPts);
+          : TRIBE_MONSTER_SOLO_PLAYER_POINTS;
 
         setVictoryRewardMode(isCoopKill ? 'coop' : 'solo');
         setVictoryPlayerPoints(earnedPlayerPts);
