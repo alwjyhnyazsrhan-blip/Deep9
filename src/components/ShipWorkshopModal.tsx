@@ -466,22 +466,6 @@ export const ShipWorkshopModal: React.FC<ShipWorkshopModalProps> = ({
             </div>
 
           </div>
-
-          {/* Quick emergency gold repair option if no mechanics are available in warehouse */}
-          {hasDamage && smallCount === 0 && mediumCount === 0 && largeCount === 0 && legendaryCount === 0 && (
-            <div className="mt-2 p-3 rounded-xl bg-amber-950/60 border border-amber-500/60 flex items-center justify-between gap-3 text-[13.5px] sm:text-[15.5px] font-bold">
-              <span className="text-amber-200">
-                ⚠️ لا يوجد طواقم صيانة في المستودع؟ يمكنك إجراء صيانة طارئة:
-              </span>
-              <button
-                onClick={() => onRepair(activeShip.id, 'gold')}
-                className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-black text-[13.5px] sm:text-[15.5px] cursor-pointer shadow-md transition-all whitespace-nowrap"
-              >
-                صيانة بالذهب (500 🪙)
-              </button>
-            </div>
-          )}
-
         </div>
       </div>
     </div>
