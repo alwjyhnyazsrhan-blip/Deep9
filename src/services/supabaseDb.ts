@@ -7,6 +7,7 @@ import {
 } from '../supabase';
 import {
   applyMonsterAttackToState,
+  createTribeMonster,
   getTribeLevelFromPower,
   getTribeMaxMembers,
   MonsterAttackWeaponKey,
@@ -676,14 +677,25 @@ export async function removeTribeMemberInDb(tribeId: string, userId: string): Pr
   }
 }
 
-export async function saveTribeMonsterStateToDb(tribeId: string, monster: any): Promise<void> {
+export async function saveTribeMonsterStateToDb(
+  tribeId: string,
+  monster: any,
+  tribeCreatedAt?: string
+): Promise<void> {
   const cleanTid = String(tribeId || '').trim();
   if (!cleanTid || !monster) return;
 
   const norm = normalizeTribeMonster(monster);
+  const nowIso = new Date().toISOString();
+  const cachedPayload: Record<string, any> = {
+    monster: norm,
+    cachedAt: Date.now(),
+    ...(tribeCreatedAt ? { tribeCreatedAt } : {}),
+  };
+
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(`tribe_monster_cache_${cleanTid}`, JSON.stringify(norm));
+      localStorage.setItem(`tribe_monster_cache_${cleanTid}`, JSON.stringify(cachedPayload));
     }
   } catch {
     // Ignore storage errors
@@ -694,21 +706,48 @@ export async function saveTribeMonsterStateToDb(tribeId: string, monster: any): 
       id: `tribe_monster_${cleanTid}`,
       type: 'TRIBE_MONSTER_STATE',
       target_id: cleanTid,
-      data: { monster: norm },
-      created_at: new Date().toISOString(),
+      data: {
+        monster: norm,
+        ...(tribeCreatedAt ? { tribeCreatedAt } : {}),
+      },
+      created_at: nowIso,
     }, { onConflict: 'id' });
   } catch (err) {
     console.error('[Supabase saveTribeMonsterStateToDb Error]:', err);
   }
 }
 
-export function getCachedTribeMonster(tribeId: string): any | null {
+export function getCachedTribeMonster(tribeId: string, tribeCreatedAt?: string): any | null {
   const cleanTid = String(tribeId || '').trim();
   if (!cleanTid) return null;
   try {
     if (typeof localStorage !== 'undefined') {
       const saved = localStorage.getItem(`tribe_monster_cache_${cleanTid}`);
-      if (saved) return JSON.parse(saved);
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      if (!parsed || typeof parsed !== 'object') return null;
+      if (parsed.monster) {
+        if (tribeCreatedAt) {
+          const tribeMs = new Date(tribeCreatedAt).getTime();
+          if (parsed.tribeCreatedAt) {
+            const cacheTribeMs = new Date(parsed.tribeCreatedAt).getTime();
+            if (Number.isFinite(tribeMs) && Number.isFinite(cacheTribeMs) && Math.abs(cacheTribeMs - tribeMs) > 5000) {
+              return null;
+            }
+          } else if (typeof parsed.cachedAt === 'number' && Number.isFinite(tribeMs) && parsed.cachedAt < tribeMs - 5000) {
+            return null;
+          }
+        }
+        return parsed.monster;
+      }
+      // Legacy un-wrapped cache format: ignore for freshly created tribes to prevent stale inheritance
+      if (tribeCreatedAt) {
+        const tribeMs = new Date(tribeCreatedAt).getTime();
+        if (Number.isFinite(tribeMs) && Date.now() - tribeMs < 300_000) {
+          return null;
+        }
+      }
+      return parsed;
     }
   } catch {
     // Ignore storage errors
@@ -716,11 +755,36 @@ export function getCachedTribeMonster(tribeId: string): any | null {
   return null;
 }
 
+function isMonsterEventValidForTribe(
+  eventRow: { data?: any; created_at?: string } | null | undefined,
+  tribeCreatedAt?: string
+): boolean {
+  if (!eventRow?.data?.monster) return false;
+  if (!tribeCreatedAt) return true;
+  const tribeMs = new Date(tribeCreatedAt).getTime();
+  if (!Number.isFinite(tribeMs)) return true;
+
+  const evTribeCreatedAt = eventRow.data?.tribeCreatedAt;
+  if (evTribeCreatedAt) {
+    const evTribeMs = new Date(evTribeCreatedAt).getTime();
+    if (Number.isFinite(evTribeMs) && Math.abs(evTribeMs - tribeMs) > 5000) {
+      return false;
+    }
+  }
+  if (eventRow.created_at) {
+    const evMs = new Date(eventRow.created_at).getTime();
+    if (Number.isFinite(evMs) && evMs < tribeMs - 5000) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export async function listTribes(): Promise<Record<string, any>[]> {
   const [tribesRes, membersRes, monstersRes] = await Promise.all([
     supabase.from('tribes').select('*'),
     supabase.from('tribe_members').select('*'),
-    supabase.from('harbor_events').select('target_id, data').eq('type', 'TRIBE_MONSTER_STATE'),
+    supabase.from('harbor_events').select('target_id, data, created_at').eq('type', 'TRIBE_MONSTER_STATE'),
   ]);
 
   if (tribesRes.error) {
@@ -751,12 +815,12 @@ export async function listTribes(): Promise<Record<string, any>[]> {
     }
   }
 
-  const monsterByTribe = new Map<string, any>();
+  const monsterRowByTribe = new Map<string, any>();
   if (Array.isArray(monstersRes.data)) {
     for (const row of monstersRes.data) {
       const tid = String(row.target_id || '').trim();
       if (tid && row.data?.monster) {
-        monsterByTribe.set(tid, row.data.monster);
+        monsterRowByTribe.set(tid, row);
       }
     }
   }
@@ -769,7 +833,9 @@ export async function listTribes(): Promise<Record<string, any>[]> {
     const members = useLeaderFallback ? fallbackMembers : (membersByTribe.get(tid) || []);
     const parsed = rowToTribe(r, members);
     if (parsed) {
-      const savedM = monsterByTribe.get(tid) || getCachedTribeMonster(tid);
+      const mRow = monsterRowByTribe.get(tid);
+      const validDbMonster = isMonsterEventValidForTribe(mRow, r.created_at) ? mRow.data.monster : null;
+      const savedM = validDbMonster || getCachedTribeMonster(tid, r.created_at);
       if (savedM) {
         parsed.monster = normalizeTribeMonster(savedM);
       }
@@ -805,7 +871,7 @@ export async function getTribeDoc(tribeId: string): Promise<Record<string, any> 
       .eq('tribe_id', toDbIdValue(data.id)),
     supabase
       .from('harbor_events')
-      .select('data')
+      .select('data, created_at')
       .eq('id', `tribe_monster_${cleanTid}`)
       .maybeSingle(),
   ]);
@@ -829,7 +895,10 @@ export async function getTribeDoc(tribeId: string): Promise<Record<string, any> 
 
   const parsed = rowToTribe(data, members);
   if (parsed) {
-    const savedMonster = monsterRes.data?.data?.monster || getCachedTribeMonster(cleanTid);
+    const validDbMonster = isMonsterEventValidForTribe(monsterRes.data, data.created_at)
+      ? monsterRes.data?.data?.monster
+      : null;
+    const savedMonster = validDbMonster || getCachedTribeMonster(cleanTid, data.created_at);
     if (savedMonster) {
       parsed.monster = normalizeTribeMonster(savedMonster);
     }
@@ -915,6 +984,13 @@ export async function createTribeDoc(tribeData: Record<string, any>): Promise<Re
     false
   );
 
+  // Remove user from any previous tribe memberships before creating a new tribe
+  try {
+    await supabase.from('tribe_members').delete().eq('user_id', leaderId);
+  } catch {
+    // Ignore if table missing
+  }
+
   let { data, error } = await supabase
     .from('tribes')
     .insert(row)
@@ -941,6 +1017,29 @@ export async function createTribeDoc(tribeData: Record<string, any>): Promise<Re
     throw new Error('لم يرجع Supabase معرّف القبيلة بعد الإنشاء.');
   }
 
+  // Purge any old monster state, orphan members, old tribe chats, or join/invite events for this tribe ID
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(`tribe_monster_cache_${createdId}`);
+    }
+    await Promise.all([
+      supabase.from('tribe_members').delete().eq('tribe_id', toDbIdValue(createdId)),
+      supabase.from('chats').delete().eq('channel', `tribe_${createdId}`),
+      supabase.from('harbor_events').delete().eq('id', `tribe_monster_${createdId}`),
+      supabase.from('harbor_events').delete().eq('target_id', createdId),
+      supabase.from('harbor_events').delete().filter('data->payload->>tribeId', 'eq', createdId),
+      supabase.from('users').update({ tribe_id: null }).eq('tribe_id', createdId).neq('id', leaderId),
+    ]);
+  } catch {
+    // Ignore cleanup errors
+  }
+
+  const tribeCreatedIso = String(data?.created_at || row.created_at || new Date().toISOString());
+
+  // Initialize pristine level 1 Tribe Monster with 0 points and empty logs
+  const pristineMonster = createTribeMonster(1, 0);
+  await saveTribeMonsterStateToDb(createdId, pristineMonster, tribeCreatedIso);
+
   try {
     await addTribeMemberInDb(createdId, leaderId, 'leader', { skipExistingCheck: true });
   } catch (memberErr) {
@@ -952,18 +1051,24 @@ export async function createTribeDoc(tribeData: Record<string, any>): Promise<Re
     }
   }
 
-  return rowToTribe(data, [leaderId]) || {
+  const freshTribeObj = rowToTribe(data, [leaderId]) || {
     id: createdId,
     name: row.name,
     leaderId,
     leaderName: row.leader_name,
-    level: row.level,
-    power: row.power,
+    level: 1,
+    power: 0,
     maxMembers: row.max_members,
     members: [leaderId],
     membersCount: 1,
-    createdAt: row.created_at,
+    createdAt: tribeCreatedIso,
   };
+
+  freshTribeObj.monster = pristineMonster;
+  freshTribeObj.power = 0;
+  freshTribeObj.donations = 0;
+  freshTribeObj.level = 1;
+  return freshTribeObj;
 }
 
 export async function updateTribeDoc(
@@ -1239,6 +1344,36 @@ export async function deleteTribeDoc(tribeId: string, requesterUserId: string): 
     if (tribeErr.code === '22P02') return;
     handleSupabaseError(tribeErr, OperationType.DELETE, 'tribes');
     throw tribeErr;
+  }
+
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(`tribe_monster_cache_${cleanTid}`);
+    }
+    await Promise.all([
+      supabase.from('chats').delete().eq('channel', `tribe_${cleanTid}`),
+      supabase.from('harbor_events').delete().eq('id', `tribe_monster_${cleanTid}`),
+      supabase.from('harbor_events').delete().eq('target_id', cleanTid),
+      supabase.from('harbor_events').delete().filter('data->payload->>tribeId', 'eq', cleanTid),
+      supabase.from('users').select('id, data').eq('tribe_id', cleanTid).then(async ({ data: staleUsers }) => {
+        if (!Array.isArray(staleUsers) || staleUsers.length === 0) return;
+        await Promise.all(
+          staleUsers.map((u: any) => {
+            const nextJson = u.data && typeof u.data === 'object' ? { ...u.data } : {};
+            nextJson.tribeId = '';
+            nextJson.tribeName = '';
+            nextJson.tribeDonations = 0;
+            nextJson.donations = 0;
+            return supabase
+              .from('users')
+              .update({ tribe_id: null, data: nextJson, updated_at: new Date().toISOString() })
+              .eq('id', u.id);
+          })
+        );
+      }),
+    ]);
+  } catch {
+    // Ignore cleanup errors
   }
 }
 

@@ -943,6 +943,21 @@ export default function App() {
   useEffect(() => {
     tribesRef.current = tribes;
   }, [tribes]);
+  const activeIncomingTribeJoinRequests = useMemo(() => {
+    const cleanTid = String(tribeId || '').trim();
+    if (!cleanTid) return [];
+    return incomingTribeJoinRequests.filter(
+      (req) => String(req?.tribeId || '').trim() === cleanTid
+    );
+  }, [incomingTribeJoinRequests, tribeId]);
+  useEffect(() => {
+    setTribeMonsterAlert((prev) => {
+      if (!prev) return null;
+      const cleanTid = String(tribeId || '').trim();
+      if (!cleanTid || String(prev.tribeId || '').trim() !== cleanTid) return null;
+      return prev;
+    });
+  }, [tribeId]);
   const [showCreateTribeModal, setShowCreateTribeModal] = useState(false);
   const [newTribeName, setNewTribeName] = useState('');
   const [newTribeDesc, setNewTribeDesc] = useState('');
@@ -5565,7 +5580,12 @@ export default function App() {
           const prevMap = new Map((prev || []).map((t) => [t.id, t]));
           return list.map((incoming) => {
             const existing = prevMap.get(incoming.id);
-            if (!existing) return incoming;
+            if (
+              !existing ||
+              (existing.createdAt && incoming.createdAt && String(existing.createdAt) !== String(incoming.createdAt))
+            ) {
+              return incoming;
+            }
             const curM = normalizeTribeMonster(existing.monster);
             const inM = normalizeTribeMonster(incoming.monster);
             const mergedM =
@@ -10151,6 +10171,12 @@ export default function App() {
       setTribes((prev) => [createdTribe, ...prev.filter((t) => String(t.id) !== resolvedId)]);
       setTribeId(resolvedId);
       setTribeName(resolvedName);
+      setTribeMonsterAlert(null);
+      if (resolvedId && lastTribeMonsterByTribeRef.current[resolvedId]) {
+        const nextByTribe = { ...lastTribeMonsterByTribeRef.current };
+        delete nextByTribe[resolvedId];
+        lastTribeMonsterByTribeRef.current = nextByTribe;
+      }
       setRealPlayers((prev) =>
         prev.map((p) =>
           (p.userId || p.id) === realLeaderId
@@ -10158,6 +10184,15 @@ export default function App() {
             : p
         )
       );
+      if (lastDbData.current) {
+        lastDbData.current = {
+          ...lastDbData.current,
+          tribeId: resolvedId,
+          tribeName: resolvedName,
+          tribeDonations: 0,
+          donations: 0,
+        };
+      }
       setShowCreateTribeModal(false);
       setNewTribeName('');
       setNewTribeDesc('');
@@ -10396,12 +10431,15 @@ export default function App() {
     if (!realLeaderId || !req) return;
 
     const nowIso = new Date().toISOString();
-    const targetTribe =
-      tribes.find((t) => t.id === req.tribeId) ||
-      tribes.find((t) => t.id === tribeId || t.leaderId === realLeaderId);
+    const reqTribeId = String(req.tribeId || '').trim();
+    const targetTribe = reqTribeId
+      ? tribes.find((t) => String(t.id) === reqTribeId)
+      : tribes.find((t) => t.id === tribeId && t.leaderId === realLeaderId);
 
     if (!targetTribe?.id) {
-      showToast('❌ تعذر العثور على القبيلة في قاعدة البيانات.', 'error');
+      setIncomingTribeJoinRequests((prev) => prev.filter((r) => r.id !== req.id));
+      deleteHarborEvent(req.id).catch(() => {});
+      showToast('❌ هذه القبيلة لم تعد موجودة (طلب قديم). تم تنظيف الطلب.', 'info');
       return;
     }
 
@@ -15244,7 +15282,7 @@ export default function App() {
           setRealPlayers={setRealPlayers}
           joinTribe={joinTribe}
           donateToTribe={donateToTribe}
-          incomingTribeJoinRequests={incomingTribeJoinRequests}
+          incomingTribeJoinRequests={activeIncomingTribeJoinRequests}
           outgoingTribeJoinRequests={outgoingTribeJoinRequests}
           onApproveTribeJoin={handleApproveTribeJoin}
           onRejectTribeJoin={handleRejectTribeJoin}
@@ -15269,6 +15307,26 @@ export default function App() {
           onMonsterXpEarned={(xpGain) => {
             if (xpGain > 0) {
               setExp((prev) => prev + xpGain);
+            }
+          }}
+          onTribeCreated={(createdTribe, costPaid) => {
+            const createdId = String(createdTribe?.id || '').trim();
+            const createdName = String(createdTribe?.name || '').trim();
+            setTribeMonsterAlert(null);
+            if (createdId && lastTribeMonsterByTribeRef.current[createdId]) {
+              const nextByTribe = { ...lastTribeMonsterByTribeRef.current };
+              delete nextByTribe[createdId];
+              lastTribeMonsterByTribeRef.current = nextByTribe;
+            }
+            if (lastDbData.current) {
+              lastDbData.current = {
+                ...lastDbData.current,
+                gold: Math.max(0, (Number(lastDbData.current.gold) || 0) - Math.max(0, Number(costPaid) || 0)),
+                tribeId: createdId,
+                tribeName: createdName,
+                tribeDonations: 0,
+                donations: 0,
+              };
             }
           }}
           onStartTribeMonsterSoloHarbor={handleStartTribeMonsterSoloHarbor}
@@ -21393,7 +21451,7 @@ export default function App() {
           attackLogs={attackLogs}
           supportGifts={supportGifts}
           onClearLogs={handleClearLogs}
-          tribeJoinRequests={incomingTribeJoinRequests}
+          tribeJoinRequests={activeIncomingTribeJoinRequests}
           onApproveTribeJoin={handleApproveTribeJoin}
           onRejectTribeJoin={handleRejectTribeJoin}
           tribeInvitations={incomingTribeInvitations}

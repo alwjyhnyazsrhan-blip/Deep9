@@ -862,6 +862,7 @@ interface TribeViewProps {
     reason?: string;
   } | null;
   onMonsterXpEarned?: (xp: number) => void;
+  onTribeCreated?: (createdTribe: any, costPaid: number) => void;
 }
 
 type TribeScreenMode = 'menu' | 'create' | 'invitations' | 'manage' | 'donations' | 'levels';
@@ -902,6 +903,7 @@ export default function TribeView({
   onStartTribeMonsterSoloHarbor,
   tribeMonsterCooldown = null,
   onMonsterXpEarned,
+  onTribeCreated,
 }: TribeViewProps) {
   const tribeMonsterPortraitUrl = useMonsterCutoutUrl('/assets/aistudio/IMG-20261205-WA0016_a3267eb3.jpg');
   const hasJoinedTribe = Boolean(tribeId && tribeId.trim().length > 0);
@@ -935,6 +937,18 @@ export default function TribeView({
   useEffect(() => {
     monsterRetaliationHitsRef.current = 0;
     setMyTribeDonations(0);
+    setTribeAnnouncements([]);
+    setInvitedPlayerIds([]);
+    setLastMonsterHitText('');
+    setIsMonsterHitAnimating(false);
+    setStatementDraft('');
+    setEditTribeNameInput('');
+    setIsEditingTribeName(false);
+    setShowManageEmblemPicker(false);
+    setShowJoinInvitesPanel(false);
+    setShowSoloMonsterShipModal(false);
+    setSelectedSoloMonsterShipId('');
+    setTribeMessageInput('');
   }, [tribeId]);
 
   useEffect(() => {
@@ -1091,6 +1105,7 @@ export default function TribeView({
     if (!hasJoinedTribe || !currentTribe?.id || !currentUser?.uid) return 0;
     if (currentTribePower === 0 && currentTribeDonations === 0) return 0;
     const me = realPlayers.find((p) => (p.userId || p.id) === currentUser.uid);
+    if (!me || me.tribeId !== currentTribe.id) return 0;
     return Math.max(0, Number(me?.tribeDonations ?? me?.donations ?? 0) || 0);
   }, [hasJoinedTribe, currentTribe?.id, currentTribePower, currentTribeDonations, realPlayers, currentUser?.uid]);
 
@@ -1147,6 +1162,14 @@ export default function TribeView({
 
   const invitationsCount = incomingTribeInvitations.filter((i) => i.status === 'PENDING').length;
 
+  const currentTribeJoinRequests = useMemo(() => {
+    if (!hasJoinedTribe || !currentTribe?.id) return [];
+    const cleanTid = String(currentTribe.id).trim();
+    return (incomingTribeJoinRequests || []).filter(
+      (req) => String(req?.tribeId || '').trim() === cleanTid
+    );
+  }, [hasJoinedTribe, currentTribe?.id, incomingTribeJoinRequests]);
+
   const isCurrentLeader = useMemo(() => {
     if (!currentTribe) return false;
     const currentUid = String(currentUser?.uid || currentUser?.id || '').trim();
@@ -1166,8 +1189,9 @@ export default function TribeView({
     });
 
     if (matched.length === 0 && currentUser) {
-      const myOwnMonsterPts = currentTribeMonster.contributions?.[currentUser.uid]?.points || 0;
-      const myAmount = Math.max(myTribeDonations, myOwnMonsterPts);
+      const tribeHasAnyPoints = currentTribePower > 0 || currentTribeDonations > 0;
+      const myOwnMonsterPts = tribeHasAnyPoints ? (currentTribeMonster.contributions?.[currentUser.uid]?.points || 0) : 0;
+      const myAmount = tribeHasAnyPoints ? Math.max(myTribeDonations, myOwnMonsterPts) : 0;
       return [
         {
           id: currentUser.uid,
@@ -1184,10 +1208,13 @@ export default function TribeView({
     const mapped = matched.map((p) => {
       const pId = p.userId || p.id;
       const isMe = Boolean(currentUser?.uid && pId === currentUser.uid);
+      const isMemberOfThisTribe = p.tribeId === currentTribe.id;
       const tribeHasAnyPoints = currentTribePower > 0 || currentTribeDonations > 0;
-      const rawDonations = tribeHasAnyPoints ? (Number(p.tribeDonations ?? p.donations ?? 0) || 0) : 0;
-      const memberMonsterPts = currentTribeMonster.contributions?.[pId]?.points || 0;
-      const memberDonations = isMe
+      const rawDonations = tribeHasAnyPoints && isMemberOfThisTribe ? (Number(p.tribeDonations ?? p.donations ?? 0) || 0) : 0;
+      const memberMonsterPts = tribeHasAnyPoints ? (currentTribeMonster.contributions?.[pId]?.points || 0) : 0;
+      const memberDonations = !tribeHasAnyPoints
+        ? 0
+        : isMe
         ? Math.max(rawDonations, myTribeDonations, memberMonsterPts)
         : Math.max(rawDonations, memberMonsterPts);
       const isLeader = Boolean(
@@ -1210,7 +1237,7 @@ export default function TribeView({
       return b.donations - a.donations;
     });
     return mapped;
-  }, [currentTribe, realPlayers, currentUser, username, myTribeDonations, currentTribeMonster.contributions]);
+  }, [currentTribe, realPlayers, currentUser, username, myTribeDonations, currentTribeMonster.contributions, currentTribePower, currentTribeDonations]);
 
   const tribeMonsterMemberBreakdown = useMemo(() => {
     const contribMap = currentTribeMonster.contributions || {};
@@ -1786,6 +1813,19 @@ export default function TribeView({
       setTribeId(resolvedId);
       setTribeName(resolvedName);
       setMyTribeDonations(0);
+      monsterRetaliationHitsRef.current = 0;
+      setTribeAnnouncements([]);
+      setInvitedPlayerIds([]);
+      setLastMonsterHitText('');
+      setIsMonsterHitAnimating(false);
+      setStatementDraft('');
+      setEditTribeNameInput(resolvedName);
+      setIsEditingTribeName(false);
+      setShowManageEmblemPicker(false);
+      setShowJoinInvitesPanel(false);
+      setShowSoloMonsterShipModal(false);
+      setSelectedSoloMonsterShipId('');
+      setTribeMessageInput('');
       if (setRealPlayers) {
         setRealPlayers((prev) =>
           prev.map((p) =>
@@ -1795,6 +1835,7 @@ export default function TribeView({
           )
         );
       }
+      onTribeCreated?.(createdTribe, CREATE_TRIBE_COST);
       setNewTribeNameInput('');
       setNewTribeDescInput('');
       setShowEmblemPicker(false);
@@ -1814,15 +1855,17 @@ export default function TribeView({
       }
 
       void Promise.all([
-        upsertUserDoc(
-          realLeaderId,
-          {
-            tribeId: resolvedId,
-            tribeName: resolvedName,
-            tribeDonations: 0,
-            donations: 0,
-          },
-          { increments: { gold: -CREATE_TRIBE_COST } }
+        runSerializedUserDocOp(realLeaderId, () =>
+          upsertUserDoc(
+            realLeaderId,
+            {
+              tribeId: resolvedId,
+              tribeName: resolvedName,
+              tribeDonations: 0,
+              donations: 0,
+            },
+            { increments: { gold: -CREATE_TRIBE_COST } }
+          )
         ).catch((userErr) => {
           console.error('[Supabase TribeView Create User Error]:', userErr);
           if (showToast) {
@@ -1886,12 +1929,14 @@ export default function TribeView({
       }
 
       void Promise.all([
-        upsertUserDoc(realUserId, {
-          tribeId: '',
-          tribeName: '',
-          tribeDonations: 0,
-          donations: 0,
-        }).catch((userErr) => {
+        runSerializedUserDocOp(realUserId, () =>
+          upsertUserDoc(realUserId, {
+            tribeId: '',
+            tribeName: '',
+            tribeDonations: 0,
+            donations: 0,
+          })
+        ).catch((userErr) => {
           console.error('[Supabase TribeView Delete User Sync Error]:', userErr);
         }),
         listTribes()
@@ -2691,7 +2736,7 @@ export default function TribeView({
                     { id: 'info', label: 'بيانات القبيلة' },
                     { id: 'monster', label: 'وحش القبيلة' },
                     { id: 'members', label: 'الأعضاء' },
-                    { id: 'requests', label: 'قبول الأعضاء', count: incomingTribeJoinRequests.length },
+                    { id: 'requests', label: 'قبول الأعضاء', count: currentTribeJoinRequests.length },
                     { id: 'message', label: 'شات القبيلة' },
                   ] as Array<{ id: TribeManageTab; label: string; count?: number }>
                 ).map((tab) => {
@@ -3037,7 +3082,7 @@ export default function TribeView({
                         }}
                       />
                       قبول الأعضاء
-                      {incomingTribeJoinRequests.length > 0 && (
+                      {currentTribeJoinRequests.length > 0 && (
                         <span
                           style={{
                             position: 'absolute',
@@ -3058,7 +3103,7 @@ export default function TribeView({
                             boxShadow: '0 2px 10px rgba(239, 68, 68, 0.8)',
                           }}
                         >
-                          {incomingTribeJoinRequests.length}
+                          {currentTribeJoinRequests.length}
                         </span>
                       )}
                     </button>
@@ -4405,14 +4450,14 @@ export default function TribeView({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '24px', fontWeight: '900', color: '#fbbf24' }}>
                       <span style={{ fontSize: '26px' }}>📩</span>
-                      <span>طلبات الانضمام بانتظار الموافقة ({incomingTribeJoinRequests.length})</span>
+                      <span>طلبات الانضمام بانتظار الموافقة ({currentTribeJoinRequests.length})</span>
                     </div>
                     <span style={{ fontSize: '18px', color: '#94a3b8', fontWeight: '700' }}>
                       موافقة شيخ القبيلة مطلوبة لاعتماد العضوية
                     </span>
                   </div>
 
-                  {incomingTribeJoinRequests.length === 0 ? (
+                  {currentTribeJoinRequests.length === 0 ? (
                     <div
                       style={{
                         padding: '28px 18px',
@@ -4437,7 +4482,7 @@ export default function TribeView({
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                      {incomingTribeJoinRequests.map((req) => {
+                      {currentTribeJoinRequests.map((req) => {
                         const rawAv = String(req.applicantAvatar || '').trim();
                         const isImg = rawAv.startsWith('http') || rawAv.startsWith('/') || rawAv.startsWith('data:image');
                         return (
