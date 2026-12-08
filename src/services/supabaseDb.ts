@@ -814,10 +814,114 @@ export async function removeTribeMemberInDb(tribeId: string, userId: string): Pr
   }
 }
 
+export interface TribeMonsterLockInfo {
+  raidAt: number;
+  raidLeader?: string;
+  raidId?: string;
+  lockReason?: string;
+}
+
+function isCreatedAtCompatible(stampA?: string, stampB?: string): boolean {
+  if (!stampA || !stampB) return true;
+  const msA = new Date(String(stampA)).getTime();
+  const msB = new Date(String(stampB)).getTime();
+  if (!Number.isFinite(msA) || !Number.isFinite(msB)) return true;
+  return Math.abs(msA - msB) <= 15_000;
+}
+
+function readTribeMonsterLocalCache(tribeId: string): Record<string, any> | null {
+  const cleanTid = String(tribeId || '').trim();
+  if (!cleanTid || typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(`tribe_monster_cache_${cleanTid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function cacheTribeMonsterSnapshot(
+  tribeId: string,
+  monster: any,
+  tribeCreatedAt?: string,
+  lockInfo?: TribeMonsterLockInfo | null
+): void {
+  const cleanTid = String(tribeId || '').trim();
+  if (!cleanTid || typeof localStorage === 'undefined') return;
+  try {
+    const prevParsed = readTribeMonsterLocalCache(cleanTid) || {};
+    const prevCreatedAt = prevParsed.tribeCreatedAt ? String(prevParsed.tribeCreatedAt) : undefined;
+    const resolvedCreatedAt = tribeCreatedAt || prevCreatedAt;
+    const sameInstance = !tribeCreatedAt || !prevCreatedAt || isCreatedAtCompatible(tribeCreatedAt, prevCreatedAt);
+
+    let nextMonster = monster ? normalizeTribeMonster(monster) : (sameInstance && prevParsed.monster ? normalizeTribeMonster(prevParsed.monster) : undefined);
+    if (nextMonster && sameInstance && prevParsed.monster) {
+      nextMonster = mergeTribeMonsterStates(nextMonster, prevParsed.monster);
+    }
+
+    const prevLock = sameInstance && prevParsed.lockInfo && typeof prevParsed.lockInfo === 'object' ? prevParsed.lockInfo : null;
+    const prevLockAt = Number(prevLock?.raidAt || 0) || 0;
+    const nextLockAt = Number(lockInfo?.raidAt || 0) || 0;
+    const mergedLock =
+      nextLockAt > 0 && nextLockAt >= prevLockAt
+        ? {
+            raidAt: nextLockAt,
+            raidLeader: String(lockInfo?.raidLeader || prevLock?.raidLeader || '').trim(),
+            raidId: String(lockInfo?.raidId || prevLock?.raidId || '').trim(),
+            lockReason: String(lockInfo?.lockReason || prevLock?.lockReason || '').trim(),
+          }
+        : prevLock;
+
+    const cachedPayload: Record<string, any> = {
+      ...(nextMonster ? { monster: nextMonster } : {}),
+      ...(mergedLock ? { lockInfo: mergedLock } : {}),
+      cachedAt: Date.now(),
+      ...(resolvedCreatedAt ? { tribeCreatedAt: resolvedCreatedAt } : {}),
+    };
+    localStorage.setItem(`tribe_monster_cache_${cleanTid}`, JSON.stringify(cachedPayload));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function cacheTribeLockSnapshot(
+  tribeId: string,
+  lockInfo: TribeMonsterLockInfo,
+  tribeCreatedAt?: string
+): void {
+  cacheTribeMonsterSnapshot(tribeId, undefined, tribeCreatedAt, lockInfo);
+}
+
+export function getCachedTribeLock(tribeId: string, tribeCreatedAt?: string): TribeMonsterLockInfo | null {
+  const parsed = readTribeMonsterLocalCache(tribeId);
+  if (!parsed || !parsed.lockInfo || typeof parsed.lockInfo !== 'object') return null;
+  if (tribeCreatedAt) {
+    const tribeMs = new Date(tribeCreatedAt).getTime();
+    if (parsed.tribeCreatedAt) {
+      if (!isCreatedAtCompatible(parsed.tribeCreatedAt, tribeCreatedAt)) return null;
+    } else if (typeof parsed.cachedAt === 'number' && Number.isFinite(tribeMs) && parsed.cachedAt < tribeMs - 60_000) {
+      return null;
+    } else {
+      return null;
+    }
+  }
+  const raidAt = Number(parsed.lockInfo.raidAt || 0) || 0;
+  if (raidAt <= 0) return null;
+  return {
+    raidAt,
+    raidLeader: String(parsed.lockInfo.raidLeader || '').trim(),
+    raidId: String(parsed.lockInfo.raidId || '').trim(),
+    lockReason: String(parsed.lockInfo.lockReason || '').trim(),
+  };
+}
+
 export async function saveTribeMonsterStateToDb(
   tribeId: string,
   monster: any,
-  tribeCreatedAt?: string
+  tribeCreatedAt?: string,
+  lockInfo?: TribeMonsterLockInfo | null
 ): Promise<void> {
   const cleanTid = String(tribeId || '').trim();
   if (!cleanTid || !monster) return;
@@ -825,34 +929,12 @@ export async function saveTribeMonsterStateToDb(
   const norm = normalizeTribeMonster(monster);
   const nowIso = new Date().toISOString();
 
-  let resolvedCreatedAt = tribeCreatedAt;
-  if (!resolvedCreatedAt && typeof localStorage !== 'undefined') {
-    try {
-      const prevRaw = localStorage.getItem(`tribe_monster_cache_${cleanTid}`);
-      if (prevRaw) {
-        const prevParsed = JSON.parse(prevRaw);
-        if (prevParsed?.tribeCreatedAt) {
-          resolvedCreatedAt = String(prevParsed.tribeCreatedAt);
-        }
-      }
-    } catch {
-      // Ignore parse errors
-    }
-  }
+  const prevCached = readTribeMonsterLocalCache(cleanTid);
+  const resolvedCreatedAt =
+    tribeCreatedAt || (prevCached?.tribeCreatedAt ? String(prevCached.tribeCreatedAt) : undefined);
 
-  const cachedPayload: Record<string, any> = {
-    monster: norm,
-    cachedAt: Date.now(),
-    ...(resolvedCreatedAt ? { tribeCreatedAt: resolvedCreatedAt } : {}),
-  };
-
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(`tribe_monster_cache_${cleanTid}`, JSON.stringify(cachedPayload));
-    }
-  } catch {
-    // Ignore storage errors
-  }
+  cacheTribeMonsterSnapshot(cleanTid, norm, resolvedCreatedAt, lockInfo);
+  const effectiveLock = lockInfo || getCachedTribeLock(cleanTid, resolvedCreatedAt);
 
   try {
     const { error } = await supabase.from('harbor_events').upsert({
@@ -863,6 +945,7 @@ export async function saveTribeMonsterStateToDb(
         monster: norm,
         updatedAt: nowIso,
         ...(resolvedCreatedAt ? { tribeCreatedAt: resolvedCreatedAt } : {}),
+        ...(effectiveLock && effectiveLock.raidAt > 0 ? { lockInfo: effectiveLock } : {}),
       },
       created_at: nowIso,
     }, { onConflict: 'id' });
@@ -871,6 +954,92 @@ export async function saveTribeMonsterStateToDb(
     }
   } catch (err) {
     console.error('[Supabase saveTribeMonsterStateToDb Error]:', err);
+  }
+}
+
+export function flushTribeStateKeepalive(tribeObj: Record<string, any> | null | undefined): void {
+  if (!tribeObj || !tribeObj.id || typeof fetch !== 'function') return;
+  const cleanTid = String(tribeObj.id).trim();
+  if (!cleanTid) return;
+  try {
+    const nowIso = new Date().toISOString();
+    const createdAt = tribeObj.createdAt ? String(tribeObj.createdAt) : undefined;
+    const normMonster = tribeObj.monster ? normalizeTribeMonster(tribeObj.monster) : undefined;
+    const raidAt = Number(tribeObj.lastTribeMonsterRaidAt || 0) || 0;
+    const lockInfo: TribeMonsterLockInfo | null =
+      raidAt > 0
+        ? {
+            raidAt,
+            raidLeader: String(tribeObj.lastTribeMonsterRaidLeader || '').trim(),
+            raidId: String(tribeObj.activeTribeMonsterRaidId || '').trim(),
+            lockReason: String(tribeObj.lastTribeMonsterLockReason || '').trim(),
+          }
+        : getCachedTribeLock(cleanTid, createdAt);
+
+    if (normMonster) {
+      cacheTribeMonsterSnapshot(cleanTid, normMonster, createdAt, lockInfo);
+    } else if (lockInfo) {
+      cacheTribeLockSnapshot(cleanTid, lockInfo, createdAt);
+    }
+
+    const row = tribeToRow(
+      {
+        ...tribeObj,
+        ...(normMonster ? { monster: normMonster } : {}),
+        ...(lockInfo && lockInfo.raidAt > 0
+          ? {
+              lastTribeMonsterRaidAt: lockInfo.raidAt,
+              lastTribeMonsterRaidLeader: lockInfo.raidLeader || '',
+              activeTribeMonsterRaidId: lockInfo.raidId || '',
+              lastTribeMonsterLockReason: lockInfo.lockReason || '',
+            }
+          : {}),
+        lastUpdated: nowIso,
+      },
+      false
+    );
+    const { id: _id, created_at: _ca, ...patchBody } = row;
+    if (!tribesSupportsDataColumn) delete patchBody.data;
+    if (!tribesSupportsUpdatedAtColumn) delete patchBody.updated_at;
+
+    void fetch(`${SUPABASE_URL}/rest/v1/tribes?id=eq.${encodeURIComponent(cleanTid)}`, {
+      method: 'PATCH',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify(patchBody),
+    }).catch(() => {});
+
+    if (normMonster) {
+      void fetch(`${SUPABASE_URL}/rest/v1/harbor_events?on_conflict=id`, {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body: JSON.stringify({
+          id: `tribe_monster_${cleanTid}`,
+          type: 'TRIBE_MONSTER_STATE',
+          target_id: cleanTid,
+          data: {
+            monster: normMonster,
+            updatedAt: nowIso,
+            ...(createdAt ? { tribeCreatedAt: createdAt } : {}),
+            ...(lockInfo && lockInfo.raidAt > 0 ? { lockInfo } : {}),
+          },
+          created_at: nowIso,
+        }),
+      }).catch(() => {});
+    }
+  } catch {
+    // Ignore unload flush errors
   }
 }
 
@@ -917,7 +1086,7 @@ function isMonsterEventValidForTribe(
   eventRow: { data?: any; created_at?: string } | null | undefined,
   tribeCreatedAt?: string
 ): boolean {
-  if (!eventRow?.data?.monster) return false;
+  if (!eventRow?.data?.monster && !eventRow?.data?.lockInfo) return false;
   if (!tribeCreatedAt) return true;
   const tribeMs = new Date(tribeCreatedAt).getTime();
   if (!Number.isFinite(tribeMs)) return true;
@@ -953,9 +1122,10 @@ function resolveTribeMonsterFromSources(
       ? normalizeTribeMonster(row.monster)
       : null;
 
-  const eventMonsterValid = isMonsterEventValidForTribe(eventRow, createdAt)
-    ? normalizeTribeMonster(eventRow!.data.monster)
-    : null;
+  const eventMonsterValid =
+    eventRow?.data?.monster && isMonsterEventValidForTribe(eventRow, createdAt)
+      ? normalizeTribeMonster(eventRow.data.monster)
+      : null;
 
   const cachedRaw = getCachedTribeMonster(tribeId, createdAt);
   const cachedMonsterValid = cachedRaw ? normalizeTribeMonster(cachedRaw) : null;
@@ -965,6 +1135,66 @@ function resolveTribeMonsterFromSources(
     return createTribeMonster(1, 0);
   }
   return candidates.reduce((acc, cur) => mergeTribeMonsterStates(acc, cur));
+}
+
+function resolveTribeLockFromSources(
+  row: any,
+  eventRow: { data?: any; created_at?: string } | null | undefined,
+  tribeId: string
+): TribeMonsterLockInfo | null {
+  const createdAt = row?.created_at ? String(row.created_at) : undefined;
+  const jsonData = row?.data && typeof row.data === 'object' ? row.data : {};
+  const rowLockAt = Number(jsonData.lastTribeMonsterRaidAt || 0) || 0;
+  const rowLock: TribeMonsterLockInfo | null =
+    rowLockAt > 0
+      ? {
+          raidAt: rowLockAt,
+          raidLeader: String(jsonData.lastTribeMonsterRaidLeader || '').trim(),
+          raidId: String(jsonData.activeTribeMonsterRaidId || '').trim(),
+          lockReason: String(jsonData.lastTribeMonsterLockReason || '').trim(),
+        }
+      : null;
+
+  const evLockRaw = eventRow?.data?.lockInfo;
+  const evLockAt =
+    evLockRaw && typeof evLockRaw === 'object' && isMonsterEventValidForTribe(eventRow, createdAt)
+      ? Number(evLockRaw.raidAt || 0) || 0
+      : 0;
+  const evLock: TribeMonsterLockInfo | null =
+    evLockAt > 0
+      ? {
+          raidAt: evLockAt,
+          raidLeader: String(evLockRaw.raidLeader || '').trim(),
+          raidId: String(evLockRaw.raidId || '').trim(),
+          lockReason: String(evLockRaw.lockReason || '').trim(),
+        }
+      : null;
+
+  const cachedLock = getCachedTribeLock(tribeId, createdAt);
+
+  const candidates = [rowLock, evLock, cachedLock].filter(
+    (c): c is TribeMonsterLockInfo => Boolean(c && c.raidAt > 0)
+  );
+  if (candidates.length === 0) return null;
+  return candidates.reduce((best, cur) => (cur.raidAt > best.raidAt ? cur : best));
+}
+
+function applyResolvedTribeMonsterAndLock(
+  parsed: Record<string, any> | null,
+  row: any,
+  eventRow: { data?: any; created_at?: string } | null | undefined,
+  tribeId: string
+): Record<string, any> | null {
+  if (!parsed) return null;
+  parsed.monster = resolveTribeMonsterFromSources(row, eventRow, tribeId);
+  const resolvedLock = resolveTribeLockFromSources(row, eventRow, tribeId);
+  if (resolvedLock && resolvedLock.raidAt > 0) {
+    parsed.lastTribeMonsterRaidAt = resolvedLock.raidAt;
+    if (resolvedLock.raidLeader) parsed.lastTribeMonsterRaidLeader = resolvedLock.raidLeader;
+    if (resolvedLock.raidId) parsed.activeTribeMonsterRaidId = resolvedLock.raidId;
+    if (resolvedLock.lockReason) parsed.lastTribeMonsterLockReason = resolvedLock.lockReason;
+  }
+  return parsed;
 }
 
 export async function listTribes(): Promise<Record<string, any>[]> {
@@ -1018,9 +1248,13 @@ export async function listTribes(): Promise<Record<string, any>[]> {
     if (!tid) continue;
     const fallbackMembers = r.leader_id ? [String(r.leader_id).trim()] : [];
     const members = useLeaderFallback ? fallbackMembers : (membersByTribe.get(tid) || []);
-    const parsed = rowToTribe(r, members);
+    const parsed = applyResolvedTribeMonsterAndLock(
+      rowToTribe(r, members),
+      r,
+      monsterRowByTribe.get(tid),
+      tid
+    );
     if (parsed) {
-      parsed.monster = resolveTribeMonsterFromSources(r, monsterRowByTribe.get(tid), tid);
       list.push(parsed);
     }
   }
@@ -1075,12 +1309,7 @@ export async function getTribeDoc(tribeId: string): Promise<Record<string, any> 
       .filter(Boolean);
   }
 
-  const parsed = rowToTribe(data, members);
-  if (parsed) {
-    parsed.monster = resolveTribeMonsterFromSources(data, monsterRes.data, cleanTid);
-  }
-
-  return parsed;
+  return applyResolvedTribeMonsterAndLock(rowToTribe(data, members), data, monsterRes.data, cleanTid);
 }
 
 export async function findTribeByName(name: string): Promise<Record<string, any> | null> {
@@ -1133,10 +1362,7 @@ export async function findTribeByName(name: string): Promise<Record<string, any>
   }
 
   const parsed = rowToTribe(row, members);
-  if (parsed && cleanTid) {
-    parsed.monster = resolveTribeMonsterFromSources(row, monsterRes?.data, cleanTid);
-  }
-  return parsed;
+  return cleanTid ? applyResolvedTribeMonsterAndLock(parsed, row, monsterRes?.data, cleanTid) : parsed;
 }
 
 export async function tribeNameExists(name: string): Promise<boolean> {
@@ -1428,10 +1654,28 @@ export async function updateTribeDoc(
       updatePayload.updated_at = nowIso;
     }
 
+    const lockForEvent: TribeMonsterLockInfo | null =
+      Number(updatePayload.data?.lastTribeMonsterRaidAt || existingData.lastTribeMonsterRaidAt || 0) > 0
+        ? {
+            raidAt: Number(updatePayload.data?.lastTribeMonsterRaidAt || existingData.lastTribeMonsterRaidAt || 0),
+            raidLeader: String(updatePayload.data?.lastTribeMonsterRaidLeader || existingData.lastTribeMonsterRaidLeader || '').trim(),
+            raidId: String(updatePayload.data?.activeTribeMonsterRaidId || existingData.activeTribeMonsterRaidId || '').trim(),
+            lockReason: String(updatePayload.data?.lastTribeMonsterLockReason || existingData.lastTribeMonsterLockReason || '').trim(),
+          }
+        : null;
+
+    if (lockForEvent) {
+      cacheTribeLockSnapshot(cleanTid, lockForEvent, existingCreatedAt);
+    }
+
     const { data, error } = await safeUpdateTribeRow(dbId, cleanTid, updatePayload);
 
-    if (patch.monster !== undefined) {
-      await saveTribeMonsterStateToDb(cleanTid, patch.monster, existingCreatedAt);
+    if (patch.monster !== undefined || lockForEvent) {
+      const monsterForEvent =
+        patch.monster !== undefined
+          ? patch.monster
+          : existingData.monster || createTribeMonster(1, 0);
+      await saveTribeMonsterStateToDb(cleanTid, monsterForEvent, existingCreatedAt, lockForEvent);
     }
 
     if (error) {
@@ -1456,8 +1700,7 @@ export async function updateTribeDoc(
   });
 }
 
-export async function recordTribeMonsterContributionInDb(params: {
-  tribeId: string;
+export interface MonsterHitBatchItem {
   attackerId: string;
   attackerName: string;
   attackerAvatar?: string;
@@ -1469,49 +1712,201 @@ export async function recordTribeMonsterContributionInDb(params: {
   isKillOverride?: boolean;
   expectedMonsterLevel?: number;
   rawMonster?: any;
-  tribeDonationsDelta?: number;
+  lockInfo?: TribeMonsterLockInfo | null;
+}
+
+export async function recordTribeMonsterHitsBatchInDb(params: {
+  tribeId: string;
+  hits: MonsterHitBatchItem[];
 }): Promise<Record<string, any> | null> {
   const cleanTid = String(params.tribeId || '').trim();
-  if (!cleanTid) return null;
+  const hits = Array.isArray(params.hits) ? params.hits : [];
+  if (!cleanTid || hits.length === 0) return null;
 
   return runSerializedTribeOp(cleanTid, async () => {
     const dbId = toDbIdValue(cleanTid);
-    const [existingTribe, rawRowRes] = await Promise.all([
-      getTribeDoc(cleanTid),
-      supabase.from('tribes').select('data').eq('id', dbId).maybeSingle(),
-    ]);
+    const [{ data: rawTribeRow, error: tribeErr }, { data: memRows }, { data: monsterEvRow }] =
+      await Promise.all([
+        supabase.from('tribes').select('*').eq('id', dbId).maybeSingle(),
+        supabase.from('tribe_members').select('user_id').eq('tribe_id', dbId),
+        supabase
+          .from('harbor_events')
+          .select('data, created_at')
+          .eq('id', `tribe_monster_${cleanTid}`)
+          .maybeSingle(),
+      ]);
 
-    const mergedPreHitMonster =
-      existingTribe?.monster && params.rawMonster
-        ? mergeTribeMonsterStates(existingTribe.monster, params.rawMonster)
-        : existingTribe?.monster ?? params.rawMonster;
+    if (tribeErr && tribeErr.code !== '22P02') {
+      handleSupabaseError(tribeErr, OperationType.GET, 'tribes');
+    }
 
-    const { nextMonster, tribeDonationsDelta, killerPointsEarned } = applyMonsterAttackToState({
-      rawMonster: mergedPreHitMonster,
-      attackerId: params.attackerId,
-      attackerName: params.attackerName,
-      attackerAvatar: params.attackerAvatar,
-      weaponKey: params.weaponKey,
-      weaponLabel: params.weaponLabel,
-      damage: params.damage,
-      pointsEarned: params.pointsEarned,
-      applyHpDamage: params.applyHpDamage,
-      isKillOverride: params.isKillOverride,
-      expectedMonsterLevel: params.expectedMonsterLevel,
-    });
+    const members = Array.isArray(memRows)
+      ? memRows.map((m: any) => String(m.user_id || '').trim()).filter(Boolean)
+      : rawTribeRow?.leader_id
+      ? [String(rawTribeRow.leader_id).trim()]
+      : [];
 
-    const resolvedTribeBonus = Math.max(0, Number(tribeDonationsDelta) || 0);
-    const nextPower = Math.max(0, (Number(existingTribe?.power) || 0) + resolvedTribeBonus);
+    const existingTribe = rawTribeRow
+      ? rowToTribe(rawTribeRow, members)
+      : null;
+
+    const createdAt = rawTribeRow?.created_at ? String(rawTribeRow.created_at) : undefined;
+    const rowJson = rawTribeRow?.data && typeof rawTribeRow.data === 'object' ? rawTribeRow.data : {};
+    const dbRowMonster =
+      rowJson.monster && isMonsterCreatedAtCompatible(rowJson.monsterCreatedAt, createdAt)
+        ? normalizeTribeMonster(rowJson.monster)
+        : rawTribeRow?.monster
+        ? normalizeTribeMonster(rawTribeRow.monster)
+        : null;
+    const dbEvMonster =
+      monsterEvRow?.data?.monster && isMonsterEventValidForTribe(monsterEvRow, createdAt)
+        ? normalizeTribeMonster(monsterEvRow.data.monster)
+        : null;
+    const dbMonsterCandidates = [dbRowMonster, dbEvMonster].filter(Boolean) as TribeMonsterState[];
+    let workingMonster: TribeMonsterState =
+      dbMonsterCandidates.length > 0
+        ? dbMonsterCandidates.reduce((acc, cur) => mergeTribeMonsterStates(acc, cur))
+        : hits[0]?.rawMonster
+        ? normalizeTribeMonster(hits[0].rawMonster)
+        : createTribeMonster(1, 0);
+
+    // Preserve member ship lock if commitTribeMonsterMemberShipInDb has not landed yet
+    const extraMemberShips: Record<string, string> = {};
+    for (const h of hits) {
+      const mShips = h.rawMonster?.currentRoundMemberShips;
+      if (mShips && typeof mShips === 'object') {
+        for (const [uidKey, shipVal] of Object.entries(mShips)) {
+          if (uidKey && shipVal && !workingMonster.currentRoundMemberShips?.[uidKey]) {
+            extraMemberShips[uidKey] = String(shipVal);
+          }
+        }
+      }
+    }
+    if (Object.keys(extraMemberShips).length > 0) {
+      workingMonster = {
+        ...workingMonster,
+        currentRoundMemberShips: {
+          ...(workingMonster.currentRoundMemberShips || {}),
+          ...extraMemberShips,
+        },
+      };
+    }
+
+    const rowLockAt = Number(rowJson.lastTribeMonsterRaidAt || 0) || 0;
+    const rowDbLock: TribeMonsterLockInfo | null =
+      rowLockAt > 0
+        ? {
+            raidAt: rowLockAt,
+            raidLeader: String(rowJson.lastTribeMonsterRaidLeader || '').trim(),
+            raidId: String(rowJson.activeTribeMonsterRaidId || '').trim(),
+            lockReason: String(rowJson.lastTribeMonsterLockReason || '').trim(),
+          }
+        : null;
+    const evLockRaw = monsterEvRow?.data?.lockInfo;
+    const evLockAt =
+      evLockRaw && typeof evLockRaw === 'object' && isMonsterEventValidForTribe(monsterEvRow, createdAt)
+        ? Number(evLockRaw.raidAt || 0) || 0
+        : 0;
+    const evDbLock: TribeMonsterLockInfo | null =
+      evLockAt > 0
+        ? {
+            raidAt: evLockAt,
+            raidLeader: String(evLockRaw.raidLeader || '').trim(),
+            raidId: String(evLockRaw.raidId || '').trim(),
+            lockReason: String(evLockRaw.lockReason || '').trim(),
+          }
+        : null;
+    const dbLockCandidates = [rowDbLock, evDbLock].filter(
+      (c): c is TribeMonsterLockInfo => Boolean(c && c.raidAt > 0)
+    );
+    const dbExistingLock =
+      dbLockCandidates.length > 0
+        ? dbLockCandidates.reduce((best, cur) => (cur.raidAt > best.raidAt ? cur : best))
+        : null;
+
+    const isDbCurrentlyLocked = Boolean(
+      dbExistingLock &&
+        dbExistingLock.raidAt > 0 &&
+        dbExistingLock.lockReason !== 'solo_defeat' &&
+        Date.now() - dbExistingLock.raidAt < 86_400_000
+    );
+    const batchMatchesDbLock = Boolean(
+      dbExistingLock?.raidId &&
+        hits.some((h) => h.lockInfo?.raidId && h.lockInfo.raidId === dbExistingLock.raidId)
+    );
+
+    if (isDbCurrentlyLocked && !batchMatchesDbLock) {
+      return {
+        ...(existingTribe || {
+          id: cleanTid,
+          name: 'القبيلة',
+          leaderId: hits[0].attackerId,
+          leaderName: hits[0].attackerName,
+          members: [hits[0].attackerId],
+          power: 0,
+          donations: 0,
+          level: 1,
+          maxMembers: getTribeMaxMembers(1),
+        }),
+        monster: workingMonster,
+        lastTribeMonsterRaidAt: dbExistingLock!.raidAt,
+        lastTribeMonsterRaidLeader: dbExistingLock!.raidLeader || '',
+        activeTribeMonsterRaidId: dbExistingLock!.raidId || '',
+        lastTribeMonsterLockReason: dbExistingLock!.lockReason || '',
+        rejectedBecauseLocked: true,
+        lastAppliedKillerPoints: 0,
+      };
+    }
+
+    let totalTribeBonus = 0;
+    let totalKillerPoints = 0;
+    let resolvedLock: TribeMonsterLockInfo | null = dbExistingLock;
+
+    for (const h of hits) {
+      const { nextMonster, tribeDonationsDelta, killerPointsEarned, isKill } = applyMonsterAttackToState({
+        rawMonster: workingMonster,
+        attackerId: h.attackerId,
+        attackerName: h.attackerName,
+        attackerAvatar: h.attackerAvatar,
+        weaponKey: h.weaponKey,
+        weaponLabel: h.weaponLabel,
+        damage: h.damage,
+        pointsEarned: h.pointsEarned,
+        applyHpDamage: h.applyHpDamage,
+        isKillOverride: h.isKillOverride,
+        expectedMonsterLevel: h.expectedMonsterLevel,
+      });
+      workingMonster = nextMonster;
+      totalTribeBonus += Math.max(0, Number(tribeDonationsDelta) || 0);
+      totalKillerPoints += Math.max(0, Number(killerPointsEarned) || 0);
+
+      if (h.lockInfo && h.lockInfo.raidAt > 0) {
+        if (!resolvedLock || h.lockInfo.raidAt >= resolvedLock.raidAt) {
+          resolvedLock = h.lockInfo;
+        }
+      } else if (isKill && (!resolvedLock || resolvedLock.lockReason === 'solo_defeat')) {
+        const lockNow = Date.now();
+        resolvedLock = {
+          raidAt: lockNow,
+          raidLeader: h.attackerName || 'قبطان',
+          raidId: `tribe_lock_solo_victory_${lockNow}_${Math.random().toString(36).slice(2, 6)}`,
+          lockReason: 'solo_victory',
+        };
+      }
+    }
+
+    const nextMonster = normalizeTribeMonster(workingMonster);
+    const nextPower = Math.max(0, (Number(existingTribe?.power) || 0) + totalTribeBonus);
     const nextDonations = Math.max(
       nextPower,
-      (Number(existingTribe?.donations) || Number(existingTribe?.power) || 0) + resolvedTribeBonus
+      (Number(existingTribe?.donations) || Number(existingTribe?.power) || 0) + totalTribeBonus
     );
     const nextLevel = getTribeLevelFromPower(nextPower);
     const nextMaxMembers = getTribeMaxMembers(nextLevel);
     const nowIso = new Date().toISOString();
 
     const prevJsonData =
-      rawRowRes.data?.data && typeof rawRowRes.data.data === 'object' ? { ...rawRowRes.data.data } : {};
+      rawTribeRow?.data && typeof rawTribeRow.data === 'object' ? { ...rawTribeRow.data } : {};
     const nextJsonData: Record<string, any> = {
       ...prevJsonData,
       emblem: String(existingTribe?.emblem || prevJsonData.emblem || '🏴‍☠️').trim() || '🏴‍☠️',
@@ -1521,6 +1916,14 @@ export async function recordTribeMonsterContributionInDb(params: {
       lastUpdated: nowIso,
       monster: nextMonster,
       ...(existingTribe?.createdAt ? { monsterCreatedAt: existingTribe.createdAt } : {}),
+      ...(resolvedLock && resolvedLock.raidAt > 0
+        ? {
+            lastTribeMonsterRaidAt: resolvedLock.raidAt,
+            lastTribeMonsterRaidLeader: resolvedLock.raidLeader || '',
+            activeTribeMonsterRaidId: resolvedLock.raidId || '',
+            lastTribeMonsterLockReason: resolvedLock.lockReason || '',
+          }
+        : {}),
     };
 
     const updateFields: Record<string, any> = {
@@ -1531,14 +1934,18 @@ export async function recordTribeMonsterContributionInDb(params: {
       ...(tribesSupportsUpdatedAtColumn ? { updated_at: nowIso } : {}),
     };
 
-    let { data, error } = await safeUpdateTribeRow(dbId, cleanTid, updateFields);
+    const firstHit = hits[0];
+    let [{ data, error }] = await Promise.all([
+      safeUpdateTribeRow(dbId, cleanTid, updateFields),
+      saveTribeMonsterStateToDb(cleanTid, nextMonster, existingTribe?.createdAt, resolvedLock),
+    ]);
 
     if (!data && !error) {
       const upsertRow: Record<string, any> = {
         id: dbId,
         name: existingTribe?.name || 'القبيلة',
-        leader_id: existingTribe?.leaderId || params.attackerId,
-        leader_name: existingTribe?.leaderName || params.attackerName,
+        leader_id: existingTribe?.leaderId || firstHit.attackerId,
+        leader_name: existingTribe?.leaderName || firstHit.attackerName,
         ...updateFields,
       };
       const upRes = await supabase
@@ -1554,16 +1961,14 @@ export async function recordTribeMonsterContributionInDb(params: {
       handleSupabaseError(error, OperationType.UPDATE, 'tribes');
     }
 
-    await saveTribeMonsterStateToDb(cleanTid, nextMonster, existingTribe?.createdAt);
-
     const parsedReturned = data ? rowToTribe(data, existingTribe?.members) : null;
     const baseTribe: Record<string, any> = parsedReturned ||
       existingTribe || {
         id: cleanTid,
         name: 'القبيلة',
-        leaderId: params.attackerId,
-        leaderName: params.attackerName,
-        members: [params.attackerId],
+        leaderId: firstHit.attackerId,
+        leaderName: firstHit.attackerName,
+        members: [firstHit.attackerId],
       };
     return {
       ...baseTribe,
@@ -1572,8 +1977,53 @@ export async function recordTribeMonsterContributionInDb(params: {
       donations: nextDonations,
       maxMembers: nextMaxMembers,
       monster: nextMonster,
-      lastAppliedKillerPoints: Math.max(0, Number(killerPointsEarned) || 0),
+      ...(resolvedLock && resolvedLock.raidAt > 0
+        ? {
+            lastTribeMonsterRaidAt: resolvedLock.raidAt,
+            lastTribeMonsterRaidLeader: resolvedLock.raidLeader || '',
+            activeTribeMonsterRaidId: resolvedLock.raidId || '',
+            lastTribeMonsterLockReason: resolvedLock.lockReason || '',
+          }
+        : {}),
+      lastAppliedKillerPoints: Math.max(0, Number(totalKillerPoints) || 0),
     };
+  });
+}
+
+export async function recordTribeMonsterContributionInDb(params: {
+  tribeId: string;
+  attackerId: string;
+  attackerName: string;
+  attackerAvatar?: string;
+  weaponKey: MonsterAttackWeaponKey;
+  weaponLabel: string;
+  damage: number;
+  pointsEarned: number;
+  applyHpDamage?: boolean;
+  isKillOverride?: boolean;
+  expectedMonsterLevel?: number;
+  rawMonster?: any;
+  tribeDonationsDelta?: number;
+  lockInfo?: TribeMonsterLockInfo | null;
+}): Promise<Record<string, any> | null> {
+  return recordTribeMonsterHitsBatchInDb({
+    tribeId: params.tribeId,
+    hits: [
+      {
+        attackerId: params.attackerId,
+        attackerName: params.attackerName,
+        attackerAvatar: params.attackerAvatar,
+        weaponKey: params.weaponKey,
+        weaponLabel: params.weaponLabel,
+        damage: params.damage,
+        pointsEarned: params.pointsEarned,
+        applyHpDamage: params.applyHpDamage,
+        isKillOverride: params.isKillOverride,
+        expectedMonsterLevel: params.expectedMonsterLevel,
+        rawMonster: params.rawMonster,
+        lockInfo: params.lockInfo,
+      },
+    ],
   });
 }
 
