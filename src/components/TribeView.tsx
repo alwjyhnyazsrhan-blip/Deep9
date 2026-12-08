@@ -1656,7 +1656,7 @@ export default function TribeView({
     setIsMonsterHitAnimating(true);
     setLastMonsterHitText(
       isKill
-        ? `💀 ضربة قاضية بـ ${weaponLabel}! ضرر -${actualDamage.toLocaleString('en-US')} • +${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة ولك +${killerPointsEarned.toLocaleString('en-US')} نقطة`
+        ? `💀 ضربة قاضية بـ ${weaponLabel}! ضرر -${actualDamage.toLocaleString('en-US')} • +${tribeDonationsDelta.toLocaleString('en-US')} لمساهمة وقوة القبيلة ولك +${killerPointsEarned.toLocaleString('en-US')} نقطة لمساهمتك`
         : `💥 ${weaponLabel} • ضرر -${actualDamage.toLocaleString('en-US')} • نقاط السلاح المسجلة للضربة: +${pointsEarned.toLocaleString('en-US')}`
     );
     window.setTimeout(() => setIsMonsterHitAnimating(false), 550);
@@ -1737,8 +1737,8 @@ export default function TribeView({
       if (isKill) {
         showToast(
           isCoopKill
-            ? `🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء! +${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة ولك +${killerPointsEarned.toLocaleString('en-US')} نقطة حسب أسلحتك!`
-            : `🏆 قضيت على وحش القبيلة منفرداً! +${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة وحصلت على +${killerPointsEarned.toLocaleString('en-US')} نقطة!`,
+            ? `🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء! +${tribeDonationsDelta.toLocaleString('en-US')} لمساهمة وقوة القبيلة ووُزعت النقاط لمساهمة كل عضو!`
+            : `🏆 قضيت على وحش القبيلة منفرداً! +${tribeDonationsDelta.toLocaleString('en-US')} لمساهمة وقوة القبيلة وحصلت على +${killerPointsEarned.toLocaleString('en-US')} نقطة لمساهمتك!`,
           'success'
         );
       } else {
@@ -1768,8 +1768,8 @@ export default function TribeView({
         'وحش القبيلة 🔱',
         isCoopKill ? '🤝' : '🏆',
         isCoopKill
-          ? `🤝 تم القضاء على وحش القبيلة (المستوى ${monster.level}) بمشاركة القبطان @${attackerDisplay} وأعضاء القبيلة! أُضيفت +${tribeDonationsDelta.toLocaleString('en-US')} نقطة لتبرعات القبيلة ووُزعت النقاط على الأعضاء حسب أسلحتهم!`
-          : `🏆 قضى القبطان @${attackerDisplay} على وحش القبيلة (المستوى ${monster.level}) منفرداً! (+${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة و+${killerPointsEarned.toLocaleString('en-US')} نقطة للقبطان)`
+          ? `🤝 تم القضاء على وحش القبيلة (المستوى ${monster.level}) بمشاركة القبطان @${attackerDisplay} وأعضاء القبيلة! أُضيفت +${tribeDonationsDelta.toLocaleString('en-US')} نقطة لمساهمة وقوة القبيلة ووُزعت النقاط على مساهمات الأعضاء حسب أسلحتهم!`
+          : `🏆 قضى القبطان @${attackerDisplay} على وحش القبيلة (المستوى ${monster.level}) منفرداً! (+${tribeDonationsDelta.toLocaleString('en-US')} لمساهمة وقوة القبيلة و+${killerPointsEarned.toLocaleString('en-US')} نقطة لمساهمة القبطان)`
       );
     }
   };
@@ -2415,7 +2415,7 @@ export default function TribeView({
                 {screenMode === 'invitations'
                   ? 'رسائل الدعوة'
                   : screenMode === 'donations'
-                  ? 'تبرعات القبيلة'
+                  ? 'مساهمات وتبرعات القبيلة'
                   : screenMode === 'levels'
                   ? 'مستويات القبيلة'
                   : 'القبيلة'}
@@ -3388,7 +3388,7 @@ export default function TribeView({
                             textShadow: '0 2px 4px rgba(0,0,0,0.9)',
                           }}
                         >
-                          🪙 تبرعات القبيلة: {currentTribeDonations.toLocaleString('en-US')} نقطة
+                          🏆 مساهمة القبيلة: {currentTribeDonations.toLocaleString('en-US')} نقطة
                         </span>
                         <span style={{ fontSize: '21px', fontWeight: '800', color: '#bae6fd' }}>
                           السعة الحالية: {currentTribeMaxMembers} أعضاء {currentTribeLevel < MAX_TRIBE_LEVEL ? `• المستوى القادم (${currentTribeLevel + 1}) يتيح ${getTribeMaxMembers(currentTribeLevel + 1)} أعضاء` : '• وصلت القبيلة للحد الأقصى للمستوى'}
@@ -3460,8 +3460,8 @@ export default function TribeView({
                       }}
                     >
                       <span style={{ color: '#fcd34d' }}>احتساب النقاط:</span>
-                      <span>1- تبرع الذهب 🪙 ← قوة القبيلة</span>
-                      <span>2- هجوم الوحش واللاعبين حسب سلاح كل لاعب ← تبرعات القبيلة فقط</span>
+                      <span>1- تبرع الذهب 🪙 ← قوة القبيلة وتبرعاتها</span>
+                      <span>2- هجوم وحش القبيلة واللاعبين ← مساهمة القبيلة ومساهمتي</span>
                     </div>
                   </div>
 
@@ -3810,7 +3810,7 @@ export default function TribeView({
                       }}
                     >
                       <div style={{ fontSize: '22px', fontWeight: '900', color: '#fde047' }}>
-                        🎁 مكافأة القضاء المنفرد (تنضاف +8,000 لتبرعات القبيلة وتحصل على +1,100 نقطة):
+                        🎁 مكافأة القضاء المنفرد (تنضاف +8,000 لمساهمة وقوة القبيلة وتحصل على +1,100 نقطة لمساهمتك):
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                         {[
@@ -3863,7 +3863,7 @@ export default function TribeView({
                       }}
                     >
                       <div style={{ fontSize: '22px', fontWeight: '900', color: '#86efac' }}>
-                        🤝 مكافأة المشاركة (توزع النقاط لكل عضو حسب سلاحه + 8,000 لتبرعات القبيلة):
+                        🤝 مكافأة المشاركة (توزع النقاط لكل عضو حسب سلاحه + 8,000 لمساهمة وقوة القبيلة):
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                         {[
@@ -4203,7 +4203,7 @@ export default function TribeView({
                       🏆 إجمالي نقاط القبيلة (مجموع مساهمات الأعضاء):
                     </span>
                     <span style={{ fontSize: '24px', fontWeight: '900', color: '#86efac', fontVariantNumeric: 'tabular-nums' }}>
-                      {totalMonsterMembersPoints.toLocaleString('en-US')} نقطة مساهمة • ({currentTribeDonations.toLocaleString('en-US')} إجمالي تبرعات القبيلة)
+                      {totalMonsterMembersPoints.toLocaleString('en-US')} نقطة مساهمة • ({currentTribeDonations.toLocaleString('en-US')} إجمالي مساهمة القبيلة)
                     </span>
                   </div>
                 </div>
@@ -5005,7 +5005,7 @@ export default function TribeView({
                     <div style={{ flex: 1, height: '2px', background: 'linear-gradient(270deg, transparent, #e7b952)' }} />
                   </div>
 
-                  {/* Footer Info Row: تبرعاتي + خروج من التحالف */}
+                  {/* Footer Info Row: مساهمتي + خروج من التحالف */}
                   <div
                     style={{
                       width: '100%',
@@ -5028,7 +5028,7 @@ export default function TribeView({
                         textShadow: '0 2px 5px rgba(0,0,0,0.95)',
                       }}
                     >
-                      <span>تبرعاتي:</span>
+                      <span>مساهمتي:</span>
                       <GoldCoinBadgeIcon />
                       <span>{myTribeDonations.toLocaleString('en-US')}</span>
                     </div>
@@ -5645,7 +5645,7 @@ export default function TribeView({
                   قوة القبيلة الحالية: {currentTribePower.toLocaleString('en-US')} / {currentTribeTarget.toLocaleString('en-US')} (المستوى {currentTribeLevel})
                 </span>
                 <span style={{ fontSize: '22px', fontWeight: '900', color: '#fde047', fontVariantNumeric: 'tabular-nums' }}>
-                  🪙 تبرعات القبيلة: {currentTribeDonations.toLocaleString('en-US')} نقطة
+                  🏆 مساهمة القبيلة: {currentTribeDonations.toLocaleString('en-US')} نقطة
                 </span>
                 <span style={{ fontSize: '22px', fontWeight: '900', color: '#86efac' }}>
                   كل ١ ذهب = +١ نقطة قبيلة
@@ -5719,7 +5719,7 @@ export default function TribeView({
               }}
             >
               <div style={{ fontSize: '24px', fontWeight: '900', color: '#f2d382' }}>
-                المتبرعون في القبيلة ({toArabicDigits(realTribeDonors.length)})
+                المساهمون في القبيلة ({toArabicDigits(realTribeDonors.length)})
               </div>
               {realTribeDonors.slice(0, 10).map((donor, idx) => (
                 <div
