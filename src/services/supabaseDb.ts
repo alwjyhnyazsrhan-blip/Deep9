@@ -1,5 +1,7 @@
 import {
   supabase,
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY,
   OperationType,
   handleSupabaseError,
   extractSupabaseErrorMessage,
@@ -13,6 +15,7 @@ import {
   mergeTribeMonsterStates,
   MonsterAttackWeaponKey,
   normalizeTribeMonster,
+  TribeMonsterState,
 } from '../utils/tribeProgression';
 
 /**
@@ -339,6 +342,28 @@ export async function upsertUserDoc(
   return rowToUserDoc(savedRow) || merged;
 }
 
+export function flushUserDocKeepalive(uid: string, docData: Record<string, any>): void {
+  if (!uid || typeof fetch !== 'function') return;
+  try {
+    const nowIso = new Date().toISOString();
+    const row = userDocToRow(uid, { ...docData, userId: uid, updatedAt: nowIso });
+    const { id: _id, ...patchBody } = row;
+    void fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(uid)}`, {
+      method: 'PATCH',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify(patchBody),
+    }).catch(() => {});
+  } catch {
+    // Ignore unload flush errors
+  }
+}
+
 export async function deleteUserDoc(uid: string): Promise<void> {
   if (!uid) return;
   const { error } = await supabase.from('users').delete().eq('id', uid);
@@ -524,14 +549,93 @@ function toDbIdValue(id: unknown): string | number {
   return clean;
 }
 
+let tribesSupportsDataColumn = true;
+let tribesSupportsUpdatedAtColumn = true;
+const tribeOpQueues = new Map<string, Promise<unknown>>();
+
+function runSerializedTribeOp<T>(tribeId: string, fn: () => Promise<T>): Promise<T> {
+  const cleanTid = String(tribeId || '').trim() || '__global__';
+  const prev = tribeOpQueues.get(cleanTid) || Promise.resolve();
+  const next = prev.catch(() => undefined).then(fn);
+  tribeOpQueues.set(cleanTid, next);
+  void next.finally(() => {
+    if (tribeOpQueues.get(cleanTid) === next) {
+      tribeOpQueues.delete(cleanTid);
+    }
+  });
+  return next;
+}
+
+function isMissingTribeColumnError(err: any, columnName: string): boolean {
+  const code = String(err?.code || '').toUpperCase();
+  const msg = String(err?.message || '').toLowerCase();
+  const col = columnName.toLowerCase();
+  if (code === 'PGRST204' || code === '42703') {
+    return msg.includes(col) || msg.includes('schema cache') || msg.includes('does not exist');
+  }
+  return msg.includes(col) && (msg.includes('schema cache') || msg.includes('does not exist'));
+}
+
+function isMonsterCreatedAtCompatible(monsterCreatedAt: unknown, tribeCreatedAt: unknown): boolean {
+  if (!monsterCreatedAt || !tribeCreatedAt) return true;
+  const mMs = new Date(String(monsterCreatedAt)).getTime();
+  const tMs = new Date(String(tribeCreatedAt)).getTime();
+  if (!Number.isFinite(mMs) || !Number.isFinite(tMs)) return true;
+  return Math.abs(mMs - tMs) <= 15_000;
+}
+
+function extractTribeExtraData(obj: Record<string, any>, fallbackCreatedAt?: string): Record<string, any> {
+  const extra: Record<string, any> = {};
+  if (obj.emblem !== undefined) extra.emblem = String(obj.emblem || '🏴‍☠️').trim() || '🏴‍☠️';
+  if (obj.description !== undefined) extra.description = String(obj.description || '').trim();
+  if (obj.statement !== undefined) extra.statement = String(obj.statement || '').trim();
+  if (obj.donations !== undefined) extra.donations = Math.max(0, Number(obj.donations) || 0);
+  if (obj.lastUpdated !== undefined) extra.lastUpdated = String(obj.lastUpdated);
+  if (obj.lastTribeMonsterRaidAt !== undefined) {
+    extra.lastTribeMonsterRaidAt = Math.max(0, Number(obj.lastTribeMonsterRaidAt) || 0);
+  }
+  if (obj.lastTribeMonsterRaidLeader !== undefined) {
+    extra.lastTribeMonsterRaidLeader = String(obj.lastTribeMonsterRaidLeader || '').trim();
+  }
+  if (obj.activeTribeMonsterRaidId !== undefined) {
+    extra.activeTribeMonsterRaidId = String(obj.activeTribeMonsterRaidId || '').trim();
+  }
+  if (obj.lastTribeMonsterLockReason !== undefined) {
+    extra.lastTribeMonsterLockReason = String(obj.lastTribeMonsterLockReason || '').trim();
+  }
+  if (obj.monster !== undefined && obj.monster !== null) {
+    extra.monster = normalizeTribeMonster(obj.monster);
+    const resolvedCreatedAt = obj.monsterCreatedAt || obj.createdAt || obj.created_at || fallbackCreatedAt;
+    if (resolvedCreatedAt) {
+      extra.monsterCreatedAt = String(resolvedCreatedAt);
+    }
+  } else if (obj.monsterCreatedAt !== undefined) {
+    extra.monsterCreatedAt = String(obj.monsterCreatedAt);
+  }
+  return extra;
+}
+
 export function rowToTribe(row: any, membersFromDb?: string[]): Record<string, any> | null {
   if (!row || row.id === undefined || row.id === null) return null;
   const level = Math.max(1, Number(row.level) || 1);
   const power = Math.max(0, Number(row.power) || 0);
   const maxMembers = Math.max(1, Number(row.max_members) || Math.max(10, level * 5));
   const members = Array.isArray(membersFromDb) ? membersFromDb : [];
+  const jsonData = row.data && typeof row.data === 'object' ? row.data : {};
 
-  return {
+  const createdAt = row.created_at || jsonData.createdAt || new Date().toISOString();
+  const lastUpdated = jsonData.lastUpdated || row.updated_at || createdAt;
+  const emblem = String(jsonData.emblem || row.emblem || '🏴‍☠️').trim() || '🏴‍☠️';
+  const description = String(jsonData.description ?? row.description ?? '').trim();
+  const statement = String(jsonData.statement ?? row.statement ?? '').trim();
+  const donations = Math.max(power, Number(jsonData.donations ?? row.donations ?? power) || 0);
+
+  const rawRowMonster =
+    jsonData.monster && isMonsterCreatedAtCompatible(jsonData.monsterCreatedAt, createdAt)
+      ? jsonData.monster
+      : row.monster || undefined;
+
+  const result: Record<string, any> = {
     id: String(row.id),
     name: String(row.name || '').trim(),
     leaderId: String(row.leader_id || '').trim(),
@@ -541,13 +645,28 @@ export function rowToTribe(row: any, membersFromDb?: string[]): Record<string, a
     maxMembers,
     members,
     membersCount: members.length,
-    createdAt: row.created_at || new Date().toISOString(),
-    lastUpdated: row.created_at || new Date().toISOString(),
-    emblem: '🏴‍☠️',
-    description: String(row.description || '').trim(),
-    donations: power,
-    monster: normalizeTribeMonster(row.monster),
+    createdAt,
+    lastUpdated,
+    emblem,
+    description,
+    statement,
+    donations,
+    monster: normalizeTribeMonster(rawRowMonster),
   };
+
+  const raidAt = Number(jsonData.lastTribeMonsterRaidAt || 0) || 0;
+  if (raidAt > 0) result.lastTribeMonsterRaidAt = raidAt;
+  if (jsonData.lastTribeMonsterRaidLeader) {
+    result.lastTribeMonsterRaidLeader = String(jsonData.lastTribeMonsterRaidLeader).trim();
+  }
+  if (jsonData.activeTribeMonsterRaidId) {
+    result.activeTribeMonsterRaidId = String(jsonData.activeTribeMonsterRaidId).trim();
+  }
+  if (jsonData.lastTribeMonsterLockReason) {
+    result.lastTribeMonsterLockReason = String(jsonData.lastTribeMonsterLockReason).trim();
+  }
+
+  return result;
 }
 
 export function tribeToRow(tribeObj: Record<string, any>, includeId: boolean = false): Record<string, any> {
@@ -555,6 +674,7 @@ export function tribeToRow(tribeObj: Record<string, any>, includeId: boolean = f
   const power = Math.max(0, Number(tribeObj.power) || 0);
   const maxMembers = Math.max(1, Number(tribeObj.maxMembers || tribeObj.max_members) || 10);
   const createdAt = tribeObj.createdAt || tribeObj.created_at || new Date().toISOString();
+  const nowIso = new Date().toISOString();
 
   const row: Record<string, any> = {
     name: String(tribeObj.name || '').trim(),
@@ -565,6 +685,22 @@ export function tribeToRow(tribeObj: Record<string, any>, includeId: boolean = f
     max_members: maxMembers,
     created_at: createdAt,
   };
+
+  if (tribesSupportsDataColumn) {
+    const existingData = tribeObj.data && typeof tribeObj.data === 'object' ? { ...tribeObj.data } : {};
+    row.data = {
+      ...existingData,
+      emblem: String(tribeObj.emblem || existingData.emblem || '🏴‍☠️').trim() || '🏴‍☠️',
+      description: String(tribeObj.description ?? existingData.description ?? '').trim(),
+      statement: String(tribeObj.statement ?? existingData.statement ?? '').trim(),
+      donations: Math.max(power, Number(tribeObj.donations ?? existingData.donations ?? power) || 0),
+      lastUpdated: String(tribeObj.lastUpdated || existingData.lastUpdated || nowIso),
+      ...extractTribeExtraData(tribeObj, createdAt),
+    };
+  }
+  if (tribesSupportsUpdatedAtColumn) {
+    row.updated_at = nowIso;
+  }
 
   if (includeId && tribeObj.id !== undefined && tribeObj.id !== null && String(tribeObj.id).trim() !== '') {
     row.id = toDbIdValue(tribeObj.id);
@@ -688,10 +824,26 @@ export async function saveTribeMonsterStateToDb(
 
   const norm = normalizeTribeMonster(monster);
   const nowIso = new Date().toISOString();
+
+  let resolvedCreatedAt = tribeCreatedAt;
+  if (!resolvedCreatedAt && typeof localStorage !== 'undefined') {
+    try {
+      const prevRaw = localStorage.getItem(`tribe_monster_cache_${cleanTid}`);
+      if (prevRaw) {
+        const prevParsed = JSON.parse(prevRaw);
+        if (prevParsed?.tribeCreatedAt) {
+          resolvedCreatedAt = String(prevParsed.tribeCreatedAt);
+        }
+      }
+    } catch {
+      // Ignore parse errors
+    }
+  }
+
   const cachedPayload: Record<string, any> = {
     monster: norm,
     cachedAt: Date.now(),
-    ...(tribeCreatedAt ? { tribeCreatedAt } : {}),
+    ...(resolvedCreatedAt ? { tribeCreatedAt: resolvedCreatedAt } : {}),
   };
 
   try {
@@ -703,16 +855,20 @@ export async function saveTribeMonsterStateToDb(
   }
 
   try {
-    await supabase.from('harbor_events').upsert({
+    const { error } = await supabase.from('harbor_events').upsert({
       id: `tribe_monster_${cleanTid}`,
       type: 'TRIBE_MONSTER_STATE',
       target_id: cleanTid,
       data: {
         monster: norm,
-        ...(tribeCreatedAt ? { tribeCreatedAt } : {}),
+        updatedAt: nowIso,
+        ...(resolvedCreatedAt ? { tribeCreatedAt: resolvedCreatedAt } : {}),
       },
       created_at: nowIso,
     }, { onConflict: 'id' });
+    if (error) {
+      handleSupabaseError(error, OperationType.WRITE, 'harbor_events');
+    }
   } catch (err) {
     console.error('[Supabase saveTribeMonsterStateToDb Error]:', err);
   }
@@ -732,10 +888,11 @@ export function getCachedTribeMonster(tribeId: string, tribeCreatedAt?: string):
           const tribeMs = new Date(tribeCreatedAt).getTime();
           if (parsed.tribeCreatedAt) {
             const cacheTribeMs = new Date(parsed.tribeCreatedAt).getTime();
-            if (Number.isFinite(tribeMs) && Number.isFinite(cacheTribeMs) && Math.abs(cacheTribeMs - tribeMs) > 5000) {
-              return null;
+            if (Number.isFinite(tribeMs) && Number.isFinite(cacheTribeMs)) {
+              return Math.abs(cacheTribeMs - tribeMs) <= 15_000 ? parsed.monster : null;
             }
-          } else if (typeof parsed.cachedAt === 'number' && Number.isFinite(tribeMs) && parsed.cachedAt < tribeMs - 5000) {
+          }
+          if (typeof parsed.cachedAt === 'number' && Number.isFinite(tribeMs) && parsed.cachedAt < tribeMs - 60_000) {
             return null;
           }
         }
@@ -744,7 +901,7 @@ export function getCachedTribeMonster(tribeId: string, tribeCreatedAt?: string):
       // Legacy un-wrapped cache format: ignore for freshly created tribes to prevent stale inheritance
       if (tribeCreatedAt) {
         const tribeMs = new Date(tribeCreatedAt).getTime();
-        if (Number.isFinite(tribeMs) && Date.now() - tribeMs < 300_000) {
+        if (Number.isFinite(tribeMs) && Date.now() - tribeMs < 86_400_000) {
           return null;
         }
       }
@@ -768,17 +925,46 @@ function isMonsterEventValidForTribe(
   const evTribeCreatedAt = eventRow.data?.tribeCreatedAt;
   if (evTribeCreatedAt) {
     const evTribeMs = new Date(evTribeCreatedAt).getTime();
-    if (Number.isFinite(evTribeMs) && Math.abs(evTribeMs - tribeMs) > 5000) {
-      return false;
+    if (Number.isFinite(evTribeMs)) {
+      // Explicit tribeCreatedAt stamp is authoritative even if client clock differs from server clock
+      return Math.abs(evTribeMs - tribeMs) <= 15_000;
     }
   }
   if (eventRow.created_at) {
     const evMs = new Date(eventRow.created_at).getTime();
-    if (Number.isFinite(evMs) && evMs < tribeMs - 5000) {
+    if (Number.isFinite(evMs) && evMs < tribeMs - 60_000) {
       return false;
     }
   }
   return true;
+}
+
+function resolveTribeMonsterFromSources(
+  row: any,
+  eventRow: { data?: any; created_at?: string } | null | undefined,
+  tribeId: string
+): TribeMonsterState {
+  const createdAt = row?.created_at ? String(row.created_at) : undefined;
+  const jsonData = row?.data && typeof row.data === 'object' ? row.data : {};
+  const rowMonsterValid =
+    jsonData.monster && isMonsterCreatedAtCompatible(jsonData.monsterCreatedAt, createdAt)
+      ? normalizeTribeMonster(jsonData.monster)
+      : row?.monster
+      ? normalizeTribeMonster(row.monster)
+      : null;
+
+  const eventMonsterValid = isMonsterEventValidForTribe(eventRow, createdAt)
+    ? normalizeTribeMonster(eventRow!.data.monster)
+    : null;
+
+  const cachedRaw = getCachedTribeMonster(tribeId, createdAt);
+  const cachedMonsterValid = cachedRaw ? normalizeTribeMonster(cachedRaw) : null;
+
+  const candidates = [rowMonsterValid, eventMonsterValid, cachedMonsterValid].filter(Boolean) as TribeMonsterState[];
+  if (candidates.length === 0) {
+    return createTribeMonster(1, 0);
+  }
+  return candidates.reduce((acc, cur) => mergeTribeMonsterStates(acc, cur));
 }
 
 export async function listTribes(): Promise<Record<string, any>[]> {
@@ -834,12 +1020,7 @@ export async function listTribes(): Promise<Record<string, any>[]> {
     const members = useLeaderFallback ? fallbackMembers : (membersByTribe.get(tid) || []);
     const parsed = rowToTribe(r, members);
     if (parsed) {
-      const mRow = monsterRowByTribe.get(tid);
-      const validDbMonster = isMonsterEventValidForTribe(mRow, r.created_at) ? mRow.data.monster : null;
-      const savedM = validDbMonster || getCachedTribeMonster(tid, r.created_at);
-      if (savedM) {
-        parsed.monster = normalizeTribeMonster(savedM);
-      }
+      parsed.monster = resolveTribeMonsterFromSources(r, monsterRowByTribe.get(tid), tid);
       list.push(parsed);
     }
   }
@@ -896,13 +1077,7 @@ export async function getTribeDoc(tribeId: string): Promise<Record<string, any> 
 
   const parsed = rowToTribe(data, members);
   if (parsed) {
-    const validDbMonster = isMonsterEventValidForTribe(monsterRes.data, data.created_at)
-      ? monsterRes.data?.data?.monster
-      : null;
-    const savedMonster = validDbMonster || getCachedTribeMonster(cleanTid, data.created_at);
-    if (savedMonster) {
-      parsed.monster = normalizeTribeMonster(savedMonster);
-    }
+    parsed.monster = resolveTribeMonsterFromSources(data, monsterRes.data, cleanTid);
   }
 
   return parsed;
@@ -925,10 +1100,20 @@ export async function findTribeByName(name: string): Promise<Record<string, any>
 
   if (!Array.isArray(data) || data.length === 0) return null;
   const row = data[0];
-  const { data: memberRows, error: memErr } = await supabase
-    .from('tribe_members')
-    .select('user_id')
-    .eq('tribe_id', toDbIdValue(row.id));
+  const cleanTid = String(row.id ?? '').trim();
+  const [{ data: memberRows, error: memErr }, monsterRes] = await Promise.all([
+    supabase
+      .from('tribe_members')
+      .select('user_id')
+      .eq('tribe_id', toDbIdValue(row.id)),
+    cleanTid
+      ? supabase
+          .from('harbor_events')
+          .select('data, created_at')
+          .eq('id', `tribe_monster_${cleanTid}`)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null } as any),
+  ]);
 
   let members: string[] = [];
   if (memErr) {
@@ -947,7 +1132,11 @@ export async function findTribeByName(name: string): Promise<Record<string, any>
       .filter(Boolean);
   }
 
-  return rowToTribe(row, members);
+  const parsed = rowToTribe(row, members);
+  if (parsed && cleanTid) {
+    parsed.monster = resolveTribeMonsterFromSources(row, monsterRes?.data, cleanTid);
+  }
+  return parsed;
 }
 
 export async function tribeNameExists(name: string): Promise<boolean> {
@@ -965,6 +1154,63 @@ export async function tribeNameExists(name: string): Promise<boolean> {
   return Array.isArray(data) && data.length > 0;
 }
 
+async function safeUpdateTribeRow(
+  dbId: string | number,
+  cleanTid: string,
+  payload: Record<string, any>
+): Promise<{ data: any; error: any }> {
+  const working = { ...payload };
+  if (!tribesSupportsDataColumn) delete working.data;
+  if (!tribesSupportsUpdatedAtColumn) delete working.updated_at;
+  if (Object.keys(working).length === 0) return { data: null, error: null };
+
+  const attempt = async (idVal: string | number) => {
+    return supabase
+      .from('tribes')
+      .update(working)
+      .eq('id', idVal)
+      .select('*')
+      .maybeSingle();
+  };
+
+  let { data, error } = await attempt(dbId);
+
+  if (!data && !error) {
+    const altId = typeof dbId === 'number' ? String(cleanTid) : Number(cleanTid);
+    if (!isNaN(Number(altId)) || typeof altId === 'string') {
+      const retryAlt = await attempt(altId);
+      data = retryAlt.data;
+      error = retryAlt.error;
+    }
+  }
+
+  if (error && tribesSupportsDataColumn && isMissingTribeColumnError(error, 'data')) {
+    tribesSupportsDataColumn = false;
+    delete working.data;
+    if (Object.keys(working).length > 0) {
+      const retry = await attempt(dbId);
+      data = retry.data;
+      error = retry.error;
+    } else {
+      return { data: null, error: null };
+    }
+  }
+
+  if (error && tribesSupportsUpdatedAtColumn && isMissingTribeColumnError(error, 'updated_at')) {
+    tribesSupportsUpdatedAtColumn = false;
+    delete working.updated_at;
+    if (Object.keys(working).length > 0) {
+      const retry = await attempt(dbId);
+      data = retry.data;
+      error = retry.error;
+    } else {
+      return { data: null, error: null };
+    }
+  }
+
+  return { data, error };
+}
+
 export async function createTribeDoc(tribeData: Record<string, any>): Promise<Record<string, any>> {
   const leaderId = String(tribeData.leaderId || tribeData.leader_id || '').trim();
   if (!leaderId) {
@@ -975,12 +1221,21 @@ export async function createTribeDoc(tribeData: Record<string, any>): Promise<Re
     throw new Error('اسم القبيلة مطلوب.');
   }
 
+  const pristineMonster = createTribeMonster(1, 0);
+  const initialCreatedAt = String(tribeData.createdAt || tribeData.created_at || new Date().toISOString());
+
   const row = tribeToRow(
     {
       ...tribeData,
       name: cleanName,
       leaderId,
       leaderName: String(tribeData.leaderName || tribeData.leader_name || '').trim() || 'قبطان',
+      level: 1,
+      power: 0,
+      donations: 0,
+      createdAt: initialCreatedAt,
+      monster: pristineMonster,
+      monsterCreatedAt: initialCreatedAt,
     },
     false
   );
@@ -992,21 +1247,30 @@ export async function createTribeDoc(tribeData: Record<string, any>): Promise<Re
     // Ignore if table missing
   }
 
-  let { data, error } = await supabase
-    .from('tribes')
-    .insert(row)
-    .select('*')
-    .single();
+  const tryInsert = async (insertRow: Record<string, any>) => {
+    const working = { ...insertRow };
+    if (!tribesSupportsDataColumn) delete working.data;
+    if (!tribesSupportsUpdatedAtColumn) delete working.updated_at;
 
-  if (error && error.code === '23502' && String(error.message || '').toLowerCase().includes('id')) {
-    const retryRes = await supabase
-      .from('tribes')
-      .insert({ ...row, id: Date.now() })
-      .select('*')
-      .single();
-    data = retryRes.data;
-    error = retryRes.error;
-  }
+    let res = await supabase.from('tribes').insert(working).select('*').single();
+
+    if (res.error && tribesSupportsDataColumn && isMissingTribeColumnError(res.error, 'data')) {
+      tribesSupportsDataColumn = false;
+      delete working.data;
+      res = await supabase.from('tribes').insert(working).select('*').single();
+    }
+    if (res.error && tribesSupportsUpdatedAtColumn && isMissingTribeColumnError(res.error, 'updated_at')) {
+      tribesSupportsUpdatedAtColumn = false;
+      delete working.updated_at;
+      res = await supabase.from('tribes').insert(working).select('*').single();
+    }
+    if (res.error && res.error.code === '23502' && String(res.error.message || '').toLowerCase().includes('id')) {
+      res = await supabase.from('tribes').insert({ ...working, id: Date.now() }).select('*').single();
+    }
+    return res;
+  };
+
+  const { data, error } = await tryInsert(row);
 
   if (error) {
     handleSupabaseError(error, OperationType.CREATE, 'tribes');
@@ -1035,10 +1299,16 @@ export async function createTribeDoc(tribeData: Record<string, any>): Promise<Re
     // Ignore cleanup errors
   }
 
-  const tribeCreatedIso = String(data?.created_at || row.created_at || new Date().toISOString());
+  const tribeCreatedIso = String(data?.created_at || row.created_at || initialCreatedAt);
+
+  // Persist monsterCreatedAt matching DB created_at into tribes.data AND harbor_events
+  if (tribesSupportsDataColumn && data?.data && String(data.data.monsterCreatedAt || '') !== tribeCreatedIso) {
+    await safeUpdateTribeRow(toDbIdValue(createdId), createdId, {
+      data: { ...data.data, monsterCreatedAt: tribeCreatedIso },
+    }).catch(() => {});
+  }
 
   // Initialize pristine level 1 Tribe Monster with 0 points and empty logs
-  const pristineMonster = createTribeMonster(1, 0);
   await saveTribeMonsterStateToDb(createdId, pristineMonster, tribeCreatedIso);
 
   try {
@@ -1063,6 +1333,9 @@ export async function createTribeDoc(tribeData: Record<string, any>): Promise<Re
     members: [leaderId],
     membersCount: 1,
     createdAt: tribeCreatedIso,
+    emblem: String(tribeData.emblem || '🏴‍☠️').trim() || '🏴‍☠️',
+    description: String(tribeData.description || '').trim(),
+    statement: '',
   };
 
   freshTribeObj.monster = pristineMonster;
@@ -1080,87 +1353,107 @@ export async function updateTribeDoc(
   const cleanTid = String(tribeId || '').trim();
   if (!cleanTid) return null;
 
-  const updatePayload: Record<string, any> = {};
-  if (patch.name !== undefined) updatePayload.name = String(patch.name).trim();
-  if (patch.leaderId !== undefined || patch.leader_id !== undefined) {
-    updatePayload.leader_id = String(patch.leaderId ?? patch.leader_id ?? '').trim();
-  }
-  if (patch.leaderName !== undefined || patch.leader_name !== undefined) {
-    updatePayload.leader_name = String(patch.leaderName ?? patch.leader_name ?? '').trim();
-  }
-  if (patch.level !== undefined) updatePayload.level = Math.max(1, Number(patch.level) || 1);
-  if (patch.power !== undefined) updatePayload.power = Math.max(0, Number(patch.power) || 0);
-  if (patch.maxMembers !== undefined || patch.max_members !== undefined) {
-    updatePayload.max_members = Math.max(1, Number(patch.maxMembers ?? patch.max_members) || 10);
-  }
-  if (patch.monster !== undefined) {
-    updatePayload.monster = patch.monster;
-    void saveTribeMonsterStateToDb(cleanTid, patch.monster);
-  }
+  return runSerializedTribeOp(cleanTid, async () => {
+    const dbId = toDbIdValue(cleanTid);
+    const { data: existingRow, error: readErr } = await supabase
+      .from('tribes')
+      .select('*')
+      .eq('id', dbId)
+      .maybeSingle();
 
-  let existingMembers: string[] | undefined;
-  if (increments && (typeof increments.power === 'number' || typeof increments.level === 'number')) {
-    const existing = await getTribeDoc(cleanTid);
-    if (existing) {
-      existingMembers = existing.members;
+    if (readErr && readErr.code !== '22P02') {
+      handleSupabaseError(readErr, OperationType.GET, 'tribes');
+    }
+
+    const existingData =
+      existingRow?.data && typeof existingRow.data === 'object' ? { ...existingRow.data } : {};
+    const existingPower = Math.max(0, Number(existingRow?.power) || 0);
+    const existingLevel = Math.max(1, Number(existingRow?.level) || 1);
+    const existingDonations = Math.max(
+      existingPower,
+      Number(existingData.donations ?? existingPower) || 0
+    );
+    const existingCreatedAt = existingRow?.created_at ? String(existingRow.created_at) : undefined;
+
+    const updatePayload: Record<string, any> = {};
+    if (patch.name !== undefined) updatePayload.name = String(patch.name).trim();
+    if (patch.leaderId !== undefined || patch.leader_id !== undefined) {
+      updatePayload.leader_id = String(patch.leaderId ?? patch.leader_id ?? '').trim();
+    }
+    if (patch.leaderName !== undefined || patch.leader_name !== undefined) {
+      updatePayload.leader_name = String(patch.leaderName ?? patch.leader_name ?? '').trim();
+    }
+    if (patch.level !== undefined) updatePayload.level = Math.max(1, Number(patch.level) || 1);
+    if (patch.power !== undefined) updatePayload.power = Math.max(0, Number(patch.power) || 0);
+    if (patch.maxMembers !== undefined || patch.max_members !== undefined) {
+      updatePayload.max_members = Math.max(1, Number(patch.maxMembers ?? patch.max_members) || 10);
+    }
+
+    if (increments) {
       if (typeof increments.power === 'number') {
-        updatePayload.power = Math.max(0, (Number(existing.power) || 0) + increments.power);
+        updatePayload.power = Math.max(0, existingPower + increments.power);
       }
       if (typeof increments.level === 'number') {
-        updatePayload.level = Math.max(1, (Number(existing.level) || 1) + increments.level);
+        updatePayload.level = Math.max(1, existingLevel + increments.level);
       }
     }
-  }
 
-  if (Object.keys(updatePayload).length === 0) {
-    return null;
-  }
-
-  const dbId = toDbIdValue(cleanTid);
-  let { data, error } = await supabase
-    .from('tribes')
-    .update(updatePayload)
-    .eq('id', dbId)
-    .select('*')
-    .maybeSingle();
-
-  if (!data && !error) {
-    const altId = typeof dbId === 'number' ? String(cleanTid) : Number(cleanTid);
-    if (!isNaN(Number(altId)) || typeof altId === 'string') {
-      const retryAlt = await supabase
-        .from('tribes')
-        .update(updatePayload)
-        .eq('id', altId)
-        .select('*')
-        .maybeSingle();
-      data = retryAlt.data;
-      error = retryAlt.error;
+    const dataExtraPatch = extractTribeExtraData(patch, existingCreatedAt);
+    if (increments && typeof increments.donations === 'number') {
+      dataExtraPatch.donations = Math.max(
+        Number(updatePayload.power ?? existingPower) || 0,
+        existingDonations + increments.donations
+      );
+    } else if (patch.power !== undefined || increments?.power !== undefined) {
+      const nextPow = Number(updatePayload.power ?? existingPower) || 0;
+      if (dataExtraPatch.donations === undefined) {
+        dataExtraPatch.donations = Math.max(nextPow, existingDonations + Math.max(0, nextPow - existingPower));
+      }
     }
-  }
 
-  if (error && (error.code === '42703' || String(error.message || '').includes('monster'))) {
-    delete updatePayload.monster;
-    const retryRes = await supabase
-      .from('tribes')
-      .update(updatePayload)
-      .eq('id', dbId)
-      .select('*')
-      .maybeSingle();
-    data = retryRes.data;
-    error = retryRes.error;
-  }
+    const nowIso = new Date().toISOString();
+    if (Object.keys(dataExtraPatch).length > 0 && tribesSupportsDataColumn) {
+      updatePayload.data = {
+        ...existingData,
+        ...dataExtraPatch,
+        lastUpdated: String(dataExtraPatch.lastUpdated || nowIso),
+      };
+    }
 
-  if (error) {
-    if (error.code === 'PGRST116') {
+    if (Object.keys(updatePayload).length === 0) {
+      return existingRow ? rowToTribe(existingRow) : null;
+    }
+
+    if (tribesSupportsUpdatedAtColumn) {
+      updatePayload.updated_at = nowIso;
+    }
+
+    const { data, error } = await safeUpdateTribeRow(dbId, cleanTid, updatePayload);
+
+    if (patch.monster !== undefined) {
+      await saveTribeMonsterStateToDb(cleanTid, patch.monster, existingCreatedAt);
+    }
+
+    if (error) {
+      if (error.code === 'PGRST116') {
+        return null;
+      }
+      handleSupabaseError(error, OperationType.UPDATE, 'tribes');
       return null;
     }
-    handleSupabaseError(error, OperationType.UPDATE, 'tribes');
-    return null;
-  }
 
-  if (!data) return null;
+    if (!data) return null;
 
-  return rowToTribe(data, existingMembers) || null;
+    const { data: memRows } = await supabase
+      .from('tribe_members')
+      .select('user_id')
+      .eq('tribe_id', toDbIdValue(data.id));
+    const members = Array.isArray(memRows)
+      ? memRows.map((m: any) => String(m.user_id || '').trim()).filter(Boolean)
+      : undefined;
+
+    return rowToTribe(data, members) || null;
+  });
 }
 
 export async function recordTribeMonsterContributionInDb(params: {
@@ -1178,86 +1471,110 @@ export async function recordTribeMonsterContributionInDb(params: {
   rawMonster?: any;
   tribeDonationsDelta?: number;
 }): Promise<Record<string, any> | null> {
-  const { tribeId } = params;
-  if (!tribeId) return null;
+  const cleanTid = String(params.tribeId || '').trim();
+  if (!cleanTid) return null;
 
-  const existing: any = await getTribeDoc(tribeId);
-  const mergedPreHitMonster =
-    existing?.monster && params.rawMonster
-      ? mergeTribeMonsterStates(existing.monster, params.rawMonster)
-      : existing?.monster ?? params.rawMonster;
+  return runSerializedTribeOp(cleanTid, async () => {
+    const dbId = toDbIdValue(cleanTid);
+    const [existingTribe, rawRowRes] = await Promise.all([
+      getTribeDoc(cleanTid),
+      supabase.from('tribes').select('data').eq('id', dbId).maybeSingle(),
+    ]);
 
-  const { nextMonster, tribeDonationsDelta, killerPointsEarned } = applyMonsterAttackToState({
-    rawMonster: mergedPreHitMonster,
-    attackerId: params.attackerId,
-    attackerName: params.attackerName,
-    attackerAvatar: params.attackerAvatar,
-    weaponKey: params.weaponKey,
-    weaponLabel: params.weaponLabel,
-    damage: params.damage,
-    pointsEarned: params.pointsEarned,
-    applyHpDamage: params.applyHpDamage,
-    isKillOverride: params.isKillOverride,
-    expectedMonsterLevel: params.expectedMonsterLevel,
+    const mergedPreHitMonster =
+      existingTribe?.monster && params.rawMonster
+        ? mergeTribeMonsterStates(existingTribe.monster, params.rawMonster)
+        : existingTribe?.monster ?? params.rawMonster;
+
+    const { nextMonster, tribeDonationsDelta, killerPointsEarned } = applyMonsterAttackToState({
+      rawMonster: mergedPreHitMonster,
+      attackerId: params.attackerId,
+      attackerName: params.attackerName,
+      attackerAvatar: params.attackerAvatar,
+      weaponKey: params.weaponKey,
+      weaponLabel: params.weaponLabel,
+      damage: params.damage,
+      pointsEarned: params.pointsEarned,
+      applyHpDamage: params.applyHpDamage,
+      isKillOverride: params.isKillOverride,
+      expectedMonsterLevel: params.expectedMonsterLevel,
+    });
+
+    const resolvedTribeBonus = Math.max(0, Number(tribeDonationsDelta) || 0);
+    const nextPower = Math.max(0, (Number(existingTribe?.power) || 0) + resolvedTribeBonus);
+    const nextDonations = Math.max(
+      nextPower,
+      (Number(existingTribe?.donations) || Number(existingTribe?.power) || 0) + resolvedTribeBonus
+    );
+    const nextLevel = getTribeLevelFromPower(nextPower);
+    const nextMaxMembers = getTribeMaxMembers(nextLevel);
+    const nowIso = new Date().toISOString();
+
+    const prevJsonData =
+      rawRowRes.data?.data && typeof rawRowRes.data.data === 'object' ? { ...rawRowRes.data.data } : {};
+    const nextJsonData: Record<string, any> = {
+      ...prevJsonData,
+      emblem: String(existingTribe?.emblem || prevJsonData.emblem || '🏴‍☠️').trim() || '🏴‍☠️',
+      description: String(existingTribe?.description ?? prevJsonData.description ?? '').trim(),
+      statement: String(existingTribe?.statement ?? prevJsonData.statement ?? '').trim(),
+      donations: nextDonations,
+      lastUpdated: nowIso,
+      monster: nextMonster,
+      ...(existingTribe?.createdAt ? { monsterCreatedAt: existingTribe.createdAt } : {}),
+    };
+
+    const updateFields: Record<string, any> = {
+      level: nextLevel,
+      power: nextPower,
+      max_members: nextMaxMembers,
+      ...(tribesSupportsDataColumn ? { data: nextJsonData } : {}),
+      ...(tribesSupportsUpdatedAtColumn ? { updated_at: nowIso } : {}),
+    };
+
+    let { data, error } = await safeUpdateTribeRow(dbId, cleanTid, updateFields);
+
+    if (!data && !error) {
+      const upsertRow: Record<string, any> = {
+        id: dbId,
+        name: existingTribe?.name || 'القبيلة',
+        leader_id: existingTribe?.leaderId || params.attackerId,
+        leader_name: existingTribe?.leaderName || params.attackerName,
+        ...updateFields,
+      };
+      const upRes = await supabase
+        .from('tribes')
+        .upsert(upsertRow, { onConflict: 'id' })
+        .select('*')
+        .maybeSingle();
+      data = upRes.data;
+      error = upRes.error;
+    }
+
+    if (error && error.code !== 'PGRST116') {
+      handleSupabaseError(error, OperationType.UPDATE, 'tribes');
+    }
+
+    await saveTribeMonsterStateToDb(cleanTid, nextMonster, existingTribe?.createdAt);
+
+    const parsedReturned = data ? rowToTribe(data, existingTribe?.members) : null;
+    const baseTribe: Record<string, any> = parsedReturned ||
+      existingTribe || {
+        id: cleanTid,
+        name: 'القبيلة',
+        leaderId: params.attackerId,
+        leaderName: params.attackerName,
+        members: [params.attackerId],
+      };
+    return {
+      ...baseTribe,
+      level: nextLevel,
+      power: nextPower,
+      donations: nextDonations,
+      maxMembers: nextMaxMembers,
+      monster: nextMonster,
+      lastAppliedKillerPoints: Math.max(0, Number(killerPointsEarned) || 0),
+    };
   });
-
-  const resolvedTribeBonus = Math.max(0, Number(tribeDonationsDelta) || 0);
-
-  const nextPower = Math.max(0, (Number(existing?.power) || 0) + resolvedTribeBonus);
-  const nextLevel = getTribeLevelFromPower(nextPower);
-  const nextMaxMembers = getTribeMaxMembers(nextLevel);
-
-  const dbId = toDbIdValue(tribeId);
-  const rowToUpsert: Record<string, any> = {
-    id: dbId,
-    name: existing?.name || 'القبيلة',
-    leader_id: existing?.leaderId || params.attackerId,
-    leader_name: existing?.leaderName || params.attackerName,
-    level: nextLevel,
-    power: nextPower,
-    max_members: nextMaxMembers,
-    monster: nextMonster,
-  };
-
-  let { data, error } = await supabase
-    .from('tribes')
-    .upsert(rowToUpsert, { onConflict: 'id' })
-    .select('*')
-    .maybeSingle();
-
-  if (error && (error.code === '42703' || String(error.message || '').includes('monster'))) {
-    delete rowToUpsert.monster;
-    const retry = await supabase
-      .from('tribes')
-      .upsert(rowToUpsert, { onConflict: 'id' })
-      .select('*')
-      .maybeSingle();
-    data = retry.data;
-    error = retry.error;
-  }
-
-  if (error && error.code !== 'PGRST116') {
-    handleSupabaseError(error, OperationType.UPDATE, 'tribes');
-  }
-
-  await saveTribeMonsterStateToDb(tribeId, nextMonster, existing?.createdAt);
-
-  const parsedReturned = data ? rowToTribe(data, existing?.members) : null;
-  return {
-    ...(parsedReturned || existing || {
-      id: tribeId,
-      name: rowToUpsert.name,
-      leaderId: rowToUpsert.leader_id,
-      leaderName: rowToUpsert.leader_name,
-      members: existing?.members || [params.attackerId],
-    }),
-    level: nextLevel,
-    power: nextPower,
-    donations: nextPower,
-    maxMembers: nextMaxMembers,
-    monster: nextMonster,
-    lastAppliedKillerPoints: Math.max(0, Number(killerPointsEarned) || 0),
-  };
 }
 
 export async function commitTribeMonsterMemberShipInDb(params: {
@@ -1266,36 +1583,57 @@ export async function commitTribeMonsterMemberShipInDb(params: {
   shipId: string;
   expectedMonsterLevel?: number;
 }): Promise<Record<string, any> | null> {
-  const tribeId = String(params.tribeId || '').trim();
+  const cleanTid = String(params.tribeId || '').trim();
   const memberId = String(params.memberId || '').trim();
   const shipId = String(params.shipId || '').trim();
-  if (!tribeId || !memberId || !shipId) return null;
+  if (!cleanTid || !memberId || !shipId) return null;
 
-  const existing = await getTribeDoc(tribeId);
-  if (!existing) return null;
+  return runSerializedTribeOp(cleanTid, async () => {
+    const dbId = toDbIdValue(cleanTid);
+    const [existing, rawRowRes] = await Promise.all([
+      getTribeDoc(cleanTid),
+      supabase.from('tribes').select('data').eq('id', dbId).maybeSingle(),
+    ]);
+    if (!existing) return null;
 
-  const monster = normalizeTribeMonster(existing.monster);
-  if (typeof params.expectedMonsterLevel === 'number' && monster.level > params.expectedMonsterLevel) {
-    return existing;
-  }
+    const monster = normalizeTribeMonster(existing.monster);
+    if (typeof params.expectedMonsterLevel === 'number' && monster.level > params.expectedMonsterLevel) {
+      return existing;
+    }
 
-  const currentMap = { ...(monster.currentRoundMemberShips || {}) };
-  if (currentMap[memberId]) {
-    return existing;
-  }
+    const currentMap = { ...(monster.currentRoundMemberShips || {}) };
+    if (currentMap[memberId]) {
+      return existing;
+    }
 
-  currentMap[memberId] = shipId;
-  const nextMonster = {
-    ...monster,
-    currentRoundMemberShips: currentMap,
-  };
+    currentMap[memberId] = shipId;
+    const nextMonster: TribeMonsterState = {
+      ...monster,
+      currentRoundMemberShips: currentMap,
+    };
 
-  await saveTribeMonsterStateToDb(tribeId, nextMonster);
+    const nowIso = new Date().toISOString();
+    if (tribesSupportsDataColumn) {
+      const prevJsonData =
+        rawRowRes.data?.data && typeof rawRowRes.data.data === 'object' ? { ...rawRowRes.data.data } : {};
+      await safeUpdateTribeRow(dbId, cleanTid, {
+        data: {
+          ...prevJsonData,
+          lastUpdated: nowIso,
+          monster: nextMonster,
+          ...(existing.createdAt ? { monsterCreatedAt: existing.createdAt } : {}),
+        },
+        ...(tribesSupportsUpdatedAtColumn ? { updated_at: nowIso } : {}),
+      });
+    }
 
-  return {
-    ...existing,
-    monster: nextMonster,
-  };
+    await saveTribeMonsterStateToDb(cleanTid, nextMonster, existing.createdAt);
+
+    return {
+      ...existing,
+      monster: nextMonster,
+    };
+  });
 }
 
 export async function deleteTribeDoc(tribeId: string, requesterUserId: string): Promise<void> {
@@ -1389,6 +1727,7 @@ export function subscribeToTribes(
 ): () => void {
   let isMounted = true;
   let hadDisconnect = false;
+  let emitTimer: ReturnType<typeof setTimeout> | null = null;
 
   const emitList = async () => {
     try {
@@ -1400,17 +1739,32 @@ export function subscribeToTribes(
     }
   };
 
+  const scheduleEmit = () => {
+    if (!isMounted) return;
+    if (emitTimer) clearTimeout(emitTimer);
+    emitTimer = setTimeout(() => {
+      emitTimer = null;
+      void emitList();
+    }, 60);
+  };
+
   void emitList();
 
   const channel = supabase
     .channel(`public-tribes-feed-${Math.random().toString(36).slice(2, 8)}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'tribes' }, () => {
-      if (!isMounted) return;
-      void emitList();
+      scheduleEmit();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'tribe_members' }, () => {
-      if (!isMounted) return;
-      void emitList();
+      scheduleEmit();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'harbor_events' }, (payload) => {
+      const row = (payload.new || payload.old) as any;
+      const rowType = String(row?.type || '');
+      const rowId = String(row?.id || '');
+      if (rowType === 'TRIBE_MONSTER_STATE' || rowId.startsWith('tribe_monster_')) {
+        scheduleEmit();
+      }
     })
     .subscribe((status, err) => {
       if (!isMounted) return;
@@ -1432,6 +1786,10 @@ export function subscribeToTribes(
 
   return () => {
     isMounted = false;
+    if (emitTimer) {
+      clearTimeout(emitTimer);
+      emitTimer = null;
+    }
     supabase.removeChannel(channel);
   };
 }

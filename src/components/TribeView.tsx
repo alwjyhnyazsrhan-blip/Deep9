@@ -1042,6 +1042,8 @@ export default function TribeView({
   useEffect(() => {
     if (!hasJoinedTribe && (screenMode === 'manage' || screenMode === 'donations' || screenMode === 'levels')) {
       setScreenMode('menu');
+    } else if (hasJoinedTribe && screenMode === 'menu') {
+      setScreenMode('manage');
     }
   }, [hasJoinedTribe, screenMode]);
 
@@ -1479,15 +1481,30 @@ export default function TribeView({
       );
     }
 
+    if (currentUser?.uid && setRealPlayers) {
+      const uid = currentUser.uid;
+      setRealPlayers((prev) =>
+        prev.map((p) => {
+          if ((p.userId || p.id) !== uid) return p;
+          const cur = Math.max(0, Number(p.tribeDonations ?? p.donations ?? 0) || 0);
+          return { ...p, tribeDonations: cur + 50, donations: cur + 50 };
+        })
+      );
+    }
+
     const syncOps: Promise<any>[] = [];
     if (currentUser?.uid) {
+      const uid = currentUser.uid;
       syncOps.push(
-        upsertUserDoc(currentUser.uid, {}, {
-          increments: {
-            gold: -50,
-            tribeDonations: 50,
-          },
-        }).catch((err) => {
+        runSerializedUserDocOp(uid, () =>
+          upsertUserDoc(uid, {}, {
+            increments: {
+              gold: -50,
+              tribeDonations: 50,
+              donations: 50,
+            },
+          })
+        ).catch((err) => {
           console.error('[Supabase TribeView Donate User Error]:', err);
         })
       );
@@ -1806,6 +1823,8 @@ export default function TribeView({
 
       const newTribe = {
         name: trimmedName.slice(0, 50),
+        description: newTribeDescInput.trim(),
+        emblem: newTribeEmblemInput || '🏴‍☠️',
         leaderId: realLeaderId,
         leaderName: realLeaderName,
         level: 1,
@@ -1867,7 +1886,7 @@ export default function TribeView({
         );
       }
 
-      void Promise.all([
+      await Promise.all([
         runSerializedUserDocOp(realLeaderId, () =>
           upsertUserDoc(
             realLeaderId,
@@ -1941,7 +1960,7 @@ export default function TribeView({
         showToast(`🗑️ تم حذف قبيلة [${deletedName}] نهائياً من قاعدة البيانات.`, 'info');
       }
 
-      void Promise.all([
+      await Promise.all([
         runSerializedUserDocOp(realUserId, () =>
           upsertUserDoc(realUserId, {
             tribeId: '',
@@ -2068,8 +2087,10 @@ export default function TribeView({
         }
         setScreenMode('menu');
         if (showToast) showToast(`تمت مغادرة قبيلة [${targetTribe.name}].`, 'info');
-        void Promise.all([
-          upsertUserDoc(realUserId, { tribeId: '', tribeName: '', tribeDonations: 0, donations: 0 }).catch(() => {}),
+        await Promise.all([
+          runSerializedUserDocOp(realUserId, () =>
+            upsertUserDoc(realUserId, { tribeId: '', tribeName: '', tribeDonations: 0, donations: 0 })
+          ).catch(() => {}),
           listTribes().then((fresh) => setTribes?.(fresh)).catch(() => {}),
         ]);
       } else {
@@ -2102,8 +2123,10 @@ export default function TribeView({
         setManageTab('info');
         setScreenMode('manage');
         if (showToast) showToast(`🎉 تهانينا! انضممت بنجاح إلى قبيلة [${targetTribe.name}].`, 'success');
-        void Promise.all([
-          upsertUserDoc(realUserId, { tribeId: targetTribe.id, tribeName: targetTribe.name, tribeDonations: 0, donations: 0 }).catch(() => {}),
+        await Promise.all([
+          runSerializedUserDocOp(realUserId, () =>
+            upsertUserDoc(realUserId, { tribeId: targetTribe.id, tribeName: targetTribe.name, tribeDonations: 0, donations: 0 })
+          ).catch(() => {}),
           listTribes().then((fresh) => setTribes?.(fresh)).catch(() => {}),
         ]);
       }

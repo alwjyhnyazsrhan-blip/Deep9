@@ -6,6 +6,7 @@ import {
   findUsersByEmail,
   findUsersByUsername,
   upsertUserDoc,
+  flushUserDocKeepalive,
   deleteUserDoc,
   subscribeToUserDoc,
   subscribeToAllUsers,
@@ -4352,7 +4353,7 @@ export default function App() {
     
     // JSON stringify comparison for structured objects/arrays, normalizing undefined/null to defaults
     const arrayKeys = ['ships', 'crew', 'quests', 'battleReports', 'attackLogs', 'supportGifts', 'friends', 'friendRequests'];
-    const objectKeys = ['fishInventory', 'discoveredFish', 'weapons', 'crewServices', 'crewInventory', 'crewExpirations', 'shieldInventory', 'settings', 'harborSign', 'shipTowerUpgrade', 'fishStorageUpgrade'];
+    const objectKeys = ['fishInventory', 'discoveredFish', 'weapons', 'crewServices', 'crewInventory', 'crewExpirations', 'shieldInventory', 'settings', 'harborSign', 'shipTowerUpgrade', 'fishStorageUpgrade', 'lastTribeMonsterByTribe'];
     for (const key of arrayKeys) {
       const valA = Array.isArray(a[key]) ? a[key] : [];
       const valB = Array.isArray(b[key]) ? b[key] : [];
@@ -5226,13 +5227,23 @@ export default function App() {
       if (!user || !isLoadedFromFirebase.current || isDeletingAccount.current || isSessionTerminated.current) return;
       const currentData = buildCurrentUserPayload();
       if (lastDbData.current && areFieldsEqual(lastDbData.current, currentData)) return;
-      upsertUserDoc(user.uid, {
+      const meInPlayers = realPlayersRef.current.find((p) => (p.userId || p.id) === user.uid);
+      const latestTribeDonations = Math.max(
+        Number(lastDbData.current?.tribeDonations || 0) || 0,
+        Number(lastDbData.current?.donations || 0) || 0,
+        Number(meInPlayers?.tribeDonations ?? meInPlayers?.donations ?? 0) || 0
+      );
+      const payloadToFlush = {
+        ...(lastDbData.current || {}),
         userId: user.uid,
         ...currentData,
-        updatedAt: new Date().toISOString()
-      }, { mustExist: true }).catch((err) => {
-        console.error('[Supabase BeforeUnload Save Error]:', err);
-      });
+        ...(latestTribeDonations > 0
+          ? { tribeDonations: latestTribeDonations, donations: latestTribeDonations }
+          : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      lastDbData.current = payloadToFlush;
+      flushUserDocKeepalive(user.uid, payloadToFlush);
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
@@ -5567,10 +5578,17 @@ export default function App() {
           const prevMap = new Map((prev || []).map((t) => [t.id, t]));
           return list.map((incoming) => {
             const existing = prevMap.get(incoming.id);
-            if (
-              !existing ||
-              (existing.createdAt && incoming.createdAt && String(existing.createdAt) !== String(incoming.createdAt))
-            ) {
+            const existingMs = existing?.createdAt ? Date.parse(String(existing.createdAt)) : NaN;
+            const incomingMs = incoming?.createdAt ? Date.parse(String(incoming.createdAt)) : NaN;
+            const isDifferentInstance =
+              Number.isFinite(existingMs) && Number.isFinite(incomingMs)
+                ? Math.abs(existingMs - incomingMs) > 15_000
+                : Boolean(
+                    existing?.createdAt &&
+                      incoming?.createdAt &&
+                      String(existing.createdAt) !== String(incoming.createdAt)
+                  );
+            if (!existing || isDifferentInstance) {
               return incoming;
             }
             const mergedM = mergeTribeMonsterStates(incoming.monster, existing.monster);
@@ -5584,10 +5602,23 @@ export default function App() {
             return {
               ...existing,
               ...incoming,
+              emblem: incoming.emblem || existing.emblem || '🏴‍☠️',
+              statement: incoming.statement !== undefined ? incoming.statement : existing.statement || '',
+              description: incoming.description !== undefined ? incoming.description : existing.description || '',
               power: nextPower,
               donations: nextDonations,
               level: nextLevel,
               maxMembers: getTribeMaxMembers(nextLevel),
+              lastTribeMonsterRaidAt: Math.max(
+                Number(existing.lastTribeMonsterRaidAt) || 0,
+                Number(incoming.lastTribeMonsterRaidAt) || 0
+              ),
+              lastTribeMonsterRaidLeader:
+                incoming.lastTribeMonsterRaidLeader || existing.lastTribeMonsterRaidLeader || '',
+              activeTribeMonsterRaidId:
+                incoming.activeTribeMonsterRaidId || existing.activeTribeMonsterRaidId || '',
+              lastTribeMonsterLockReason:
+                incoming.lastTribeMonsterLockReason || existing.lastTribeMonsterLockReason || '',
               monster: mergedM,
             };
           });
@@ -10135,6 +10166,8 @@ export default function App() {
     const resolvedLeaderName = getEffectiveUsername() || 'قبطان';
     const baseTribeData = {
       name: newTribeName.trim(),
+      description: newTribeDesc.trim(),
+      emblem: '🏴‍☠️',
       leaderId: realLeaderId,
       leaderName: resolvedLeaderName,
       level: 1,
@@ -10164,15 +10197,6 @@ export default function App() {
             : p
         )
       );
-      if (lastDbData.current) {
-        lastDbData.current = {
-          ...lastDbData.current,
-          tribeId: resolvedId,
-          tribeName: resolvedName,
-          tribeDonations: 0,
-          donations: 0,
-        };
-      }
       setShowCreateTribeModal(false);
       setNewTribeName('');
       setNewTribeDesc('');
@@ -10184,7 +10208,7 @@ export default function App() {
       );
       showToast("🎉 تم إنشاء القبيلة وحفظها في قاعدة البيانات بنجاح!", 'success');
 
-      void Promise.all([
+      await Promise.all([
         runSerializedUserDocOp(realLeaderId, () =>
           upsertUserDoc(realLeaderId, {
             tribeId: resolvedId,
@@ -10193,9 +10217,21 @@ export default function App() {
             donations: 0,
             updatedAt: nowIso
           })
-        ).catch((err) => {
-          console.error('[Supabase Create Tribe User Sync Error]:', err);
-        }),
+        )
+          .then((savedUser) => {
+            if (lastDbData.current && savedUser) {
+              lastDbData.current = {
+                ...lastDbData.current,
+                tribeId: resolvedId,
+                tribeName: resolvedName,
+                tribeDonations: 0,
+                donations: 0,
+              };
+            }
+          })
+          .catch((err) => {
+            console.error('[Supabase Create Tribe User Sync Error]:', err);
+          }),
         listTribes()
           .then((freshTribes) => setTribes(freshTribes))
           .catch(() => {}),
@@ -10249,7 +10285,7 @@ export default function App() {
         );
         showToast(`تمت مغادرة قبيلة [${targetTribe.name}].`, 'info');
 
-        void Promise.all([
+        await Promise.all([
           runSerializedUserDocOp(realUserId, () =>
             upsertUserDoc(realUserId, {
               tribeId: '',
@@ -10258,9 +10294,21 @@ export default function App() {
               donations: 0,
               updatedAt: nowIso
             })
-          ).catch((err) => {
-            console.error('[Supabase Leave Tribe User Sync Error]:', err);
-          }),
+          )
+            .then(() => {
+              if (lastDbData.current) {
+                lastDbData.current = {
+                  ...lastDbData.current,
+                  tribeId: '',
+                  tribeName: '',
+                  tribeDonations: 0,
+                  donations: 0,
+                };
+              }
+            })
+            .catch((err) => {
+              console.error('[Supabase Leave Tribe User Sync Error]:', err);
+            }),
           listTribes()
             .then((freshTribes) => setTribes(freshTribes))
             .catch(() => {}),
@@ -10380,7 +10428,7 @@ export default function App() {
         );
         showToast(`🎉 تم الانضمام إلى قبيلة [${targetTribe.name}] بنجاح!`, 'success');
 
-        void Promise.all([
+        await Promise.all([
           runSerializedUserDocOp(realUserId, () =>
             upsertUserDoc(realUserId, {
               tribeId: targetTribe.id,
@@ -10389,9 +10437,21 @@ export default function App() {
               donations: 0,
               updatedAt: nowIso
             })
-          ).catch((err) => {
-            console.error('[Supabase Join Tribe User Sync Error]:', err);
-          }),
+          )
+            .then(() => {
+              if (lastDbData.current) {
+                lastDbData.current = {
+                  ...lastDbData.current,
+                  tribeId: targetTribe.id,
+                  tribeName: targetTribe.name,
+                  tribeDonations: 0,
+                  donations: 0,
+                };
+              }
+            })
+            .catch((err) => {
+              console.error('[Supabase Join Tribe User Sync Error]:', err);
+            }),
           listTribes()
             .then((freshTribes) => setTribes(freshTribes))
             .catch(() => {}),
@@ -13441,6 +13501,29 @@ export default function App() {
           tribesRef.current = applyLocalTribeHit(tribesRef.current || []);
           setTribes((prev) => applyLocalTribeHit(prev));
 
+          // Immediately persist the player's earned tribe donations without waiting on the tribe queue
+          if (killerPointsEarned > 0) {
+            void runSerializedUserDocOp(attackerUid, () =>
+              upsertUserDoc(
+                attackerUid,
+                {},
+                { increments: { tribeDonations: killerPointsEarned, donations: killerPointsEarned } }
+              )
+            )
+              .then((savedUser) => {
+                if (lastDbData.current && savedUser) {
+                  lastDbData.current = {
+                    ...lastDbData.current,
+                    tribeDonations: savedUser.tribeDonations,
+                    donations: savedUser.donations,
+                  };
+                }
+              })
+              .catch((err) => {
+                console.error('[Supabase Tribe Monster Contribution Error]:', err);
+              });
+          }
+
           harborMonsterContribQueueRef.current = harborMonsterContribQueueRef.current
             .then(async () => {
               const updatedTribe = await recordTribeMonsterContributionInDb({
@@ -13506,18 +13589,27 @@ export default function App() {
                       return p;
                     })
                   );
-                }
-
-                if (dbAppliedPoints > 0) {
-                  void runSerializedUserDocOp(attackerUid, () =>
-                    upsertUserDoc(
-                      attackerUid,
-                      {},
-                      { increments: { tribeDonations: dbAppliedPoints, donations: dbAppliedPoints } }
+                  if (diff !== 0) {
+                    void runSerializedUserDocOp(attackerUid, () =>
+                      upsertUserDoc(
+                        attackerUid,
+                        {},
+                        { increments: { tribeDonations: diff, donations: diff } }
+                      )
                     )
-                  ).catch((err) => {
-                    console.error('[Supabase Tribe Monster Contribution Error]:', err);
-                  });
+                      .then((savedUser) => {
+                        if (lastDbData.current && savedUser) {
+                          lastDbData.current = {
+                            ...lastDbData.current,
+                            tribeDonations: savedUser.tribeDonations,
+                            donations: savedUser.donations,
+                          };
+                        }
+                      })
+                      .catch((err) => {
+                        console.error('[Supabase Tribe Monster Contribution Diff Error]:', err);
+                      });
+                  }
                 }
 
                 if (isKill) {
@@ -13544,17 +13636,6 @@ export default function App() {
                   }
                 }
               } else {
-                if (killerPointsEarned > 0) {
-                  void runSerializedUserDocOp(attackerUid, () =>
-                    upsertUserDoc(
-                      attackerUid,
-                      {},
-                      { increments: { tribeDonations: killerPointsEarned, donations: killerPointsEarned } }
-                    )
-                  ).catch((err) => {
-                    console.error('[Supabase Tribe Monster Contribution Error]:', err);
-                  });
-                }
                 if (isKill && isCoopKill) {
                   dispatchCoopMonsterRewardsToParticipants({
                     tribeId: activeTribeId,
@@ -13569,17 +13650,6 @@ export default function App() {
             })
             .catch((err) => {
               console.error('[Supabase Tribe Monster Solo Contribution Save Error]:', err);
-              if (killerPointsEarned > 0) {
-                void runSerializedUserDocOp(attackerUid, () =>
-                  upsertUserDoc(
-                    attackerUid,
-                    {},
-                    { increments: { tribeDonations: killerPointsEarned, donations: killerPointsEarned } }
-                  )
-                ).catch((saveErr) => {
-                  console.error('[Supabase Tribe Monster Fallback User Points Error]:', saveErr);
-                });
-              }
               if (isKill && isCoopKill) {
                 dispatchCoopMonsterRewardsToParticipants({
                   tribeId: activeTribeId,
@@ -15365,24 +15435,13 @@ export default function App() {
               setExp((prev) => prev + xpGain);
             }
           }}
-          onTribeCreated={(createdTribe, costPaid) => {
+          onTribeCreated={(createdTribe) => {
             const createdId = String(createdTribe?.id || '').trim();
-            const createdName = String(createdTribe?.name || '').trim();
             setTribeMonsterAlert(null);
             if (createdId && lastTribeMonsterByTribeRef.current[createdId]) {
               const nextByTribe = { ...lastTribeMonsterByTribeRef.current };
               delete nextByTribe[createdId];
               lastTribeMonsterByTribeRef.current = nextByTribe;
-            }
-            if (lastDbData.current) {
-              lastDbData.current = {
-                ...lastDbData.current,
-                gold: Math.max(0, (Number(lastDbData.current.gold) || 0) - Math.max(0, Number(costPaid) || 0)),
-                tribeId: createdId,
-                tribeName: createdName,
-                tribeDonations: 0,
-                donations: 0,
-              };
             }
           }}
           onStartTribeMonsterSoloHarbor={handleStartTribeMonsterSoloHarbor}
