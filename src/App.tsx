@@ -1638,8 +1638,10 @@ export default function App() {
     );
     if (isSameTribeMember) return 0;
 
-    const prevDonations = Math.max(0, Number(currentTribe?.donations) || 0);
-    const nextDonations = prevDonations + pointsEarned;
+    const prevPower = Math.max(0, Number(currentTribe?.power) || 0);
+    const nextPower = prevPower + pointsEarned;
+    const nextLevel = getTribeLevelFromPower(nextPower);
+    const nextMaxMembers = getTribeMaxMembers(nextLevel);
     const nowIso = new Date().toISOString();
     const attackerUid = auth.currentUser?.uid || '';
 
@@ -1647,7 +1649,7 @@ export default function App() {
       setTribes((prev) =>
         prev.map((t) =>
           t.id === activeTribeId
-            ? { ...t, donations: nextDonations, lastUpdated: nowIso }
+            ? { ...t, power: nextPower, level: nextLevel, maxMembers: nextMaxMembers, lastUpdated: nowIso }
             : t
         )
       );
@@ -1668,18 +1670,21 @@ export default function App() {
       runSerializedUserDocOp(attackerUid, () =>
         upsertUserDoc(attackerUid, {}, { increments: { tribeDonations: pointsEarned } })
       ).catch((err) => {
-        console.error('[Supabase User Tribe Attack Donations Error]:', err);
+        console.error('[Supabase User Tribe Attack Power Increment Error]:', err);
       });
     }
 
     updateTribeDoc(
       activeTribeId,
       {
+        power: nextPower,
+        level: nextLevel,
+        maxMembers: nextMaxMembers,
         lastUpdated: nowIso,
       },
-      { donations: pointsEarned }
+      { power: pointsEarned }
     ).catch((err) => {
-      console.error('[Supabase Tribe Attack Donations Error]:', err);
+      console.error('[Supabase Tribe Attack Power Error]:', err);
     });
 
     return pointsEarned;
@@ -2429,23 +2434,23 @@ export default function App() {
 
     if (isCoop) {
       showToast(
-        `🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة، ويمكنك استلام هداياك من بطاقة «هدايا بعد مهاجمة الوحش».`,
+        `🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لقوة القبيلة، ويمكنك استلام هداياك من بطاقة «هدايا بعد مهاجمة الوحش».`,
         'success'
       );
       sendSecureChatMessage(
         'وحش القبيلة 🔱',
         '🤝',
-        `🏆 تم القضاء على وحش القبيلة بمشاركة القبطان @${actorName} وأعضاء القبيلة! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة ووُزعت النقاط على الأعضاء حسب أسلحتهم!`
+        `🏆 تم القضاء على وحش القبيلة بمشاركة القبطان @${actorName} وأعضاء القبيلة! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لقوة القبيلة ووُزعت النقاط على الأعضاء حسب أسلحتهم!`
       );
     } else {
       showToast(
-        `🏆 انتصرت على وحش القبيلة منفرداً! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة وحصلت على +${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة، ويمكنك استلام هداياك من بطاقة «هدايا بعد مهاجمة الوحش»!`,
+        `🏆 انتصرت على وحش القبيلة منفرداً! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لقوة القبيلة وحصلت على +${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة، ويمكنك استلام هداياك من بطاقة «هدايا بعد مهاجمة الوحش»!`,
         'success'
       );
       sendSecureChatMessage(
         'وحش القبيلة 🔱',
         '🏆',
-        `🏆 تمكن القبطان @${actorName} من القضاء على وحش القبيلة منفرداً! (+${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لتبرعات القبيلة و+${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة للقبطان)`
+        `🏆 تمكن القبطان @${actorName} من القضاء على وحش القبيلة منفرداً! (+${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لقوة القبيلة و+${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة للقبطان)`
       );
     }
 
@@ -2624,7 +2629,7 @@ export default function App() {
 
       const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, TRIBE_PVP_POINTS.smallRocket, 'قصف بصاروخ صغير');
       showToast(
-        `💥 تم إطلاق الصاروخ الصغير وإصابة السفينة بضرر ${(smallDealtDamage || flatDamage).toLocaleString()} من الطاقة${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في تبرعات القبيلة)` : ''}!`,
+        `💥 تم إطلاق الصاروخ الصغير وإصابة السفينة بضرر ${(smallDealtDamage || flatDamage).toLocaleString()} من الطاقة${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في قوة القبيلة)` : ''}!`,
         "success"
       );
 
@@ -2786,7 +2791,7 @@ export default function App() {
 
       const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, TRIBE_PVP_POINTS.mediumRocket, 'قصف بصاروخ متوسط');
       showToast(
-        `💥 تم إطلاق الصاروخ المتوسط وإصابة السفينة بضرر ${(medDealtDamage || flatDamage).toLocaleString()} من الطاقة${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في تبرعات القبيلة)` : ''}!`,
+        `💥 تم إطلاق الصاروخ المتوسط وإصابة السفينة بضرر ${(medDealtDamage || flatDamage).toLocaleString()} من الطاقة${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في قوة القبيلة)` : ''}!`,
         "success"
       );
 
@@ -2954,7 +2959,7 @@ export default function App() {
 
       const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, TRIBE_PVP_POINTS.largeRocket, 'قصف بصاروخ كبير');
       showToast(
-        `💥 تم إطلاق الصاروخ الكبير وإصابة السفينة المحددة بضرر ${(primaryDealtDamage || flatDamage).toLocaleString()} من الطاقة${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في تبرعات القبيلة)` : ''}!`,
+        `💥 تم إطلاق الصاروخ الكبير وإصابة السفينة المحددة بضرر ${(primaryDealtDamage || flatDamage).toLocaleString()} من الطاقة${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في قوة القبيلة)` : ''}!`,
         "success"
       );
 
@@ -3192,14 +3197,14 @@ export default function App() {
       if (trimmedCustom) {
         showToast(
           allDestroyed
-            ? `🪵 تم تفجير الميناء وتثبيت اللوحة "${trimmedCustom}" في ميناء الخصم${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في تبرعات القبيلة)` : ''}!`
-            : `🪵 تم إلحاق ${flatDamage.toLocaleString()} ضرر بسفن الخصم وتثبيت اللوحة "${trimmedCustom}"${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في تبرعات القبيلة)` : ''}!`,
+            ? `🪵 تم تفجير الميناء وتثبيت اللوحة "${trimmedCustom}" في ميناء الخصم${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في قوة القبيلة)` : ''}!`
+            : `🪵 تم إلحاق ${flatDamage.toLocaleString()} ضرر بسفن الخصم وتثبيت اللوحة "${trimmedCustom}"${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في قوة القبيلة)` : ''}!`,
           "success"
         );
         setAdBombCustomSignText('');
       } else {
         showToast(
-          `💥 تم إطلاق رسالة التفجير وإنقاص ${flatDamage.toLocaleString()} من طاقة أسطول الخصم${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في تبرعات القبيلة)` : ''}!`,
+          `💥 تم إطلاق رسالة التفجير وإنقاص ${flatDamage.toLocaleString()} من طاقة أسطول الخصم${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في قوة القبيلة)` : ''}!`,
           "success"
         );
         setPostDetonationModal({
@@ -3408,7 +3413,7 @@ export default function App() {
 
       const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, TRIBE_PVP_POINTS.blackDeathNuke, 'إطلاق قنبلة الموت الأسود');
       showToast(
-        `💥 تم إطلاق قنبلة الموت الأسود وتدمير أسطول وميناء الخصم بالكامل${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في تبرعات القبيلة)` : ''}!`,
+        `💥 تم إطلاق قنبلة الموت الأسود وتدمير أسطول وميناء الخصم بالكامل${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في قوة القبيلة)` : ''}!`,
         "success"
       );
 
@@ -6133,7 +6138,7 @@ export default function App() {
             const curPower = Math.max(0, Number(t.power) || 0);
             const curDonations = Math.max(0, Number(t.donations) || 0);
             const nextPower = curPower + resolvedTribeDelta;
-            const nextDonations = curDonations + resolvedTribeDelta;
+            const nextDonations = curDonations;
             const nextLevel = getTribeLevelFromPower(nextPower);
             const nextMaxMembers = getTribeMaxMembers(nextLevel);
             return {
@@ -13903,7 +13908,7 @@ export default function App() {
               const curPower = Math.max(0, Number(t.power) || 0);
               const curDonations = Math.max(0, Number(t.donations) || 0);
               const nextPower = curPower + tribeDonationsDelta;
-              const nextDonations = curDonations + tribeDonationsDelta;
+              const nextDonations = curDonations;
               const nextLevel = getTribeLevelFromPower(nextPower);
               const nextMaxMembers = getTribeMaxMembers(nextLevel);
               return {
@@ -18381,7 +18386,7 @@ export default function App() {
                         goldRef.current = nextGold;
                         setGold(nextGold);
                         const stealTribePts = awardTribeAttackPoints(inspectedPlayer, targetUid, 1500, 'غارة التسلل والسرقة');
-                        showToast(`🎉 نجحت عملية السرقة والتسلل! استولى سارق أسطولك على 🪙 ${amount.toLocaleString()} ذهبة من أسطول القبطان @${targetUsername}${stealTribePts > 0 ? ` (+${stealTribePts.toLocaleString()} في تبرعات القبيلة)` : ''}!`, 'success');
+                        showToast(`🎉 نجحت عملية السرقة والتسلل! استولى سارق أسطولك على 🪙 ${amount.toLocaleString()} ذهبة من أسطول القبطان @${targetUsername}${stealTribePts > 0 ? ` (+${stealTribePts.toLocaleString()} في قوة القبيلة)` : ''}!`, 'success');
 
                         void (async () => {
                           try {

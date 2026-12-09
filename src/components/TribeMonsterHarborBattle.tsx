@@ -2122,8 +2122,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           >
             <span>
               {isCoopRoundActive
-                ? `🤝 بمشاركة الأعضاء: توزيع النقاط حسب سلاح كل عضو + ${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لتبرعات القبيلة`
-                : `🎁 منفرداً: +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لتبرعات القبيلة و +${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة لك عند القضاء عليه`}
+                ? `🤝 بمشاركة الأعضاء: توزيع النقاط حسب سلاح كل عضو + ${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لقوة القبيلة`
+                : `🎁 منفرداً: +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لقوة القبيلة و +${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة لك عند القضاء عليه`}
             </span>
             <span style={{ color: '#fde047', fontVariantNumeric: 'tabular-nums' }}>
               نقاط أسلحتك: +{sessionTribePoints.toLocaleString('en-US')}
@@ -2287,8 +2287,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   }}
                 >
                   {victoryRewardMode === 'coop'
-                    ? `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة (حسب أسلحتك)`
-                    : `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة`}
+                    ? `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لقوة القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة (حسب أسلحتك)`
+                    : `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لقوة القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة`}
                 </div>
                 <div
                   style={{

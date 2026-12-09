@@ -1627,14 +1627,9 @@ export async function updateTribeDoc(
     const dataExtraPatch = extractTribeExtraData(patch, existingCreatedAt);
     if (increments && typeof increments.donations === 'number') {
       dataExtraPatch.donations = Math.max(
-        Number(updatePayload.power ?? existingPower) || 0,
+        0,
         existingDonations + increments.donations
       );
-    } else if (patch.power !== undefined || increments?.power !== undefined) {
-      const nextPow = Number(updatePayload.power ?? existingPower) || 0;
-      if (dataExtraPatch.donations === undefined) {
-        dataExtraPatch.donations = Math.max(nextPow, existingDonations + Math.max(0, nextPow - existingPower));
-      }
     }
 
     const nowIso = new Date().toISOString();
@@ -1899,10 +1894,7 @@ export async function recordTribeMonsterHitsBatchInDb(params: {
 
     const nextMonster = normalizeTribeMonster(workingMonster);
     const nextPower = Math.max(0, (Number(existingTribe?.power) || 0) + totalTribeBonus);
-    const nextDonations = Math.max(
-      nextPower,
-      (Number(existingTribe?.donations) || Number(existingTribe?.power) || 0) + totalTribeBonus
-    );
+    const nextDonations = Math.max(0, Number(existingTribe?.donations) || 0);
     const nextLevel = getTribeLevelFromPower(nextPower);
     const nextMaxMembers = getTribeMaxMembers(nextLevel);
     const nowIso = new Date().toISOString();

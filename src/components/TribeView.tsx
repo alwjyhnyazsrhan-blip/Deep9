@@ -1899,14 +1899,14 @@ export default function TribeView({
     const prevPower = Math.max(0, Number(currentTribe.power) || 0);
     const prevDonations = Math.max(0, Number(currentTribe.donations) || 0);
     const nextPower = prevPower + tribeDonationsDelta;
-    const nextDonations = prevDonations + tribeDonationsDelta;
+    const nextDonations = prevDonations;
     const nextLevel = getTribeLevelFromPower(nextPower);
     const nextMaxMembers = getTribeMaxMembers(nextLevel);
 
     setIsMonsterHitAnimating(true);
     setLastMonsterHitText(
       isKill
-        ? `💀 ضربة قاضية بـ ${weaponLabel}! ضرر -${actualDamage.toLocaleString('en-US')} • +${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة ولك +${killerPointsEarned.toLocaleString('en-US')} نقطة`
+        ? `💀 ضربة قاضية بـ ${weaponLabel}! ضرر -${actualDamage.toLocaleString('en-US')} • +${tribeDonationsDelta.toLocaleString('en-US')} لقوة القبيلة ولك +${killerPointsEarned.toLocaleString('en-US')} نقطة`
         : `💥 ${weaponLabel} • ضرر -${actualDamage.toLocaleString('en-US')} • نقاط السلاح المسجلة للضربة: +${pointsEarned.toLocaleString('en-US')}`
     );
     window.setTimeout(() => setIsMonsterHitAnimating(false), 550);
@@ -1987,8 +1987,8 @@ export default function TribeView({
       if (isKill) {
         showToast(
           isCoopKill
-            ? `🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء! +${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة ولك +${killerPointsEarned.toLocaleString('en-US')} نقطة حسب أسلحتك!`
-            : `🏆 قضيت على وحش القبيلة منفرداً! +${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة وحصلت على +${killerPointsEarned.toLocaleString('en-US')} نقطة!`,
+            ? `🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء! +${tribeDonationsDelta.toLocaleString('en-US')} لقوة القبيلة ولك +${killerPointsEarned.toLocaleString('en-US')} نقطة حسب أسلحتك!`
+            : `🏆 قضيت على وحش القبيلة منفرداً! +${tribeDonationsDelta.toLocaleString('en-US')} لقوة القبيلة وحصلت على +${killerPointsEarned.toLocaleString('en-US')} نقطة!`,
           'success'
         );
       } else {
@@ -2018,8 +2018,8 @@ export default function TribeView({
         'وحش القبيلة 🔱',
         isCoopKill ? '🤝' : '🏆',
         isCoopKill
-          ? `🤝 تم القضاء على وحش القبيلة (المستوى ${monster.level}) بمشاركة القبطان @${attackerDisplay} وأعضاء القبيلة! أُضيفت +${tribeDonationsDelta.toLocaleString('en-US')} نقطة لتبرعات القبيلة ووُزعت النقاط على الأعضاء حسب أسلحتهم!`
-          : `🏆 قضى القبطان @${attackerDisplay} على وحش القبيلة (المستوى ${monster.level}) منفرداً! (+${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة و+${killerPointsEarned.toLocaleString('en-US')} نقطة للقبطان)`
+          ? `🤝 تم القضاء على وحش القبيلة (المستوى ${monster.level}) بمشاركة القبطان @${attackerDisplay} وأعضاء القبيلة! أُضيفت +${tribeDonationsDelta.toLocaleString('en-US')} نقطة لقوة القبيلة ووُزعت النقاط على الأعضاء حسب أسلحتهم!`
+          : `🏆 قضى القبطان @${attackerDisplay} على وحش القبيلة (المستوى ${monster.level}) منفرداً! (+${tribeDonationsDelta.toLocaleString('en-US')} لقوة القبيلة و+${killerPointsEarned.toLocaleString('en-US')} نقطة للقبطان)`
       );
     }
   };
@@ -3938,8 +3938,8 @@ export default function TribeView({
                       }}
                     >
                       <span style={{ color: '#fcd34d' }}>احتساب النقاط:</span>
-                      <span>1- تبرع الذهب 🪙 ← قوة القبيلة</span>
-                      <span>2- هجوم الوحش واللاعبين حسب سلاح كل لاعب ← تبرعات القبيلة فقط</span>
+                      <span>1- تبرع الذهب 🪙 ← تبرعات القبيلة فقط</span>
+                      <span>2- هجوم الوحش واللاعبين حسب سلاح كل لاعب ← قوة القبيلة فقط</span>
                     </div>
                   </div>
 
@@ -4288,7 +4288,7 @@ export default function TribeView({
                       }}
                     >
                       <div style={{ fontSize: '22px', fontWeight: '900', color: '#fde047' }}>
-                        🎁 مكافأة القضاء المنفرد (تنضاف +8,000 لتبرعات القبيلة وتحصل على +1,300 نقطة):
+                        🎁 مكافأة القضاء المنفرد (تنضاف +8,000 لقوة القبيلة وتحصل على +1,300 نقطة):
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                         {[
@@ -4341,7 +4341,7 @@ export default function TribeView({
                       }}
                     >
                       <div style={{ fontSize: '22px', fontWeight: '900', color: '#86efac' }}>
-                        🤝 مكافأة المشاركة (توزع النقاط لكل عضو حسب سلاحه + 8,000 لتبرعات القبيلة):
+                        🤝 مكافأة المشاركة (توزع النقاط لكل عضو حسب سلاحه + 8,000 لقوة القبيلة):
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                         {[
@@ -6126,7 +6126,7 @@ export default function TribeView({
                   🪙 تبرعات القبيلة: {currentTribeDonations.toLocaleString('en-US')} نقطة
                 </span>
                 <span style={{ fontSize: '22px', fontWeight: '900', color: '#86efac' }}>
-                  كل ١ ذهب = +١ نقطة قبيلة
+                  كل ١ ذهب = +١ نقطة لتبرعات القبيلة
                 </span>
               </div>
 
@@ -6173,7 +6173,7 @@ export default function TribeView({
                           gap: '8px',
                         }}
                       >
-                        <span>{inCooldown ? '🔒 التبرع مقفل مؤقتاً' : '🪙 تبرع بـ 50 ذهب (+50 نقطة قوة)'}</span>
+                        <span>{inCooldown ? '🔒 التبرع مقفل مؤقتاً' : '🪙 تبرع بـ 50 ذهب (+50 نقطة لتبرعات القبيلة)'}</span>
                       </button>
                       {inCooldown && (
                         <div style={{ fontSize: '19px', fontWeight: '800', color: '#f87171', textAlign: 'center' }}>
