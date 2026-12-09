@@ -628,7 +628,7 @@ export function rowToTribe(row: any, membersFromDb?: string[]): Record<string, a
   const emblem = String(jsonData.emblem || row.emblem || '🏴‍☠️').trim() || '🏴‍☠️';
   const description = String(jsonData.description ?? row.description ?? '').trim();
   const statement = String(jsonData.statement ?? row.statement ?? '').trim();
-  const donations = Math.max(power, Number(jsonData.donations ?? row.donations ?? power) || 0);
+  const donations = Number(jsonData.donations ?? row.donations ?? 0) || 0;
 
   const rawRowMonster =
     jsonData.monster && isMonsterCreatedAtCompatible(jsonData.monsterCreatedAt, createdAt)
