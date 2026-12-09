@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import tribeMonsterIconImg from '../assets/images/tribe_monster_icon_1796481600139.jpg';
+import { auth } from '../firebase';
 import { supabase } from '../supabase';
 import {
   tribeNameExists,
@@ -930,6 +931,8 @@ interface TribeViewProps {
   } | null;
   onMonsterXpEarned?: (xp: number) => void;
   onTribeCreated?: (createdTribe: any, costPaid: number) => void;
+  lastGoldDonateByTribe?: Record<string, number>;
+  onRecordGoldDonate?: (tribeId: string, donatedAt: number) => void;
 }
 
 type TribeScreenMode = 'menu' | 'create' | 'invitations' | 'manage' | 'donations' | 'levels';
@@ -976,6 +979,8 @@ export default function TribeView({
   tribeMonsterCooldown = null,
   onMonsterXpEarned,
   onTribeCreated,
+  lastGoldDonateByTribe = {},
+  onRecordGoldDonate,
 }: TribeViewProps) {
   const tribeMonsterPortraitUrl = useMonsterCutoutUrl('/assets/aistudio/IMG-20261205-WA0016_a3267eb3.jpg');
   const hasJoinedTribe = Boolean(tribeId && tribeId.trim().length > 0);
@@ -1007,7 +1012,18 @@ export default function TribeView({
   const [showMonsterGiftsModal, setShowMonsterGiftsModal] = useState<boolean>(false);
   const [isClaimingMonsterGift, setIsClaimingMonsterGift] = useState<boolean>(false);
   const [claimedMonsterGiftKeys, setClaimedMonsterGiftKeys] = useState<string[]>([]);
+  const [localGoldDonateByTribe, setLocalGoldDonateByTribe] = useState<Record<string, number>>({});
+  const [donationClockNow, setDonationClockNow] = useState<number>(() => Date.now());
   const monsterRetaliationHitsRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (screenMode !== 'donations') return;
+    setDonationClockNow(Date.now());
+    const timer = window.setInterval(() => {
+      setDonationClockNow(Date.now());
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [screenMode]);
 
   useEffect(() => {
     monsterRetaliationHitsRef.current = 0;
@@ -1607,24 +1623,45 @@ export default function TribeView({
     }
   };
 
+  const getMyTribeGoldDonateAt = (overrideTribe?: any): number => {
+    const activeUid = String(auth.currentUser?.uid || currentUser?.uid || '').trim();
+    const targetTribe = overrideTribe || currentTribe;
+    const activeTid = String(targetTribe?.id || '').trim();
+    if (!activeUid || !activeTid) return 0;
+
+    let fromStorage = 0;
+    try {
+      fromStorage = Number(localStorage.getItem(`tribe_donate_time_${activeUid}_${activeTid}`) || 0) || 0;
+    } catch {
+      fromStorage = 0;
+    }
+
+    const fromProp = Number(lastGoldDonateByTribe?.[activeTid] || 0) || 0;
+    const fromLocal = Number(localGoldDonateByTribe?.[activeTid] || 0) || 0;
+    const me = realPlayers.find((p) => String(p.userId || p.id || '').trim() === activeUid);
+    const fromRealPlayers = Number(me?.lastGoldDonateByTribe?.[activeTid] || 0) || 0;
+
+    const rawAt = Math.max(fromStorage, fromProp, fromLocal, fromRealPlayers);
+    if (rawAt <= 0) return 0;
+
+    if (targetTribe?.createdAt) {
+      const createdMs = new Date(String(targetTribe.createdAt)).getTime();
+      if (Number.isFinite(createdMs) && rawAt < createdMs - 15_000) {
+        return 0;
+      }
+    }
+    return rawAt;
+  };
+
   const handleRealDonate = async (amount: number) => {
     if (amount !== 50) {
       if (showToast) showToast('⚠️ التبرع مخصص بمبلغ 50 ذهب (50 نقطة) فقط!', 'error');
       return;
     }
 
-    const lastDonate = Number(localStorage.getItem('tribe_donate_time_' + (currentUser?.uid || username)) || 0);
-    const now = Date.now();
-    const twentyFourHours = 24 * 60 * 60 * 1000;
-    if (now - lastDonate < twentyFourHours) {
-      const remainingMs = twentyFourHours - (now - lastDonate);
-      const remainingHours = Math.ceil(remainingMs / (1000 * 60 * 60));
-      if (showToast) showToast(`⚠️ لقد قمت بالتبرع للقبيلة اليوم! يمكنك التبرع مرة أخرى بعد ${remainingHours} ساعة.`, 'error');
-      return;
-    }
-
-    if (gold < 50) {
-      if (showToast) showToast('⚠️ الذهب غير كافٍ لإتمام التبرع (يتطلب 50 ذهب)!', 'error');
+    const activeUid = String(auth.currentUser?.uid || currentUser?.uid || '').trim();
+    if (!activeUid) {
+      if (showToast) showToast('⚠️ يرجى تسجيل الدخول أولاً لإتمام التبرع!', 'error');
       return;
     }
 
@@ -1633,7 +1670,48 @@ export default function TribeView({
       return;
     }
 
-    localStorage.setItem('tribe_donate_time_' + (currentUser?.uid || username), String(now));
+    const activeTid = String(currentTribe.id).trim();
+    const lastDonate = getMyTribeGoldDonateAt(currentTribe);
+    const now = Date.now();
+    const twentyFourHours = 24 * 60 * 60 * 1000;
+    if (lastDonate > 0 && now - lastDonate < twentyFourHours) {
+      const remainingMs = twentyFourHours - (now - lastDonate);
+      const totalRemainingMins = Math.max(1, Math.ceil(remainingMs / (1000 * 60)));
+      const remainingHours = Math.floor(totalRemainingMins / 60);
+      const remainingMinutes = totalRemainingMins % 60;
+      const timeLabel =
+        remainingHours > 0 && remainingMinutes > 0
+          ? `${remainingHours} ساعة و ${remainingMinutes} دقيقة`
+          : remainingHours > 0
+            ? `${remainingHours} ساعة`
+            : `${remainingMinutes} دقيقة`;
+      if (showToast) showToast(`⚠️ لقد قمت بالتبرع لهذه القبيلة اليوم! يمكنك التبرع مرة أخرى بعد ${timeLabel}.`, 'error');
+      return;
+    }
+
+    if (gold < 50) {
+      if (showToast) showToast('⚠️ الذهب غير كافٍ لإتمام التبرع (يتطلب 50 ذهب)!', 'error');
+      return;
+    }
+
+    try {
+      localStorage.setItem(`tribe_donate_time_${activeUid}_${activeTid}`, String(now));
+    } catch {
+      // Ignore storage errors
+    }
+
+    const me = realPlayers.find((p) => String(p.userId || p.id || '').trim() === activeUid);
+    const nextGoldDonateByTribe: Record<string, number> = {
+      ...(me?.lastGoldDonateByTribe && typeof me.lastGoldDonateByTribe === 'object' ? me.lastGoldDonateByTribe : {}),
+      ...(lastGoldDonateByTribe && typeof lastGoldDonateByTribe === 'object' ? lastGoldDonateByTribe : {}),
+      ...(localGoldDonateByTribe && typeof localGoldDonateByTribe === 'object' ? localGoldDonateByTribe : {}),
+      [activeTid]: now,
+    };
+    setLocalGoldDonateByTribe(nextGoldDonateByTribe);
+    setDonationClockNow(now);
+    if (onRecordGoldDonate) {
+      onRecordGoldDonate(activeTid, now);
+    }
 
     setGold((prev) => Math.max(0, prev - 50));
     setMyTribeDonations((prev) => prev + 50);
@@ -1663,34 +1741,41 @@ export default function TribeView({
       );
     }
 
-    if (currentUser?.uid && setRealPlayers) {
-      const uid = currentUser.uid;
+    if (setRealPlayers) {
       setRealPlayers((prev) =>
         prev.map((p) => {
-          if ((p.userId || p.id) !== uid) return p;
+          if ((p.userId || p.id) !== activeUid) return p;
           const cur = Math.max(0, Number(p.tribeDonations ?? p.donations ?? 0) || 0);
-          return { ...p, tribeDonations: cur + 50, donations: cur + 50 };
+          return {
+            ...p,
+            tribeDonations: cur + 50,
+            donations: cur + 50,
+            lastGoldDonateByTribe: nextGoldDonateByTribe,
+          };
         })
       );
     }
 
     const syncOps: Promise<any>[] = [];
-    if (currentUser?.uid) {
-      const uid = currentUser.uid;
-      syncOps.push(
-        runSerializedUserDocOp(uid, () =>
-          upsertUserDoc(uid, {}, {
+    syncOps.push(
+      runSerializedUserDocOp(activeUid, () =>
+        upsertUserDoc(
+          activeUid,
+          {
+            lastGoldDonateByTribe: nextGoldDonateByTribe,
+          },
+          {
             increments: {
               gold: -50,
               tribeDonations: 50,
               donations: 50,
             },
-          })
-        ).catch((err) => {
-          console.error('[Supabase TribeView Donate User Error]:', err);
-        })
-      );
-    }
+          }
+        )
+      ).catch((err) => {
+        console.error('[Supabase TribeView Donate User Error]:', err);
+      })
+    );
 
     syncOps.push(
       updateTribeDoc(
@@ -6072,13 +6157,14 @@ export default function TribeView({
                   كل عضو يمكنه التبرع للقبيلة مرة واحدة كل 24 ساعة بـ 50 نقطة (50 ذهب) فقط
                 </div>
                 {(() => {
-                  const lastDonate = Number(localStorage.getItem('tribe_donate_time_' + (currentUser?.uid || username)) || 0);
-                  const now = Date.now();
+                  const lastDonate = getMyTribeGoldDonateAt(currentTribe);
+                  const now = donationClockNow || Date.now();
                   const twentyFourHours = 24 * 60 * 60 * 1000;
-                  const inCooldown = now - lastDonate < twentyFourHours;
-                  const remainingMs = twentyFourHours - (now - lastDonate);
-                  const remainingHours = Math.ceil(remainingMs / (1000 * 60 * 60));
-                  const remainingMinutes = Math.ceil(remainingMs / (1000 * 60)) % 60;
+                  const inCooldown = lastDonate > 0 && now - lastDonate < twentyFourHours;
+                  const remainingMs = Math.max(0, twentyFourHours - (now - lastDonate));
+                  const totalRemainingMins = Math.max(1, Math.ceil(remainingMs / (1000 * 60)));
+                  const remainingHours = Math.floor(totalRemainingMins / 60);
+                  const remainingMinutes = totalRemainingMins % 60;
 
                   return (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', maxWidth: '410px', alignItems: 'center' }}>
@@ -6108,7 +6194,7 @@ export default function TribeView({
                       </button>
                       {inCooldown && (
                         <div style={{ fontSize: '19px', fontWeight: '800', color: '#f87171', textAlign: 'center' }}>
-                          ⏳ متاح التبرع مرة أخرى بعد: {remainingHours} ساعة {remainingMinutes > 0 ? `و ${remainingMinutes} دقيقة` : ''}
+                          ⏳ متاح التبرع مرة أخرى بعد: {remainingHours > 0 ? `${remainingHours} ساعة` : ''}{remainingHours > 0 && remainingMinutes > 0 ? ' و ' : ''}{remainingMinutes > 0 ? `${remainingMinutes} دقيقة` : ''}
                         </div>
                       )}
                     </div>

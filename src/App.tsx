@@ -638,6 +638,8 @@ export default function App() {
     stealCooldownsRef.current = {};
     lastActiveTimeRef.current = 0;
     lastTribeMonsterByTribeRef.current = {};
+    lastGoldDonateByTribeRef.current = {};
+    setLastGoldDonateByTribe({});
     setBgTheme('classic');
     setProfileTheme('default');
     setUsername('');
@@ -843,6 +845,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'harbor' | 'battle' | 'shop' | 'tribes' | 'chat' | 'leaderboard' | 'reports' | 'settings' | 'inventory' | 'warehouse' | 'friends'>('harbor');
   const [openTribeMonsterOnEntry, setOpenTribeMonsterOnEntry] = useState<boolean>(false);
   const lastTribeMonsterByTribeRef = useRef<Record<string, number>>({});
+  const [lastGoldDonateByTribe, setLastGoldDonateByTribe] = useState<Record<string, number>>({});
+  const lastGoldDonateByTribeRef = useRef<Record<string, number>>({});
   const dispatchedCoopRewardKeysRef = useRef<Set<string>>(new Set());
   const pendingMonsterHitsByTribeRef = useRef<Record<string, MonsterHitBatchItem[]>>({});
   const flushingMonsterTribesRef = useRef<Set<string>>(new Set());
@@ -4677,7 +4681,7 @@ export default function App() {
     
     // JSON stringify comparison for structured objects/arrays, normalizing undefined/null to defaults
     const arrayKeys = ['ships', 'crew', 'quests', 'battleReports', 'attackLogs', 'supportGifts', 'friends', 'friendRequests'];
-    const objectKeys = ['fishInventory', 'discoveredFish', 'weapons', 'crewServices', 'crewInventory', 'crewExpirations', 'shieldInventory', 'settings', 'harborSign', 'shipTowerUpgrade', 'fishStorageUpgrade', 'lastTribeMonsterByTribe'];
+    const objectKeys = ['fishInventory', 'discoveredFish', 'weapons', 'crewServices', 'crewInventory', 'crewExpirations', 'shieldInventory', 'settings', 'harborSign', 'shipTowerUpgrade', 'fishStorageUpgrade', 'lastTribeMonsterByTribe', 'lastGoldDonateByTribe'];
     for (const key of arrayKeys) {
       const valA = Array.isArray(a[key]) ? a[key] : [];
       const valB = Array.isArray(b[key]) ? b[key] : [];
@@ -4737,6 +4741,7 @@ export default function App() {
       bgTheme,
       profileTheme,
       lastTribeMonsterByTribe: lastTribeMonsterByTribeRef.current,
+      lastGoldDonateByTribe: lastGoldDonateByTribeRef.current,
       processedHarborEventIds: Array.from(processedHarborEventIdsRef.current).slice(-120),
       lastActiveTime: lastActiveTimeRef.current || Date.now(),
       stealCooldowns: stealCooldownsRef.current,
@@ -5022,6 +5027,14 @@ export default function App() {
       lastTribeMonsterByTribeRef.current = { ...data.lastTribeMonsterByTribe };
     } else if (isInitial) {
       lastTribeMonsterByTribeRef.current = {};
+    }
+
+    if (data.lastGoldDonateByTribe && typeof data.lastGoldDonateByTribe === 'object' && !Array.isArray(data.lastGoldDonateByTribe)) {
+      lastGoldDonateByTribeRef.current = { ...data.lastGoldDonateByTribe };
+      setLastGoldDonateByTribe({ ...data.lastGoldDonateByTribe });
+    } else if (isInitial) {
+      lastGoldDonateByTribeRef.current = {};
+      setLastGoldDonateByTribe({});
     }
 
     if (typeof data.portDestroyed === 'boolean') {
@@ -5557,6 +5570,7 @@ export default function App() {
         crewInventory: { ...(crewInventoryRef.current || {}) },
         crewServices: { ...(crewServicesRef.current || {}) },
         lastTribeMonsterByTribe: { ...(lastTribeMonsterByTribeRef.current || {}) },
+        lastGoldDonateByTribe: { ...(lastGoldDonateByTribeRef.current || {}) },
       };
 
       const shouldFlushUser =
@@ -15751,6 +15765,23 @@ export default function App() {
           }}
           onStartTribeMonsterSoloHarbor={handleStartTribeMonsterSoloHarbor}
           tribeMonsterCooldown={getTribeMonsterRaidCooldownRemaining(tribeId)}
+          lastGoldDonateByTribe={lastGoldDonateByTribe}
+          onRecordGoldDonate={(donatedTribeId: string, donatedAt: number) => {
+            const cleanTid = String(donatedTribeId || '').trim();
+            if (!cleanTid || !donatedAt) return;
+            const nextMap = {
+              ...(lastGoldDonateByTribeRef.current || {}),
+              [cleanTid]: donatedAt,
+            };
+            lastGoldDonateByTribeRef.current = nextMap;
+            setLastGoldDonateByTribe(nextMap);
+            if (lastDbData.current) {
+              lastDbData.current = {
+                ...lastDbData.current,
+                lastGoldDonateByTribe: nextMap,
+              };
+            }
+          }}
         />
       )}
 
