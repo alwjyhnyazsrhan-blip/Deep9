@@ -1731,16 +1731,16 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '8px',
-            padding: '8px 13px',
-            borderRadius: '14px',
-            border: showAttackLogDropdown ? '2px solid #fde047' : '2px solid #facc15',
+            gap: '10px',
+            padding: '11px 18px',
+            borderRadius: '16px',
+            border: showAttackLogDropdown ? '3px solid #fde047' : '2.5px solid #facc15',
             background: showAttackLogDropdown
-              ? 'linear-gradient(180deg, rgba(23, 37, 84, 0.98) 0%, rgba(9, 15, 36, 0.99) 100%)'
-              : 'linear-gradient(180deg, rgba(12, 22, 52, 0.94) 0%, rgba(6, 11, 28, 0.97) 100%)',
+              ? 'linear-gradient(180deg, rgba(23, 37, 84, 0.99) 0%, rgba(9, 15, 36, 0.99) 100%)'
+              : 'linear-gradient(180deg, rgba(14, 25, 58, 0.96) 0%, rgba(7, 13, 32, 0.98) 100%)',
             boxShadow: showAttackLogDropdown
-              ? '0 10px 26px rgba(0, 0, 0, 0.9), 0 0 18px rgba(250, 204, 21, 0.4)'
-              : '0 6px 18px rgba(0, 0, 0, 0.85), 0 0 14px rgba(250, 204, 21, 0.25)',
+              ? '0 12px 30px rgba(0, 0, 0, 0.92), 0 0 22px rgba(250, 204, 21, 0.5)'
+              : '0 8px 22px rgba(0, 0, 0, 0.88), 0 0 16px rgba(250, 204, 21, 0.3)',
             color: '#fef08a',
             fontFamily: 'inherit',
             cursor: 'pointer',
@@ -1748,33 +1748,33 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
         >
           <span
             style={{
-              width: '30px',
-              height: '30px',
+              width: '34px',
+              height: '34px',
               borderRadius: '50%',
-              background: 'linear-gradient(180deg, rgba(202, 138, 4, 0.35) 0%, rgba(120, 53, 15, 0.55) 100%)',
-              border: '1.5px solid #facc15',
+              background: 'linear-gradient(180deg, rgba(202, 138, 4, 0.4) 0%, rgba(120, 53, 15, 0.6) 100%)',
+              border: '2px solid #facc15',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '16px',
+              fontSize: '18px',
               flexShrink: 0,
             }}
           >
             📜
           </span>
-          <span style={{ fontSize: '15px', fontWeight: '900', color: '#fde047', whiteSpace: 'nowrap' }}>
+          <span style={{ fontSize: '18px', fontWeight: '900', color: '#fde047', whiteSpace: 'nowrap', textShadow: '0 2px 4px rgba(0,0,0,0.8)' }}>
             سجل الهجمات
           </span>
           <span
             style={{
-              minWidth: '22px',
-              height: '22px',
-              padding: '0 6px',
+              minWidth: '26px',
+              height: '26px',
+              padding: '0 8px',
               borderRadius: '999px',
-              background: attackLogEntries.length > 0 ? 'rgba(14, 116, 144, 0.7)' : 'rgba(51, 65, 85, 0.7)',
-              border: `1px solid ${attackLogEntries.length > 0 ? '#38bdf8' : '#64748b'}`,
+              background: attackLogEntries.length > 0 ? 'rgba(14, 116, 144, 0.85)' : 'rgba(51, 65, 85, 0.8)',
+              border: `1.5px solid ${attackLogEntries.length > 0 ? '#38bdf8' : '#94a3b8'}`,
               color: '#e0f2fe',
-              fontSize: '12px',
+              fontSize: '14px',
               fontWeight: '900',
               fontVariantNumeric: 'tabular-nums',
               display: 'inline-flex',
@@ -1784,7 +1784,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           >
             {attackLogEntries.length}
           </span>
-          <span style={{ fontSize: '11px', color: '#facc15', marginInlineStart: '2px' }}>
+          <span style={{ fontSize: '13px', color: '#facc15', marginInlineStart: '2px' }}>
             {showAttackLogDropdown ? '▲' : '▼'}
           </span>
         </button>
@@ -1793,16 +1793,16 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           <div
             style={{
               position: 'absolute',
-              top: 'calc(100% + 8px)',
+              top: 'calc(100% + 10px)',
               right: 0,
-              width: 'min(370px, calc(100vw - 28px))',
-              maxHeight: 'min(60dvh, 420px)',
+              width: 'min(410px, calc(100vw - 28px))',
+              maxHeight: 'min(65dvh, 460px)',
               display: 'flex',
               flexDirection: 'column',
-              background: 'linear-gradient(180deg, rgba(10, 18, 42, 0.98) 0%, rgba(5, 9, 24, 0.99) 100%)',
-              border: '2px solid #facc15',
-              borderRadius: '16px',
-              boxShadow: '0 18px 44px rgba(0, 0, 0, 0.94), 0 0 22px rgba(250, 204, 21, 0.25)',
+              background: 'linear-gradient(180deg, rgba(11, 20, 46, 0.99) 0%, rgba(5, 10, 26, 0.99) 100%)',
+              border: '3px solid #facc15',
+              borderRadius: '18px',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.96), 0 0 28px rgba(250, 204, 21, 0.3)',
               overflow: 'hidden',
               transformOrigin: 'top right',
               animation: 'tm-log-dropdown-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards',
@@ -1813,13 +1813,13 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: '8px',
-                padding: '10px 14px',
-                borderBottom: '1.5px solid rgba(250, 204, 21, 0.35)',
-                background: 'rgba(15, 29, 64, 0.9)',
+                gap: '10px',
+                padding: '12px 16px',
+                borderBottom: '2px solid rgba(250, 204, 21, 0.4)',
+                background: 'rgba(15, 32, 68, 0.95)',
               }}
             >
-              <span style={{ fontSize: '15px', fontWeight: '900', color: '#fde047' }}>
+              <span style={{ fontSize: '18px', fontWeight: '900', color: '#fde047' }}>
                 📜 سجل هجمات وحش القبيلة
               </span>
               <button
@@ -1827,13 +1827,13 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                 onClick={() => setShowAttackLogDropdown(false)}
                 aria-label="إغلاق سجل الهجمات"
                 style={{
-                  width: '26px',
-                  height: '26px',
-                  borderRadius: '8px',
-                  border: '1px solid rgba(248, 113, 113, 0.7)',
-                  background: 'rgba(127, 29, 29, 0.75)',
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '9px',
+                  border: '1.5px solid rgba(248, 113, 113, 0.8)',
+                  background: 'rgba(127, 29, 29, 0.85)',
                   color: '#ffffff',
-                  fontSize: '13px',
+                  fontSize: '15px',
                   fontWeight: '900',
                   cursor: 'pointer',
                   display: 'flex',
@@ -1849,21 +1849,21 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
             <div
               style={{
                 overflowY: 'auto',
-                padding: '10px',
+                padding: '12px',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '7px',
+                gap: '9px',
               }}
             >
               {attackLogEntries.length === 0 ? (
                 <div
                   style={{
-                    padding: '18px 12px',
+                    padding: '22px 14px',
                     textAlign: 'center',
-                    fontSize: '14px',
+                    fontSize: '16px',
                     fontWeight: '800',
-                    color: '#cbd5e1',
-                    lineHeight: 1.5,
+                    color: '#e2e8f0',
+                    lineHeight: 1.6,
                   }}
                 >
                   لا توجد هجمات مسجلة حتى الآن. هاجم الوحش بأي سلاح لتُسجل الهجمة هنا فوراً!
@@ -1875,15 +1875,15 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                     style={{
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '4px',
-                      padding: '8px 11px',
-                      borderRadius: '11px',
+                      gap: '5px',
+                      padding: '10px 13px',
+                      borderRadius: '13px',
                       background: entry.isKill
-                        ? 'rgba(202, 138, 4, 0.22)'
-                        : 'rgba(15, 23, 42, 0.85)',
+                        ? 'rgba(202, 138, 4, 0.28)'
+                        : 'rgba(15, 23, 42, 0.92)',
                       border: entry.isKill
-                        ? '1.5px solid #facc15'
-                        : '1px solid rgba(56, 189, 248, 0.28)',
+                        ? '2px solid #facc15'
+                        : '1.5px solid rgba(56, 189, 248, 0.4)',
                     }}
                   >
                     <div
@@ -1891,12 +1891,12 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: '8px',
+                        gap: '10px',
                       }}
                     >
                       <span
                         style={{
-                          fontSize: '14px',
+                          fontSize: '16px',
                           fontWeight: '900',
                           color: '#ffffff',
                           overflow: 'hidden',
@@ -1908,11 +1908,12 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                       </span>
                       <span
                         style={{
-                          fontSize: '12px',
+                          fontSize: '13px',
                           fontWeight: '800',
-                          color: '#94a3b8',
+                          color: '#cbd5e1',
                           whiteSpace: 'nowrap',
                           flexShrink: 0,
+                          fontVariantNumeric: 'tabular-nums',
                         }}
                       >
                         {entry.time}
@@ -1923,9 +1924,9 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: '8px',
+                        gap: '10px',
                         flexWrap: 'wrap',
-                        fontSize: '13px',
+                        fontSize: '15px',
                         fontWeight: '800',
                       }}
                     >
@@ -1933,7 +1934,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                         {entry.weaponLabel}
                         {entry.isKill ? ' • ضربة قاضية' : ''}
                       </span>
-                      <span style={{ color: '#86efac', fontVariantNumeric: 'tabular-nums' }}>
+                      <span style={{ color: '#86efac', fontVariantNumeric: 'tabular-nums', fontWeight: '900' }}>
                         -{entry.damage.toLocaleString('en-US')} 💥
                         {entry.pointsEarned > 0
                           ? ` (+${entry.pointsEarned.toLocaleString('en-US')} قبيلة)`
@@ -2267,7 +2268,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           >
             {battleOutcome === 'victory' ? (
               <>
-                <div style={{ fontSize: '30px', fontWeight: '900', color: '#fde047' }}>
+                <div style={{ fontSize: '36px', fontWeight: '900', color: '#fde047' }}>
                   {victoryRewardMode === 'coop'
                     ? '🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء!'
                     : '🏆 تم القضاء على وحش القبيلة منفرداً بنجاح!'}
@@ -2275,12 +2276,12 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                 <div
                   style={{
                     width: '100%',
-                    padding: '10px 14px',
-                    borderRadius: '14px',
+                    padding: '14px 18px',
+                    borderRadius: '16px',
                     background: 'rgba(202, 138, 4, 0.2)',
-                    border: '2px solid rgba(250, 204, 21, 0.7)',
+                    border: '2.5px solid rgba(250, 204, 21, 0.8)',
                     color: '#fef08a',
-                    fontSize: '18px',
+                    fontSize: '22px',
                     fontWeight: '900',
                     fontVariantNumeric: 'tabular-nums',
                   }}
@@ -2292,14 +2293,14 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                 <div
                   style={{
                     width: '100%',
-                    padding: '14px 16px',
-                    borderRadius: '14px',
-                    background: 'rgba(15, 35, 68, 0.9)',
-                    border: '2px solid rgba(56, 189, 248, 0.55)',
+                    padding: '18px 20px',
+                    borderRadius: '16px',
+                    background: 'rgba(15, 35, 68, 0.95)',
+                    border: '2.5px solid rgba(56, 189, 248, 0.7)',
                     color: '#bae6fd',
-                    fontSize: '18px',
+                    fontSize: '22px',
                     fontWeight: '800',
-                    lineHeight: 1.55,
+                    lineHeight: 1.6,
                   }}
                 >
                   🎁 يمكنك استلام هداياك الآن من بطاقة{' '}
@@ -2310,17 +2311,17 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   type="button"
                   onClick={onClose}
                   style={{
-                    marginTop: '6px',
-                    padding: '12px 32px',
-                    borderRadius: '14px',
-                    border: '2.5px solid #86efac',
+                    marginTop: '8px',
+                    padding: '15px 38px',
+                    borderRadius: '16px',
+                    border: '3px solid #86efac',
                     background: 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)',
                     color: '#ffffff',
                     fontFamily: 'inherit',
-                    fontSize: '22px',
+                    fontSize: '26px',
                     fontWeight: '900',
                     cursor: 'pointer',
-                    boxShadow: '0 6px 18px rgba(22, 163, 74, 0.4)',
+                    boxShadow: '0 8px 22px rgba(22, 163, 74, 0.45)',
                   }}
                 >
                   ⚓ العودة إلى الميناء
