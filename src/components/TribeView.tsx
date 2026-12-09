@@ -1716,12 +1716,8 @@ export default function TribeView({
     setGold((prev) => Math.max(0, prev - 50));
     setMyTribeDonations((prev) => prev + 50);
 
-    const prevPower = Math.max(0, Number(currentTribe.power) || 0);
-    const nextDonations = (currentTribe.donations || 0) + 50;
-    const nextPower = prevPower + 50;
-    const curLvl = getTribeLevelFromPower(prevPower);
-    const nextLevel = getTribeLevelFromPower(nextPower);
-    const nextMaxMembers = getTribeMaxMembers(nextLevel);
+    const prevDonations = Math.max(0, Number(currentTribe.donations) || 0);
+    const nextDonations = prevDonations + 50;
     const nowIso = new Date().toISOString();
 
     if (setTribes) {
@@ -1731,9 +1727,6 @@ export default function TribeView({
             ? {
                 ...t,
                 donations: nextDonations,
-                power: nextPower,
-                level: nextLevel,
-                maxMembers: nextMaxMembers,
                 lastUpdated: nowIso,
               }
             : t
@@ -1781,13 +1774,10 @@ export default function TribeView({
       updateTribeDoc(
         currentTribe.id,
         {
-          level: nextLevel,
-          maxMembers: nextMaxMembers,
           lastUpdated: nowIso,
         },
         {
           donations: 50,
-          power: 50,
         }
       ).catch((err) => {
         console.error('[Supabase TribeView Donate Tribe Error]:', err);
@@ -1797,24 +1787,17 @@ export default function TribeView({
     void Promise.all(syncOps);
 
     if (showToast) {
-      if (nextLevel > curLvl) {
-        showToast(
-          `🎉 تم التبرع بـ 50 ذهب 🪙 (+50 نقطة قوة) وارتقت القبيلة إلى المستوى ${nextLevel} (السعة: ${nextMaxMembers} أعضاء)!`,
-          'success'
-        );
-      } else {
-        showToast(
-          `🎉 تم التبرع بـ 50 ذهب 🪙 وإضافة +50 نقطة لقوة القبيلة!`,
-          'success'
-        );
-      }
+      showToast(
+        `🎉 تم التبرع بـ 50 ذهب 🪙 وإضافة +50 نقطة لتبرعات القبيلة!`,
+        'success'
+      );
     }
 
     if (sendChatMessage) {
       sendChatMessage(
         'نظام القبيلة 🛡️',
         '🪙',
-        `تبرع القبطان @${username} بمبلغ 50 ذهب 🪙 لصالح قبيلة [${currentTribe.name}] (+50 نقطة قبيلة)!`
+        `تبرع القبطان @${username} بمبلغ 50 ذهب 🪙 لصالح قبيلة [${currentTribe.name}] (+50 نقطة لتبرعات القبيلة)!`
       );
     }
   };
