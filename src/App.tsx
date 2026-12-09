@@ -4402,6 +4402,7 @@ export default function App() {
             applyHpDamage: h.applyHpDamage,
             isKillOverride: h.isKillOverride,
             expectedMonsterLevel: h.expectedMonsterLevel,
+            hitId: h.hitId,
           });
           simMonster = res.nextMonster;
           batchOptimisticKillerPts += Math.max(0, Number(res.killerPointsEarned) || 0);
@@ -6074,6 +6075,7 @@ export default function App() {
         const attackerAvatar = typeof p.attackerAvatar === 'string' ? p.attackerAvatar : undefined;
         const broadcastNextHp =
           typeof p.nextHp === 'number' && Number.isFinite(p.nextHp) ? Math.max(0, p.nextHp) : null;
+        const broadcastHitId = typeof p.hitId === 'string' && p.hitId.trim() ? p.hitId.trim() : undefined;
         const nowIso = new Date().toISOString();
 
         let computedRemoteHitDelta = 0;
@@ -6096,6 +6098,7 @@ export default function App() {
               applyHpDamage: true,
               isKillOverride: isKill,
               expectedMonsterLevel: monsterLevel,
+              hitId: broadcastHitId,
             });
             computedRemoteHitDelta =
               typeof p.killerPointsEarned === 'number'
@@ -13797,6 +13800,7 @@ export default function App() {
 
           const attackerName = getEffectiveUsername() || username || 'قبطان';
           const nowIso = new Date().toISOString();
+          const hitId = `mhit_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
           const preHitTribe = (tribesRef.current || []).find((t) => t.id === activeTribeId);
 
           const {
@@ -13817,6 +13821,7 @@ export default function App() {
             applyHpDamage: true,
             isKillOverride: isKill,
             expectedMonsterLevel: monsterLevel,
+            hitId,
           });
 
           const killNow = Date.now();
@@ -13838,6 +13843,7 @@ export default function App() {
             event: 'monster:damage',
             payload: {
               tribeId: activeTribeId,
+              hitId,
               attackerId: attackerUid,
               attackerName,
               attackerAvatar: avatar,
@@ -13929,6 +13935,7 @@ export default function App() {
             expectedMonsterLevel: monsterLevel,
             rawMonster: preHitTribe?.monster,
             lockInfo: killLockInfo,
+            hitId,
           });
           pendingMonsterHitsByTribeRef.current[activeTribeId] = prevQueue;
           void flushMonsterHitsLoop(activeTribeId);

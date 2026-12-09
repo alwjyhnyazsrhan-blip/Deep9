@@ -473,6 +473,7 @@ export interface RecordMonsterContributionParams {
   applyHpDamage?: boolean;
   isKillOverride?: boolean;
   expectedMonsterLevel?: number;
+  hitId?: string;
 }
 
 /**
@@ -492,6 +493,7 @@ export const applyMonsterAttackToState = ({
   applyHpDamage = false,
   isKillOverride = false,
   expectedMonsterLevel,
+  hitId,
 }: RecordMonsterContributionParams): {
   nextMonster: TribeMonsterState;
   actualDamage: number;
@@ -593,8 +595,12 @@ export const applyMonsterAttackToState = ({
     }
   }
 
+  const resolvedLogId =
+    (typeof hitId === 'string' && hitId.trim()) ||
+    `mhit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
   const logEntry: TribeMonsterAttackLog = {
-    id: `mhit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    id: resolvedLogId,
     attackerId: safeAttackerId,
     attackerName: attackerName || 'قبطان',
     damage: actualDamage,
@@ -605,7 +611,10 @@ export const applyMonsterAttackToState = ({
     time: nowTime,
   };
 
-  const updatedLogs = [logEntry, ...(monster.attackLog || [])].slice(0, 20);
+  const existingLogs = Array.isArray(monster.attackLog) ? monster.attackLog : [];
+  const updatedLogs = existingLogs.some((entry) => entry?.id === resolvedLogId)
+    ? existingLogs.slice(0, 20)
+    : [logEntry, ...existingLogs].slice(0, 20);
 
   const nextMonster: TribeMonsterState =
     shouldApplyDamage && (remainingHp <= 0 || isKillOverride)

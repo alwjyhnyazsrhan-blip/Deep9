@@ -1713,6 +1713,7 @@ export interface MonsterHitBatchItem {
   expectedMonsterLevel?: number;
   rawMonster?: any;
   lockInfo?: TribeMonsterLockInfo | null;
+  hitId?: string;
 }
 
 export async function recordTribeMonsterHitsBatchInDb(params: {
@@ -1875,6 +1876,7 @@ export async function recordTribeMonsterHitsBatchInDb(params: {
         applyHpDamage: h.applyHpDamage,
         isKillOverride: h.isKillOverride,
         expectedMonsterLevel: h.expectedMonsterLevel,
+        hitId: h.hitId,
       });
       workingMonster = nextMonster;
       totalTribeBonus += Math.max(0, Number(tribeDonationsDelta) || 0);
@@ -2005,6 +2007,7 @@ export async function recordTribeMonsterContributionInDb(params: {
   rawMonster?: any;
   tribeDonationsDelta?: number;
   lockInfo?: TribeMonsterLockInfo | null;
+  hitId?: string;
 }): Promise<Record<string, any> | null> {
   return recordTribeMonsterHitsBatchInDb({
     tribeId: params.tribeId,
@@ -2022,6 +2025,7 @@ export async function recordTribeMonsterContributionInDb(params: {
         expectedMonsterLevel: params.expectedMonsterLevel,
         rawMonster: params.rawMonster,
         lockInfo: params.lockInfo,
+        hitId: params.hitId,
       },
     ],
   });

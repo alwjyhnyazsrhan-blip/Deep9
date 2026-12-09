@@ -38,6 +38,7 @@ import {
   MONSTER_WEAPON_CONTRIBUTION_POINTS,
   TRIBE_MONSTER_DEFEAT_TRIBE_BONUS,
   TRIBE_MONSTER_SOLO_PLAYER_POINTS,
+  TribeMonsterAttackLog,
 } from '../utils/tribeProgression';
 import { AtomicBombExplosion } from './AtomicBombExplosion';
 import { LargeRocketExplosion } from './LargeRocketExplosion';
@@ -197,6 +198,7 @@ export interface TribeMonsterHarborBattleProps {
     level: number;
     hp: number;
     maxHp: number;
+    attackLog?: TribeMonsterAttackLog[];
     currentRoundAttackerIds?: string[];
     currentRoundWeaponPoints?: Record<string, number>;
     currentRoundMemberShips?: Record<string, string>;
@@ -280,6 +282,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
   const [battleOutcome, setBattleOutcome] = useState<'active' | 'victory' | 'defeat'>('active');
   const [victoryRewardMode, setVictoryRewardMode] = useState<'solo' | 'coop'>('solo');
   const [showOutcomeModal, setShowOutcomeModal] = useState<boolean>(false);
+  const [showAttackLogDropdown, setShowAttackLogDropdown] = useState<boolean>(false);
 
   // Selected ship arrival & sailing state
   const [shipPos, setShipPos] = useState<{ x: number; y: number }>({ x: -16, y: 67 });
@@ -307,6 +310,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
     level: number;
     hp: number;
     maxHp: number;
+    attackLog?: TribeMonsterAttackLog[];
     currentRoundAttackerIds?: string[];
     currentRoundWeaponPoints?: Record<string, number>;
     currentRoundMemberShips?: Record<string, string>;
@@ -384,6 +388,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       setIsMonsterShaking(false);
       setIsShipShaking(false);
       setShowOutcomeModal(false);
+      setShowAttackLogDropdown(false);
       setPlayerAttackCount(0);
       playerAttackCountRef.current = 0;
       initialRoundWeaponPtsRef.current = 0;
@@ -412,6 +417,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       setBattleOutcome('active');
       setVictoryRewardMode('solo');
       setShowOutcomeModal(false);
+      setShowAttackLogDropdown(false);
       setMonsterPos({ x: 74, y: 60 });
       monsterPosRef.current = { x: 74, y: 60 };
       setMonsterFacing(-1);
@@ -531,6 +537,10 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
       : [];
     return raw.some((id) => id && id !== myId);
   }, [sharedMonster?.currentRoundAttackerIds, currentUserId]);
+  const attackLogEntries = useMemo<TribeMonsterAttackLog[]>(
+    () => (Array.isArray(sharedMonster?.attackLog) ? sharedMonster.attackLog : []),
+    [sharedMonster?.attackLog]
+  );
 
   // Automatically resume battle right inside the arena once the destroyed ship is repaired
   useEffect(() => {
@@ -1029,6 +1039,10 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           0% { opacity: 0; transform: translate(-50%, -50%) scale(0.45) rotate(-18deg); }
           25% { opacity: 1; transform: translate(-50%, -50%) scale(1.32) rotate(6deg); }
           100% { opacity: 0; transform: translate(-50%, -68%) scale(1.45) rotate(14deg); }
+        }
+        @keyframes tm-log-dropdown-in {
+          0% { opacity: 0; transform: translateY(-10px) scaleY(0.88); }
+          100% { opacity: 1; transform: translateY(0) scaleY(1); }
         }
       `}</style>
 
@@ -1682,6 +1696,258 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
         </div>
       )}
 
+      {/* Backdrop to close Attack Log dropdown on outside click */}
+      {showAttackLogDropdown && (
+        <div
+          aria-hidden="true"
+          onClick={() => setShowAttackLogDropdown(false)}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 64,
+            background: 'rgba(2, 6, 18, 0.28)',
+          }}
+        />
+      )}
+
+      {/* Top-Right Corner Attack Log Card & Dropdown ("سجل الهجمات") */}
+      <div
+        style={{
+          position: 'absolute',
+          top: '12px',
+          right: '14px',
+          zIndex: 65,
+          pointerEvents: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-start',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setShowAttackLogDropdown((prev) => !prev)}
+          aria-expanded={showAttackLogDropdown}
+          aria-label="سجل الهجمات"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '8px 13px',
+            borderRadius: '14px',
+            border: showAttackLogDropdown ? '2px solid #fde047' : '2px solid #facc15',
+            background: showAttackLogDropdown
+              ? 'linear-gradient(180deg, rgba(23, 37, 84, 0.98) 0%, rgba(9, 15, 36, 0.99) 100%)'
+              : 'linear-gradient(180deg, rgba(12, 22, 52, 0.94) 0%, rgba(6, 11, 28, 0.97) 100%)',
+            boxShadow: showAttackLogDropdown
+              ? '0 10px 26px rgba(0, 0, 0, 0.9), 0 0 18px rgba(250, 204, 21, 0.4)'
+              : '0 6px 18px rgba(0, 0, 0, 0.85), 0 0 14px rgba(250, 204, 21, 0.25)',
+            color: '#fef08a',
+            fontFamily: 'inherit',
+            cursor: 'pointer',
+          }}
+        >
+          <span
+            style={{
+              width: '30px',
+              height: '30px',
+              borderRadius: '50%',
+              background: 'linear-gradient(180deg, rgba(202, 138, 4, 0.35) 0%, rgba(120, 53, 15, 0.55) 100%)',
+              border: '1.5px solid #facc15',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '16px',
+              flexShrink: 0,
+            }}
+          >
+            📜
+          </span>
+          <span style={{ fontSize: '15px', fontWeight: '900', color: '#fde047', whiteSpace: 'nowrap' }}>
+            سجل الهجمات
+          </span>
+          <span
+            style={{
+              minWidth: '22px',
+              height: '22px',
+              padding: '0 6px',
+              borderRadius: '999px',
+              background: attackLogEntries.length > 0 ? 'rgba(14, 116, 144, 0.7)' : 'rgba(51, 65, 85, 0.7)',
+              border: `1px solid ${attackLogEntries.length > 0 ? '#38bdf8' : '#64748b'}`,
+              color: '#e0f2fe',
+              fontSize: '12px',
+              fontWeight: '900',
+              fontVariantNumeric: 'tabular-nums',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {attackLogEntries.length}
+          </span>
+          <span style={{ fontSize: '11px', color: '#facc15', marginInlineStart: '2px' }}>
+            {showAttackLogDropdown ? '▲' : '▼'}
+          </span>
+        </button>
+
+        {showAttackLogDropdown && (
+          <div
+            style={{
+              position: 'absolute',
+              top: 'calc(100% + 8px)',
+              right: 0,
+              width: 'min(370px, calc(100vw - 28px))',
+              maxHeight: 'min(60dvh, 420px)',
+              display: 'flex',
+              flexDirection: 'column',
+              background: 'linear-gradient(180deg, rgba(10, 18, 42, 0.98) 0%, rgba(5, 9, 24, 0.99) 100%)',
+              border: '2px solid #facc15',
+              borderRadius: '16px',
+              boxShadow: '0 18px 44px rgba(0, 0, 0, 0.94), 0 0 22px rgba(250, 204, 21, 0.25)',
+              overflow: 'hidden',
+              transformOrigin: 'top right',
+              animation: 'tm-log-dropdown-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                padding: '10px 14px',
+                borderBottom: '1.5px solid rgba(250, 204, 21, 0.35)',
+                background: 'rgba(15, 29, 64, 0.9)',
+              }}
+            >
+              <span style={{ fontSize: '15px', fontWeight: '900', color: '#fde047' }}>
+                📜 سجل هجمات وحش القبيلة
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAttackLogDropdown(false)}
+                aria-label="إغلاق سجل الهجمات"
+                style={{
+                  width: '26px',
+                  height: '26px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(248, 113, 113, 0.7)',
+                  background: 'rgba(127, 29, 29, 0.75)',
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: '900',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontFamily: 'inherit',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div
+              style={{
+                overflowY: 'auto',
+                padding: '10px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '7px',
+              }}
+            >
+              {attackLogEntries.length === 0 ? (
+                <div
+                  style={{
+                    padding: '18px 12px',
+                    textAlign: 'center',
+                    fontSize: '14px',
+                    fontWeight: '800',
+                    color: '#cbd5e1',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  لا توجد هجمات مسجلة حتى الآن. هاجم الوحش بأي سلاح لتُسجل الهجمة هنا فوراً!
+                </div>
+              ) : (
+                attackLogEntries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '4px',
+                      padding: '8px 11px',
+                      borderRadius: '11px',
+                      background: entry.isKill
+                        ? 'rgba(202, 138, 4, 0.22)'
+                        : 'rgba(15, 23, 42, 0.85)',
+                      border: entry.isKill
+                        ? '1.5px solid #facc15'
+                        : '1px solid rgba(56, 189, 248, 0.28)',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: '14px',
+                          fontWeight: '900',
+                          color: '#ffffff',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {entry.isKill ? '🏆 ' : '⚔️ '}@{entry.attackerName}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '12px',
+                          fontWeight: '800',
+                          color: '#94a3b8',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {entry.time}
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        flexWrap: 'wrap',
+                        fontSize: '13px',
+                        fontWeight: '800',
+                      }}
+                    >
+                      <span style={{ color: '#93c5fd' }}>
+                        {entry.weaponLabel}
+                        {entry.isKill ? ' • ضربة قاضية' : ''}
+                      </span>
+                      <span style={{ color: '#86efac', fontVariantNumeric: 'tabular-nums' }}>
+                        -{entry.damage.toLocaleString('en-US')} 💥
+                        {entry.pointsEarned > 0
+                          ? ` (+${entry.pointsEarned.toLocaleString('en-US')} قبيلة)`
+                          : ''}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Top & Bottom HUD Overlay */}
       <div
         style={{
@@ -1694,7 +1960,7 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           flexDirection: 'column',
           justifyContent: 'space-between',
           padding: '12px 16px',
-          paddingTop: 'calc(min(24vw, 15.5dvh) + 8px)',
+          paddingTop: 'calc(max(78px, min(24vw, 15.5dvh)) + 8px)',
           boxSizing: 'border-box',
         }}
       >
