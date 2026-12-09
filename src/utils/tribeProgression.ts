@@ -412,7 +412,7 @@ export const mergeTribeMonsterStates = (baseRaw: any, otherRaw: any): TribeMonst
       maxHp: TRIBE_MONSTER_FIXED_MAX_HP,
       hp: Math.min(TRIBE_MONSTER_FIXED_MAX_HP, winner.hp),
       defeatsCount: Math.max(a.defeatsCount, b.defeatsCount),
-      contributions: mergedContributions,
+      contributions: normalizeContributionsMap(winner.contributions),
       attackLog: mergedLogs,
     };
   }
@@ -555,10 +555,10 @@ export const applyMonsterAttackToState = ({
       ...existingMember,
       memberName: attackerName || existingMember.memberName,
       memberAvatar: attackerAvatar || existingMember.memberAvatar,
-      points: existingMember.points + awardedHitPoints,
+      points: existingMember.points,
       totalDamage: existingMember.totalDamage + actualDamage,
-      attacksCount: existingMember.attacksCount + (!alreadyLeveledUp ? 1 : 0),
-      weapons: !alreadyLeveledUp ? nextWeapons : existingMember.weapons,
+      attacksCount: existingMember.attacksCount + (!alreadyLeveledUp && shouldApplyDamage ? 1 : 0),
+      weapons: !alreadyLeveledUp && shouldApplyDamage ? nextWeapons : existingMember.weapons,
       lastWeaponKey: weaponKey,
       lastWeaponLabel: weaponLabel,
       lastAttackAt: nowIso,
@@ -573,18 +573,21 @@ export const applyMonsterAttackToState = ({
     tribeDonationsDelta = TRIBE_MONSTER_DEFEAT_TRIBE_BONUS;
     if (isCoopKill) {
       for (const participantId of roundAttackerIds) {
-        defeatMemberPoints[participantId] = Math.max(0, roundWeaponPoints[participantId] || 0);
+        const participantRoundPts = Math.max(0, roundWeaponPoints[participantId] || 0);
+        defeatMemberPoints[participantId] = participantRoundPts;
+        if (updatedContributions[participantId]) {
+          updatedContributions[participantId] = {
+            ...updatedContributions[participantId],
+            points: (updatedContributions[participantId].points || 0) + participantRoundPts,
+          };
+        }
       }
       killerPointsEarned = Math.max(0, roundWeaponPoints[safeAttackerId] || 0);
-      updatedContributions[safeAttackerId] = {
-        ...updatedContributions[safeAttackerId],
-        points: killerPointsEarned,
-      };
     } else {
       killerPointsEarned = TRIBE_MONSTER_SOLO_PLAYER_POINTS;
       updatedContributions[safeAttackerId] = {
         ...updatedContributions[safeAttackerId],
-        points: TRIBE_MONSTER_SOLO_PLAYER_POINTS,
+        points: (existingMember.points || 0) + TRIBE_MONSTER_SOLO_PLAYER_POINTS,
       };
       defeatMemberPoints[safeAttackerId] = TRIBE_MONSTER_SOLO_PLAYER_POINTS;
     }
@@ -595,7 +598,7 @@ export const applyMonsterAttackToState = ({
     attackerId: safeAttackerId,
     attackerName: attackerName || 'قبطان',
     damage: actualDamage,
-    pointsEarned: hitWeaponPoints,
+    pointsEarned: awardedHitPoints,
     weaponKey,
     weaponLabel,
     isKill,
