@@ -99,7 +99,7 @@ export const MONSTER_WEAPON_ARABIC_LABELS: Record<MonsterAttackWeaponKey, string
 };
 
 export const TRIBE_MONSTER_DEFEAT_TRIBE_BONUS = 8_000;
-export const TRIBE_MONSTER_SOLO_PLAYER_POINTS = 1_100;
+export const TRIBE_MONSTER_SOLO_PLAYER_POINTS = 1_300;
 
 export const TRIBE_POINT_SOURCES: Array<{
   id: string;
@@ -113,7 +113,7 @@ export const TRIBE_POINT_SOURCES: Array<{
     order: '1-',
     title: 'القضاء على وحش القبيلة (منفرداً أو بمشاركة الأعضاء)',
     subtitle:
-      'منفرداً: تُضاف +8,000 نقطة لمساهمة وقوة القبيلة وتحصل على +1,100 نقطة لمساهمتك. بمشاركة الأعضاء: تُوزع النقاط لمساهمة كل عضو حسب سلاحه (الذرية +210، رسالة التفجير +135، كبير +10، متوسط +5، صغير +1) وتُضاف +8,000 نقطة لمساهمة القبيلة.',
+      'منفرداً: تُضاف +8,000 نقطة لتبرعات القبيلة وتحصل على +1,300 نقطة. بمشاركة الأعضاء: تُوزع النقاط لكل عضو حسب سلاحه (الذرية +210، رسالة التفجير +135، كبير +10، متوسط +5، صغير +1) وتُضاف +8,000 نقطة لتبرعات القبيلة.',
     icon: '🐙',
   },
   {
@@ -126,9 +126,9 @@ export const TRIBE_POINT_SOURCES: Array<{
   {
     id: 'pvp',
     order: '3-',
-    title: 'مهاجمة لاعبين من خارج القبيلة (مساهمات القبيلة)',
+    title: 'مهاجمة لاعبين من خارج القبيلة (تبرعات القبيلة فقط)',
     subtitle:
-      'تُضاف هذه النقاط لمساهمة المهاجم ومساهمات القبيلة: قنبلة الموت الأسود (+210)، رسالة التفجير (+135)، صاروخ كبير (+10)، صاروخ متوسط (+5)، صاروخ صغير (+1).',
+      'تُضاف هذه النقاط لرصيد المهاجم وتبرعات القبيلة فقط وليس لقوة القبيلة: قنبلة الموت الأسود (+210)، رسالة التفجير (+135)، صاروخ كبير (+10)، صاروخ متوسط (+5)، صاروخ صغير (+1).',
     icon: '⚔️',
   },
 ];
@@ -477,7 +477,7 @@ export interface RecordMonsterContributionParams {
 
 /**
  * Records a player's weapon strike in the current monster round and settles points upon defeat:
- * - Solo kill (1 attacker): +8,000 tribe donations, +1,100 points for the solo killer.
+ * - Solo kill (1 attacker): +8,000 tribe donations, +1,300 points for the solo killer.
  * - Co-op kill (2+ attackers): each participating member receives their weapon points sum, plus +8,000 tribe donations.
  */
 export const applyMonsterAttackToState = ({

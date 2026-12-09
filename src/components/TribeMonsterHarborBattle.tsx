@@ -1855,8 +1855,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
           >
             <span>
               {isCoopRoundActive
-                ? `🤝 بمشاركة الأعضاء: توزيع النقاط لكل عضو حسب سلاحه + ${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لمساهمة وقوة القبيلة`
-                : `🎁 منفرداً: +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لمساهمة وقوة القبيلة و +${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة لمساهمتك عند القضاء عليه`}
+                ? `🤝 بمشاركة الأعضاء: توزيع النقاط حسب سلاح كل عضو + ${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لتبرعات القبيلة`
+                : `🎁 منفرداً: +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} لتبرعات القبيلة و +${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة لك عند القضاء عليه`}
             </span>
             <span style={{ color: '#fde047', fontVariantNumeric: 'tabular-nums' }}>
               نقاط أسلحتك: +{sessionTribePoints.toLocaleString('en-US')}
@@ -2020,8 +2020,8 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                   }}
                 >
                   {victoryRewardMode === 'coop'
-                    ? `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لمساهمة وقوة القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة لمساهمتك (حسب أسلحتك)`
-                    : `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لمساهمة وقوة القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة لمساهمتك`}
+                    ? `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة (حسب أسلحتك)`
+                    : `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة`}
                 </div>
                 <div style={{ fontSize: '19px', fontWeight: '800', color: '#bae6fd' }}>
                   {victoryRewardMode === 'coop'
