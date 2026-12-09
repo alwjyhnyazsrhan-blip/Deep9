@@ -98,12 +98,39 @@ export function extractSupabaseErrorMessage(error: unknown): string {
   return String(error);
 }
 
+export function isTransientNetworkError(error: unknown): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return true;
+  }
+  const msg = extractSupabaseErrorMessage(error).toLowerCase();
+  return (
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('network error') ||
+    msg.includes('network request failed') ||
+    msg.includes('load failed') ||
+    msg.includes('the operation was aborted') ||
+    msg.includes('aborterror') ||
+    msg.includes('err_connection') ||
+    msg.includes('err_internet_disconnected') ||
+    msg.includes('connection refused') ||
+    msg.includes('connection reset') ||
+    msg.includes('offline') ||
+    msg.includes('timeout') ||
+    msg.includes('timed out')
+  );
+}
+
 export function handleSupabaseError(error: unknown, operationType: OperationType, table: string | null): SupabaseErrorInfo {
   const errInfo: SupabaseErrorInfo = {
     error: extractSupabaseErrorMessage(error),
     operationType,
     table,
   };
-  console.error('[Supabase Database Error]:', JSON.stringify(errInfo, null, 2), error);
+  if (isTransientNetworkError(error)) {
+    console.warn('[Supabase Network Warning (transient/offline)]:', JSON.stringify(errInfo, null, 2));
+  } else {
+    console.error('[Supabase Database Error]:', JSON.stringify(errInfo, null, 2), error);
+  }
   return errInfo;
 }

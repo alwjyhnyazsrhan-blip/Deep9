@@ -6,6 +6,7 @@ import {
   handleSupabaseError,
   extractSupabaseErrorMessage,
   isMissingTableError,
+  isTransientNetworkError,
 } from '../supabase';
 import {
   applyMonsterAttackToState,
@@ -187,14 +188,56 @@ export function userDocToRow(uid: string, docData: Record<string, any>): Record<
   };
 }
 
+export async function withNetworkRetry<T>(
+  fn: () => Promise<T>,
+  maxRetries = 2,
+  delayMs = 350
+): Promise<T> {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await fn();
+    } catch (err) {
+      attempt++;
+      if (attempt > maxRetries || !isTransientNetworkError(err)) {
+        throw err;
+      }
+      await new Promise((res) => setTimeout(res, delayMs * attempt));
+    }
+  }
+}
+
 export async function getUserDoc(uid: string): Promise<Record<string, any> | null> {
   if (!uid) return null;
-  const { data, error } = await supabase.from('users').select('*').eq('id', uid).maybeSingle();
-  if (error) {
+  try {
+    const res = await withNetworkRetry(async () => {
+      const q = await supabase.from('users').select('*').eq('id', uid).maybeSingle();
+      if (q.error) throw q.error;
+      return q.data;
+    });
+    const doc = rowToUserDoc(res);
+    if (doc && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(`local_user_backup_${uid}`, JSON.stringify(doc));
+      } catch {}
+    }
+    return doc;
+  } catch (error) {
+    if (isTransientNetworkError(error) && typeof localStorage !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(`local_user_backup_${uid}`);
+        if (raw) {
+          const cached = JSON.parse(raw);
+          if (cached && typeof cached === 'object') {
+            console.warn(`[Supabase getUserDoc]: Serving local cached user profile for ${uid} during offline/network error.`);
+            return cached;
+          }
+        }
+      } catch {}
+    }
     handleSupabaseError(error, OperationType.GET, 'users');
     throw error;
   }
-  return rowToUserDoc(data);
 }
 
 export async function findUsersByEmail(email: string, max = 10): Promise<Record<string, any>[]> {
@@ -292,17 +335,34 @@ export async function upsertUserDoc(
 
   let existingDoc: Record<string, any> = {};
   if (!options?.skipReadIfAbsent) {
-    const { data: existingRow, error: readErr } = await supabase
-      .from('users')
-      .select('*')
-      .eq('id', uid)
-      .maybeSingle();
+    let existingRow: any = null;
+    let readErr: any = null;
+
+    try {
+      const res = await withNetworkRetry(async () => {
+        const q = await supabase.from('users').select('*').eq('id', uid).maybeSingle();
+        if (q.error) throw q.error;
+        return q.data;
+      });
+      existingRow = res;
+    } catch (err) {
+      readErr = err;
+    }
 
     if (readErr) {
-      handleSupabaseError(readErr, OperationType.GET, 'users');
-      throw readErr;
-    }
-    if (existingRow) {
+      if (isTransientNetworkError(readErr) && typeof localStorage !== 'undefined') {
+        try {
+          const raw = localStorage.getItem(`local_user_backup_${uid}`);
+          if (raw) {
+            existingDoc = JSON.parse(raw) || {};
+          }
+        } catch {}
+      }
+      if (Object.keys(existingDoc).length === 0) {
+        handleSupabaseError(readErr, OperationType.GET, 'users');
+        throw readErr;
+      }
+    } else if (existingRow) {
       existingDoc = rowToUserDoc(existingRow) || {};
     } else if (options?.mustExist) {
       throw new Error(`[Supabase upsertUserDoc] Row for user ${uid} does not exist in public.users.`);
@@ -328,16 +388,35 @@ export async function upsertUserDoc(
   markOwnUserWrite(uid, nowIso);
   const row = userDocToRow(uid, merged);
 
-  const { data: savedRow, error: writeErr } = await supabase
-    .from('users')
-    .upsert(row, { onConflict: 'id' })
-    .select('*')
-    .single();
+  let savedRow: any = null;
+  let writeErr: any = null;
+
+  try {
+    const res = await withNetworkRetry(async () => {
+      const q = await supabase.from('users').upsert(row, { onConflict: 'id' }).select('*').single();
+      if (q.error) throw q.error;
+      return q.data;
+    });
+    savedRow = res;
+  } catch (err) {
+    writeErr = err;
+  }
 
   if (writeErr) {
     handleSupabaseError(writeErr, OperationType.WRITE, 'users');
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(`local_user_backup_${uid}`, JSON.stringify(merged));
+      }
+    } catch {}
     throw writeErr;
   }
+
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(`local_user_backup_${uid}`, JSON.stringify(merged));
+    }
+  } catch {}
 
   return rowToUserDoc(savedRow) || merged;
 }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
-import { supabase, OperationType, handleSupabaseError } from './supabase';
+import { supabase, OperationType, handleSupabaseError, isTransientNetworkError } from './supabase';
 import {
   generateUuid,
   getUserDoc,
@@ -781,6 +781,25 @@ export default function App() {
     const handleOnline = () => {
       setIsOnline(true);
       setOfflineNotice(null);
+      const activeUid = auth.currentUser?.uid;
+      if (activeUid) {
+        try {
+          const pendingRaw = localStorage.getItem(`pending_user_save_${activeUid}`);
+          if (pendingRaw) {
+            const pendingObj = JSON.parse(pendingRaw);
+            if (pendingObj?.data) {
+              void runSerializedUserDocOp(activeUid, async () => {
+                await upsertUserDoc(activeUid, {
+                  userId: activeUid,
+                  ...pendingObj.data,
+                  updatedAt: new Date().toISOString(),
+                });
+                localStorage.removeItem(`pending_user_save_${activeUid}`);
+              }).catch(() => {});
+            }
+          }
+        } catch {}
+      }
     };
     const handleOffline = () => {
       setIsOnline(false);
@@ -5441,9 +5460,13 @@ export default function App() {
       setIsLoggedIn(true);
       setLoadingFirebase(false);
     } catch (error) {
-      console.error('[Supabase Load User Profile Error]:', error);
+      if (isTransientNetworkError(error)) {
+        console.warn('[Supabase Load User Profile Network Warning]:', error);
+      } else {
+        console.error('[Supabase Load User Profile Error]:', error);
+      }
       try {
-        handleSupabaseError(error, OperationType.GET, `users/${user.uid}`);
+        handleSupabaseError(error, OperationType.GET, 'users');
       } catch (e) {}
       setLoadingFirebase(false);
     }
@@ -5721,12 +5744,22 @@ export default function App() {
           return;
         }
         if (isVersionConflictError(error)) {
-          console.error('[Supabase Auto-Save Version Conflict]:', error);
+          console.warn('[Supabase Auto-Save Version Conflict]:', error);
+          return;
+        }
+        if (isTransientNetworkError(error)) {
+          console.warn('[Supabase Auto-Save Network Warning (transient)]: Auto-save deferred due to network connectivity.');
+          try {
+            localStorage.setItem(`pending_user_save_${activeUid}`, JSON.stringify({
+              data: currentData,
+              savedAt: Date.now()
+            }));
+          } catch {}
           return;
         }
         console.error('[Supabase Auto-Save Error]:', error);
         try {
-          handleSupabaseError(error, OperationType.WRITE, `users/${activeUid}`);
+          handleSupabaseError(error, OperationType.WRITE, 'users');
         } catch (e) {}
       }
     };
