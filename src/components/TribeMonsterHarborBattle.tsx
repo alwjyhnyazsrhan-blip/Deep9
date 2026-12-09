@@ -2023,61 +2023,21 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
                     ? `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة (حسب أسلحتك)`
                     : `🏅 +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة • حصلت على +${victoryPlayerPoints.toLocaleString('en-US')} نقطة`}
                 </div>
-                <div style={{ fontSize: '19px', fontWeight: '800', color: '#bae6fd' }}>
-                  {victoryRewardMode === 'coop'
-                    ? 'حصلت وكل عضو مشارك في القضاء على الوحش على المكافأة التالية في المخزن:'
-                    : 'تمت إضافة مكافأة العضو التالية إلى مخزنك مباشرة:'}
-                </div>
-
                 <div
                   style={{
                     width: '100%',
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))',
-                    gap: '12px',
+                    padding: '14px 16px',
+                    borderRadius: '14px',
+                    background: 'rgba(15, 35, 68, 0.9)',
+                    border: '2px solid rgba(56, 189, 248, 0.55)',
+                    color: '#bae6fd',
+                    fontSize: '18px',
+                    fontWeight: '800',
+                    lineHeight: 1.55,
                   }}
                 >
-                  {(victoryRewardMode === 'coop' ? TRIBE_MONSTER_COOP_REWARDS : TRIBE_MONSTER_SOLO_REWARDS).map((r) => (
-                    <div
-                      key={r.key}
-                      style={{
-                        padding: '16px 12px',
-                        borderRadius: '18px',
-                        background: 'rgba(15, 35, 68, 0.95)',
-                        border: `3px solid ${r.accent}`,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: '10px',
-                        boxShadow: '0 10px 26px rgba(0,0,0,0.7)',
-                      }}
-                    >
-                      <img
-                        src={r.icon}
-                        alt={r.label}
-                        width={72}
-                        height={72}
-                        referrerPolicy="no-referrer"
-                        style={{ width: '72px', height: '72px', objectFit: 'contain', filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.85))' }}
-                      />
-                      <div style={{ fontSize: '19px', fontWeight: '900', color: '#ffffff', textShadow: '0 2px 4px rgba(0,0,0,0.9)' }}>
-                        {r.label}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: '21px',
-                          fontWeight: '900',
-                          color: r.accent,
-                          background: 'rgba(0, 0, 0, 0.65)',
-                          borderRadius: '999px',
-                          padding: '3px 16px',
-                          border: `1.5px solid ${r.accent}66`,
-                        }}
-                      >
-                        ×{r.qty}
-                      </div>
-                    </div>
-                  ))}
+                  🎁 يمكنك استلام هداياك الآن من بطاقة{' '}
+                  <span style={{ color: '#fef08a', fontWeight: '900' }}>«هدايا بعد مهاجمة الوحش»</span> في صفحة بيانات القبيلة!
                 </div>
 
                 <button

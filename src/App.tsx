@@ -2421,83 +2421,11 @@ export default function App() {
     });
 
     const isCoop = Boolean(info?.isCoopKill) || otherParticipants.length > 0;
-    const rewardCounts = isCoop
-      ? { atomic: 1, ad: 1, epic: 1, large: 1, luck: 1 }
-      : { atomic: 2, ad: 2, epic: 3, large: 2, luck: 2 };
-
-    const curWeapons = weaponsRef.current || weapons || {};
-    const curCrewInv = crewInventoryRef.current || crewInventory || {};
-    const curCrewServices = crewServicesRef.current || crewServices || {};
-
-    const nextAtomic =
-      ((curWeapons.atomicBomb !== undefined ? curWeapons.atomicBomb : curWeapons.nuke_bomb) || 0) +
-      rewardCounts.atomic;
-    const nextAd =
-      ((curWeapons.adBomb !== undefined ? curWeapons.adBomb : curWeapons.emp_bomb) || 0) +
-      rewardCounts.ad;
-    const nextLargeRepair = (curWeapons.largeRepair || 0) + rewardCounts.large;
-    const nextLegendaryRepair = (curWeapons.legendaryRepair || 0) + rewardCounts.epic;
-
-    const nextWeapons: Record<string, number> = {
-      ...curWeapons,
-      atomicBomb: nextAtomic,
-      nuke_bomb: nextAtomic,
-      adBomb: nextAd,
-      emp_bomb: nextAd,
-      largeRepair: nextLargeRepair,
-      legendaryRepair: nextLegendaryRepair,
-    };
-
-    const nextCrewInventory: Record<string, number> = {
-      ...curCrewInv,
-      fixer_epic: (curCrewInv.fixer_epic || 0) + rewardCounts.epic,
-      fixer_lg: (curCrewInv.fixer_lg || 0) + rewardCounts.large,
-      luck: (curCrewInv.luck || 0) + rewardCounts.luck,
-    };
-
-    const nextCrewServices: Record<string, any> = {
-      ...curCrewServices,
-      repairer_legendary: (curCrewServices.repairer_legendary || 0) + rewardCounts.epic,
-      repairer_large: (curCrewServices.repairer_large || 0) + rewardCounts.large,
-      fixer_epic: true,
-      fixer_lg: true,
-    };
-
-    weaponsRef.current = nextWeapons;
-    crewInventoryRef.current = nextCrewInventory;
-    crewServicesRef.current = nextCrewServices;
-    pendingUserMonsterDirtyRef.current = true;
-    setWeapons(nextWeapons);
-    setCrewInventory(nextCrewInventory);
-    setCrewServices(nextCrewServices);
-
-    if (currentUid && activeTribeId) {
-      const createdAtKey = String(activeTribe?.createdAt || '').trim();
-      const roundIdx = Math.max(0, (Number(activeTribe?.monster?.defeatsCount) || 1) - 1);
-      const claimKey = `${currentUid}_${activeTribeId}_${createdAtKey}_r_${roundIdx}`;
-      const storageKey = `tribe_monster_gift_claims_${currentUid}_${activeTribeId}_${createdAtKey}`;
-      try {
-        const raw = window.localStorage.getItem(storageKey);
-        const existing = raw ? JSON.parse(raw) : [];
-        const nextList = Array.from(new Set([...(Array.isArray(existing) ? existing : []), claimKey]));
-        window.localStorage.setItem(storageKey, JSON.stringify(nextList));
-      } catch {
-        // Ignore storage write errors
-      }
-      setRealPlayers((prev) =>
-        prev.map((p) => {
-          if ((p.userId || p.id) !== currentUid) return p;
-          const prevKeys = Array.isArray(p.claimedMonsterGiftKeys) ? p.claimedMonsterGiftKeys : [];
-          return { ...p, claimedMonsterGiftKeys: Array.from(new Set([...prevKeys, claimKey])) };
-        })
-      );
-    }
-
     const actorName = getEffectiveUsername() || username || 'قبطان';
 
     if (isCoop) {
       showToast(
-        `🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة وتم توزيع النقاط حسب سلاح كل عضو ومكافآت المشاركة!`,
+        `🤝 تم القضاء على وحش القبيلة بمشاركة الأعضاء! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة، ويمكنك استلام هداياك من بطاقة «هدايا بعد مهاجمة الوحش».`,
         'success'
       );
       sendSecureChatMessage(
@@ -2507,7 +2435,7 @@ export default function App() {
       );
     } else {
       showToast(
-        `🏆 انتصرت على وحش القبيلة منفرداً! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة وحصلت على +${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة + مكافآت العضو!`,
+        `🏆 انتصرت على وحش القبيلة منفرداً! أُضيفت +${TRIBE_MONSTER_DEFEAT_TRIBE_BONUS.toLocaleString('en-US')} نقطة لتبرعات القبيلة وحصلت على +${TRIBE_MONSTER_SOLO_PLAYER_POINTS.toLocaleString('en-US')} نقطة، ويمكنك استلام هداياك من بطاقة «هدايا بعد مهاجمة الوحش»!`,
         'success'
       );
       sendSecureChatMessage(
@@ -7199,71 +7127,16 @@ export default function App() {
             const rewardDedupId = `coop_rew_${rewardKey}`;
             if (!processedHarborEventIdsRef.current.has(rewardDedupId)) {
               processedHarborEventIdsRef.current.add(rewardDedupId);
-              const rew = (ev.payload?.rewards && typeof ev.payload.rewards === 'object' ? ev.payload.rewards : {}) as Record<string, any>;
-              const atomicQty = Math.max(1, Number(rew.atomicBomb) || 1);
-              const adQty = Math.max(1, Number(rew.adBomb) || 1);
-              const epicQty = Math.max(1, Number(rew.fixer_epic) || 1);
-              const largeQty = Math.max(1, Number(rew.fixer_lg) || 1);
-              const luckQty = Math.max(1, Number(rew.luck) || 1);
-
-              const nextAtomic = ((workingWeapons.atomicBomb !== undefined ? workingWeapons.atomicBomb : workingWeapons.nuke_bomb) || 0) + atomicQty;
-              const nextAd = ((workingWeapons.adBomb !== undefined ? workingWeapons.adBomb : workingWeapons.emp_bomb) || 0) + adQty;
-              workingWeapons = {
-                ...workingWeapons,
-                atomicBomb: nextAtomic,
-                nuke_bomb: nextAtomic,
-                adBomb: nextAd,
-                emp_bomb: nextAd,
-                largeRepair: (workingWeapons.largeRepair || 0) + largeQty,
-                legendaryRepair: (workingWeapons.legendaryRepair || 0) + epicQty,
-              };
-              workingCrewInventory = {
-                ...workingCrewInventory,
-                fixer_epic: (workingCrewInventory.fixer_epic || 0) + epicQty,
-                fixer_lg: (workingCrewInventory.fixer_lg || 0) + largeQty,
-                luck: (workingCrewInventory.luck || 0) + luckQty,
-              };
-              workingCrewServices = {
-                ...workingCrewServices,
-                repairer_legendary: (workingCrewServices.repairer_legendary || 0) + epicQty,
-                repairer_large: (workingCrewServices.repairer_large || 0) + largeQty,
-                fixer_epic: true,
-                fixer_lg: true,
-              };
-              rewardsInventoryChanged = true;
-
-              const rewTid = String(ev.payload?.tribeId || '').trim();
-              const rewCreatedAt = String(ev.payload?.tribeCreatedAt || '').trim();
-              const rewRoundIdx = Number(ev.payload?.defeatedRoundIndex);
-              if (currentUser?.uid && rewTid && Number.isFinite(rewRoundIdx) && rewRoundIdx >= 0) {
-                const coopClaimKey = `${currentUser.uid}_${rewTid}_${rewCreatedAt}_r_${rewRoundIdx}`;
-                const coopStorageKey = `tribe_monster_gift_claims_${currentUser.uid}_${rewTid}_${rewCreatedAt}`;
-                try {
-                  const raw = window.localStorage.getItem(coopStorageKey);
-                  const existing = raw ? JSON.parse(raw) : [];
-                  const nextList = Array.from(new Set([...(Array.isArray(existing) ? existing : []), coopClaimKey]));
-                  window.localStorage.setItem(coopStorageKey, JSON.stringify(nextList));
-                } catch {
-                  // Ignore storage write errors
-                }
-                setRealPlayers((prev) =>
-                  prev.map((p) => {
-                    if ((p.userId || p.id) !== currentUser.uid) return p;
-                    const prevKeys = Array.isArray(p.claimedMonsterGiftKeys) ? p.claimedMonsterGiftKeys : [];
-                    return { ...p, claimedMonsterGiftKeys: Array.from(new Set([...prevKeys, coopClaimKey])) };
-                  })
-                );
-              }
 
               const killerNameStr = resolveRealUsername(ev.payload?.killerName, ev.attackerName) || 'أحد الأعضاء';
               const rewTribeName = String(ev.payload?.tribeName || 'القبيلة').trim();
               const pointsReward = Math.max(0, Number(ev.payload?.pointsReward) || 0);
               const pointsText = pointsReward > 0 ? ` (+${pointsReward.toLocaleString('en-US')} نقطة مساهمة حسب أسلحتك)` : '';
-              const rewMsg = `🤝 تم القضاء على وحش قبيلة [${rewTribeName}] بمشاركة القبطان @${killerNameStr}! حصلت على مكافأة المشاركة${pointsText}: ${atomicQty} قنبلة الموت الأسود • ${adQty} رسالة التفجير • ${epicQty} مصلح يصلح كل السفن • ${largeQty} مصلح كبير • ${luckQty} حظ!`;
+              const rewMsg = `🤝 تم القضاء على وحش قبيلة [${rewTribeName}] بمشاركة القبطان @${killerNameStr}!${pointsText} يمكنك الآن استلام هداياك من بطاقة «هدايا بعد مهاجمة الوحش» في صفحة بيانات القبيلة.`;
               queueNotification({
                 id: 'tmcr_' + evId,
                 type: 'SUPPORT',
-                title: '🎁 مكافأة المشاركة في وحش القبيلة!',
+                title: '🎁 هدايا القضاء على وحش القبيلة جاهزة!',
                 message: rewMsg,
                 icon: '🤝',
                 createdAt: new Date().toISOString(),
