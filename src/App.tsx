@@ -2365,6 +2365,8 @@ export default function App() {
         payload: {
           tribeId: activeTribeId,
           tribeName: activeTribeName,
+          tribeCreatedAt: String(activeTribe?.createdAt || '').trim(),
+          defeatedRoundIndex: Math.max(0, (Number(activeTribe?.monster?.defeatsCount) || 1) - 1),
           killerName: actorName,
           monsterLevel: safeLevel,
           rewardKey: `tm_coop_${dedupKey}`,
@@ -2468,6 +2470,28 @@ export default function App() {
     setWeapons(nextWeapons);
     setCrewInventory(nextCrewInventory);
     setCrewServices(nextCrewServices);
+
+    if (currentUid && activeTribeId) {
+      const createdAtKey = String(activeTribe?.createdAt || '').trim();
+      const roundIdx = Math.max(0, (Number(activeTribe?.monster?.defeatsCount) || 1) - 1);
+      const claimKey = `${currentUid}_${activeTribeId}_${createdAtKey}_r_${roundIdx}`;
+      const storageKey = `tribe_monster_gift_claims_${currentUid}_${activeTribeId}_${createdAtKey}`;
+      try {
+        const raw = window.localStorage.getItem(storageKey);
+        const existing = raw ? JSON.parse(raw) : [];
+        const nextList = Array.from(new Set([...(Array.isArray(existing) ? existing : []), claimKey]));
+        window.localStorage.setItem(storageKey, JSON.stringify(nextList));
+      } catch {
+        // Ignore storage write errors
+      }
+      setRealPlayers((prev) =>
+        prev.map((p) => {
+          if ((p.userId || p.id) !== currentUid) return p;
+          const prevKeys = Array.isArray(p.claimedMonsterGiftKeys) ? p.claimedMonsterGiftKeys : [];
+          return { ...p, claimedMonsterGiftKeys: Array.from(new Set([...prevKeys, claimKey])) };
+        })
+      );
+    }
 
     const actorName = getEffectiveUsername() || username || 'قبطان';
 
@@ -7207,6 +7231,29 @@ export default function App() {
                 fixer_lg: true,
               };
               rewardsInventoryChanged = true;
+
+              const rewTid = String(ev.payload?.tribeId || '').trim();
+              const rewCreatedAt = String(ev.payload?.tribeCreatedAt || '').trim();
+              const rewRoundIdx = Number(ev.payload?.defeatedRoundIndex);
+              if (currentUser?.uid && rewTid && Number.isFinite(rewRoundIdx) && rewRoundIdx >= 0) {
+                const coopClaimKey = `${currentUser.uid}_${rewTid}_${rewCreatedAt}_r_${rewRoundIdx}`;
+                const coopStorageKey = `tribe_monster_gift_claims_${currentUser.uid}_${rewTid}_${rewCreatedAt}`;
+                try {
+                  const raw = window.localStorage.getItem(coopStorageKey);
+                  const existing = raw ? JSON.parse(raw) : [];
+                  const nextList = Array.from(new Set([...(Array.isArray(existing) ? existing : []), coopClaimKey]));
+                  window.localStorage.setItem(coopStorageKey, JSON.stringify(nextList));
+                } catch {
+                  // Ignore storage write errors
+                }
+                setRealPlayers((prev) =>
+                  prev.map((p) => {
+                    if ((p.userId || p.id) !== currentUser.uid) return p;
+                    const prevKeys = Array.isArray(p.claimedMonsterGiftKeys) ? p.claimedMonsterGiftKeys : [];
+                    return { ...p, claimedMonsterGiftKeys: Array.from(new Set([...prevKeys, coopClaimKey])) };
+                  })
+                );
+              }
 
               const killerNameStr = resolveRealUsername(ev.payload?.killerName, ev.attackerName) || 'أحد الأعضاء';
               const rewTribeName = String(ev.payload?.tribeName || 'القبيلة').trim();
@@ -15760,6 +15807,44 @@ export default function App() {
           ships={ships}
           weapons={weapons}
           setWeapons={setWeapons}
+          crewInventory={crewInventory}
+          setCrewInventory={setCrewInventory}
+          crewServices={crewServices}
+          setCrewServices={setCrewServices}
+          onClaimMonsterGifts={({ weapons: nextW, crewInventory: nextInv, crewServices: nextSvc, claimKeys }) => {
+            weaponsRef.current = nextW;
+            crewInventoryRef.current = nextInv;
+            crewServicesRef.current = nextSvc;
+            setWeapons(nextW);
+            setCrewInventory(nextInv);
+            setCrewServices(nextSvc);
+            if (lastDbData.current) {
+              lastDbData.current = {
+                ...lastDbData.current,
+                weapons: nextW,
+                crewInventory: nextInv,
+                crewServices: nextSvc,
+                claimedMonsterGiftKeys: claimKeys,
+              };
+            }
+            const uid = (auth.currentUser || currentUser)?.uid;
+            if (uid) {
+              void runSerializedUserDocOp(uid, () =>
+                upsertUserDoc(
+                  uid,
+                  {
+                    weapons: nextW,
+                    crewInventory: nextInv,
+                    crewServices: nextSvc,
+                    claimedMonsterGiftKeys: claimKeys,
+                  },
+                  { mustExist: true }
+                )
+              ).catch((err) => {
+                console.error('[Supabase Tribe Monster Gift Claim Error]:', err);
+              });
+            }
+          }}
           playerExp={exp}
           onTribeMonsterCounterattack={(info) => {
             triggerMonsterTribeCounterattack({
