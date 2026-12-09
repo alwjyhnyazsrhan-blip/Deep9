@@ -690,11 +690,11 @@ export const TribeMonsterHarborBattle: React.FC<TribeMonsterHarborBattleProps> =
             }
           }, 220);
 
-          // Wait 1 second (1000ms) before starting the next strike cycle
+          // Wait 1.5 seconds (1500ms) before starting the next strike cycle
           cycleTimer = window.setTimeout(() => {
             if (cancelled || battleOutcomeRef.current !== 'active' || monsterHpRef.current <= 0) return;
             runMonsterStrikeCycle();
-          }, 1000);
+          }, 1500);
         }, 220);
       }, 250);
     };
