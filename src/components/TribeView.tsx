@@ -20,7 +20,9 @@ import { runSerializedUserDocOp } from '../services/financialTransaction';
 import {
   FIXER_LARGE_ICON,
   FIXER_LEGENDARY_ICON,
+  GEM_ICON,
   getShipMaxHeart,
+  GOLD_COIN_ICON,
   LUCK_PIRATE_ICON,
   normalizeShipEnergyToCargo,
   WEAPON_ATOMIC_BOMB_ICON,
@@ -146,6 +148,63 @@ const EnvelopeInviteIcon: React.FC = () => (
     {/* Parchment envelope body */}
     <path d="M4 15H44V37C44 38.6 42.6 40 41 40H7C5.4 40 4 38.6 4 37V15Z" fill="#d9be92" stroke="#5e4324" strokeWidth="2.2" />
     <path d="M4 16L24 30L44 16" stroke="#5e4324" strokeWidth="2.2" strokeLinejoin="round" fill="#cbb082" />
+  </svg>
+);
+
+const MonsterGiftChestIcon: React.FC<{ size?: number; unlocked?: boolean }> = ({ size = 46, unlocked = false }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 64 64"
+    fill="none"
+    aria-hidden="true"
+    style={{
+      filter: unlocked
+        ? 'drop-shadow(0 0 8px rgba(250, 204, 21, 0.85)) drop-shadow(0 3px 6px rgba(0,0,0,0.85))'
+        : 'drop-shadow(0 3px 6px rgba(0,0,0,0.85))',
+      flexShrink: 0,
+    }}
+  >
+    <defs>
+      <linearGradient id="giftChestWood" x1="10" y1="26" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#9a5b25" />
+        <stop offset="55%" stopColor="#6b3812" />
+        <stop offset="100%" stopColor="#3d1e08" />
+      </linearGradient>
+      <linearGradient id="giftChestLid" x1="10" y1="10" x2="54" y2="28" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#b8732f" />
+        <stop offset="60%" stopColor="#7c4215" />
+        <stop offset="100%" stopColor="#4c2509" />
+      </linearGradient>
+      <linearGradient id="giftChestGold" x1="8" y1="12" x2="56" y2="54" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#fef08a" />
+        <stop offset="45%" stopColor="#f59e0b" />
+        <stop offset="100%" stopColor="#b45309" />
+      </linearGradient>
+    </defs>
+    {/* Sparkles */}
+    <path d="M51 9L52.4 12.6L56 14L52.4 15.4L51 19L49.6 15.4L46 14L49.6 12.6L51 9Z" fill="#fef08a" />
+    <circle cx="13" cy="14" r="2" fill="#fde047" />
+    <circle cx="56" cy="24" r="1.6" fill="#7dd3fc" />
+    {/* Open Lid */}
+    <path d="M10 24C10 15 18 10 32 10C46 10 54 15 54 24L52 27H12L10 24Z" fill="url(#giftChestLid)" stroke="#f59e0b" strokeWidth="2.4" />
+    <path d="M21 12V27M43 12V27" stroke="url(#giftChestGold)" strokeWidth="3.5" />
+    {/* Treasure Glow Inside */}
+    <ellipse cx="32" cy="27" rx="19" ry="5" fill="#fde047" opacity="0.85" />
+    <circle cx="24" cy="26" r="4" fill="#fbbf24" stroke="#92400e" strokeWidth="1.2" />
+    <circle cx="32" cy="24.5" r="4.5" fill="#fde047" stroke="#92400e" strokeWidth="1.2" />
+    <circle cx="40" cy="26" r="4" fill="#fbbf24" stroke="#92400e" strokeWidth="1.2" />
+    <polygon points="32,18 36,23 32,27 28,23" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="1" />
+    {/* Chest Base */}
+    <rect x="9" y="27" width="46" height="26" rx="4.5" fill="url(#giftChestWood)" stroke="url(#giftChestGold)" strokeWidth="2.6" />
+    {/* Gold Vertical Straps & Rim */}
+    <rect x="9" y="27" width="46" height="5" rx="2" fill="url(#giftChestGold)" />
+    <rect x="19" y="27" width="4.5" height="26" fill="url(#giftChestGold)" />
+    <rect x="40.5" y="27" width="4.5" height="26" fill="url(#giftChestGold)" />
+    {/* Center Gold Lock */}
+    <rect x="27" y="29" width="10" height="12" rx="2.5" fill="#fef08a" stroke="#78350f" strokeWidth="2" />
+    <circle cx="32" cy="34" r="1.8" fill="#451a03" />
+    <path d="M32 35.5V38.5" stroke="#451a03" strokeWidth="1.8" strokeLinecap="round" />
   </svg>
 );
 const CREATE_TRIBE_COST = 10_000_000;
@@ -878,6 +937,7 @@ export default function TribeView({
   setTribes,
   gold,
   setGold,
+  setGems,
   currentUser,
   username,
   showToast,
@@ -932,6 +992,9 @@ export default function TribeView({
   const [isMonsterHitAnimating, setIsMonsterHitAnimating] = useState<boolean>(false);
   const [lastMonsterHitText, setLastMonsterHitText] = useState<string>('');
   const [isTribeActionPending, setIsTribeActionPending] = useState<boolean>(false);
+  const [showMonsterGiftsModal, setShowMonsterGiftsModal] = useState<boolean>(false);
+  const [isClaimingMonsterGift, setIsClaimingMonsterGift] = useState<boolean>(false);
+  const [claimedMonsterGiftKeys, setClaimedMonsterGiftKeys] = useState<string[]>([]);
   const monsterRetaliationHitsRef = useRef<number>(0);
 
   useEffect(() => {
@@ -949,6 +1012,8 @@ export default function TribeView({
     setShowSoloMonsterShipModal(false);
     setSelectedSoloMonsterShipId('');
     setTribeMessageInput('');
+    setShowMonsterGiftsModal(false);
+    setIsClaimingMonsterGift(false);
   }, [tribeId]);
 
   useEffect(() => {
@@ -1094,6 +1159,41 @@ export default function TribeView({
     }
   }, [currentTribe?.id, currentTribe?.statement, currentTribe?.name]);
 
+  useEffect(() => {
+    const cleanUid = String(currentUser?.uid || '').trim();
+    const cleanTid = String(currentTribe?.id || '').trim();
+    const cleanCreatedAt = String(currentTribe?.createdAt || '').trim();
+    if (!cleanUid || !cleanTid) {
+      setClaimedMonsterGiftKeys([]);
+      return;
+    }
+    const storageKey = `tribe_monster_gift_claims_${cleanUid}_${cleanTid}_${cleanCreatedAt}`;
+    const expectedPrefix = `${cleanUid}_${cleanTid}_${cleanCreatedAt}_r_`;
+    const mergedKeys = new Set<string>();
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          for (const k of parsed) {
+            const ks = String(k || '').trim();
+            if (ks.startsWith(expectedPrefix)) mergedKeys.add(ks);
+          }
+        }
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+    const me = realPlayers.find((p) => String(p.userId || p.id || '').trim() === cleanUid);
+    if (me && Array.isArray(me.claimedMonsterGiftKeys)) {
+      for (const k of me.claimedMonsterGiftKeys) {
+        const ks = String(k || '').trim();
+        if (ks.startsWith(expectedPrefix)) mergedKeys.add(ks);
+      }
+    }
+    setClaimedMonsterGiftKeys(Array.from(mergedKeys));
+  }, [currentUser?.uid, currentTribe?.id, currentTribe?.createdAt, realPlayers]);
+
   const currentTribePower = Math.max(0, Number(currentTribe?.power) || 0);
   const currentTribeLevel = getTribeLevelFromPower(currentTribePower);
   const currentTribeMaxMembers = getTribeMaxMembers(currentTribeLevel);
@@ -1170,6 +1270,67 @@ export default function TribeView({
     const idx = sorted.findIndex((t) => t.id === currentTribe.id);
     return idx >= 0 ? idx + 1 : 50;
   }, [tribes, currentTribe]);
+
+  const monsterGiftState = useMemo(() => {
+    const cleanUid = String(currentUser?.uid || '').trim();
+    const cleanTid = String(currentTribe?.id || '').trim();
+    const cleanCreatedAt = String(currentTribe?.createdAt || '').trim();
+    const currentRound = Math.max(0, Number(currentTribeMonster.defeatsCount) || 0);
+    const activeRoundAttackers = currentTribeMonster.currentRoundAttackerIds || [];
+    const prevRoundAttackers = currentTribeMonster.lastDefeatParticipants || [];
+    const attackedActiveRound = Boolean(cleanUid && activeRoundAttackers.includes(cleanUid));
+    const attackedPrevRound = currentRound > 0 && Boolean(cleanUid && prevRoundAttackers.includes(cleanUid));
+
+    const makeRoundKey = (roundNum: number) =>
+      cleanUid && cleanTid ? `${cleanUid}_${cleanTid}_${cleanCreatedAt}_r_${roundNum}` : '';
+
+    const claimedSet = new Set(claimedMonsterGiftKeys);
+    const activeKey = makeRoundKey(currentRound);
+    const prevKey = currentRound > 0 ? makeRoundKey(currentRound - 1) : '';
+
+    if (attackedActiveRound && activeKey && !claimedSet.has(activeKey)) {
+      return {
+        status: 'ready' as const,
+        claimKey: activeKey,
+        attackedActiveRound,
+        attackedPrevRound,
+        eligible: true,
+      };
+    }
+    if (attackedPrevRound && prevKey && !claimedSet.has(prevKey)) {
+      return {
+        status: 'ready' as const,
+        claimKey: prevKey,
+        attackedActiveRound,
+        attackedPrevRound,
+        eligible: true,
+      };
+    }
+    if ((attackedActiveRound && activeKey && claimedSet.has(activeKey)) || (attackedPrevRound && prevKey && claimedSet.has(prevKey))) {
+      return {
+        status: 'claimed' as const,
+        claimKey: '',
+        attackedActiveRound,
+        attackedPrevRound,
+        eligible: true,
+      };
+    }
+    return {
+      status: 'locked' as const,
+      claimKey: '',
+      attackedActiveRound,
+      attackedPrevRound,
+      eligible: false,
+    };
+  }, [
+    currentUser?.uid,
+    currentTribe?.id,
+    currentTribe?.createdAt,
+    currentTribeMonster.defeatsCount,
+    currentTribeMonster.currentRoundAttackerIds,
+    currentTribeMonster.lastDefeatParticipants,
+    claimedMonsterGiftKeys,
+  ]);
 
   const invitationsCount = incomingTribeInvitations.filter((i) => i.status === 'PENDING').length;
 
@@ -1771,6 +1932,97 @@ export default function TribeView({
           ? `🤝 تم القضاء على وحش القبيلة (المستوى ${monster.level}) بمشاركة القبطان @${attackerDisplay} وأعضاء القبيلة! أُضيفت +${tribeDonationsDelta.toLocaleString('en-US')} نقطة لتبرعات القبيلة ووُزعت النقاط على الأعضاء حسب أسلحتهم!`
           : `🏆 قضى القبطان @${attackerDisplay} على وحش القبيلة (المستوى ${monster.level}) منفرداً! (+${tribeDonationsDelta.toLocaleString('en-US')} لتبرعات القبيلة و+${killerPointsEarned.toLocaleString('en-US')} نقطة للقبطان)`
       );
+    }
+  };
+
+  const handleClaimMonsterGifts = async () => {
+    if (isClaimingMonsterGift) return;
+    if (monsterGiftState.status === 'locked' || (!monsterGiftState.attackedActiveRound && !monsterGiftState.attackedPrevRound)) {
+      if (showToast) {
+        showToast('⚠️ يجب مهاجمة وحش القبيلة أولاً — العضو الذي لم يهاجم الوحش لا يحصل على هدايا!', 'error');
+      }
+      return;
+    }
+    if (monsterGiftState.status === 'claimed' || !monsterGiftState.claimKey) {
+      if (showToast) {
+        showToast('✓ تم استلام هدايا مهاجمة الوحش لهذه الجولة بالفعل!', 'info');
+      }
+      return;
+    }
+    const uid = String(currentUser?.uid || '').trim();
+    const tid = String(currentTribe?.id || '').trim();
+    if (!uid || !tid) {
+      if (showToast) showToast('⚠️ يجب تسجيل الدخول بحساب حقيقي لاستلام الهدايا!', 'error');
+      return;
+    }
+
+    const claimKey = monsterGiftState.claimKey;
+    const createdAtKey = String(currentTribe?.createdAt || '').trim();
+    const storageKey = `tribe_monster_gift_claims_${uid}_${tid}_${createdAtKey}`;
+    const nextClaimKeys = Array.from(new Set([...claimedMonsterGiftKeys, claimKey]));
+
+    setIsClaimingMonsterGift(true);
+    try {
+      setClaimedMonsterGiftKeys(nextClaimKeys);
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(nextClaimKeys));
+      } catch {
+        // Ignore storage write errors
+      }
+
+      const nextLarge = Math.max(0, Number(weapons.large_missile ?? weapons.largeRocket ?? 0) || 0) + 2;
+      const nextAd = Math.max(0, Number(weapons.adBomb !== undefined ? weapons.adBomb : weapons.emp_bomb || 0) || 0) + 1;
+      const nextWeapons: Record<string, number> = {
+        ...weapons,
+        largeRocket: nextLarge,
+        large_missile: nextLarge,
+        adBomb: nextAd,
+        emp_bomb: nextAd,
+      };
+
+      setGold((prev) => prev + 5000);
+      setGems((prev) => prev + 15);
+      setWeapons?.(nextWeapons);
+
+      setRealPlayers?.((prev) =>
+        prev.map((p) => {
+          if (String(p.userId || p.id || '').trim() !== uid) return p;
+          const existingKeys = Array.isArray(p.claimedMonsterGiftKeys) ? p.claimedMonsterGiftKeys : [];
+          return {
+            ...p,
+            gold: Math.max(0, Number(p.gold) || 0) + 5000,
+            gems: Math.max(0, Number(p.gems) || 0) + 15,
+            weapons: nextWeapons,
+            claimedMonsterGiftKeys: Array.from(new Set([...existingKeys, claimKey])),
+          };
+        })
+      );
+
+      void runSerializedUserDocOp(uid, () =>
+        upsertUserDoc(
+          uid,
+          {
+            weapons: nextWeapons,
+            claimedMonsterGiftKeys: nextClaimKeys,
+          },
+          {
+            increments: {
+              gold: 5000,
+              gems: 15,
+            },
+            mustExist: true,
+          }
+        )
+      ).catch((err) => {
+        console.error('[Supabase Tribe Monster Gift Claim Error]:', err);
+      });
+
+      if (showToast) {
+        showToast('🎁 تم استلام هدايا مهاجمة الوحش: +5,000 ذهب، +15 جوهرة، +2 صاروخ كبير، +1 رسالة التفجير!', 'success');
+      }
+      setShowMonsterGiftsModal(false);
+    } finally {
+      setIsClaimingMonsterGift(false);
     }
   };
 
@@ -3067,82 +3319,191 @@ export default function TribeView({
                       />
                     </button>
 
-                    {/* Royal Sapphire-Blue Diamond-Studded "قبول الأعضاء" Button */}
-                    <button
-                      type="button"
-                      onClick={() => setManageTab('requests')}
+                    {/* Vertical Stack: Gift Card + "قبول الأعضاء" + "مستويات القبيلة" */}
+                    <div
                       style={{
-                        position: 'relative',
-                        minWidth: '242px',
-                        height: '68px',
-                        padding: '0 28px',
-                        borderRadius: '10px',
-                        border: '2.5px solid #93c5fd',
-                        background: 'linear-gradient(180deg, #2789ec 0%, #1056b0 52%, #083475 100%)',
-                        boxShadow:
-                          '0 8px 18px rgba(0,0,0,0.8), 0 0 16px rgba(56, 189, 248, 0.4), inset 0 2px 0 rgba(219, 234, 254, 0.55)',
-                        color: '#ffffff',
-                        fontFamily: 'inherit',
-                        fontSize: '26px',
-                        fontWeight: '900',
-                        cursor: 'pointer',
-                        textShadow: '0 2px 4px rgba(0,0,0,0.75)',
+                        width: 'clamp(245px, 34%, 305px)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                        flexShrink: 0,
                       }}
                     >
-                      <span
-                        aria-hidden="true"
+                      {/* Ornate Bronze/Gold "هدايا بعد مهاجمة الوحش" Card */}
+                      <button
+                        type="button"
+                        onClick={() => setShowMonsterGiftsModal(true)}
+                        className="transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98]"
                         style={{
-                          position: 'absolute',
-                          right: '-8px',
-                          top: '50%',
-                          transform: 'translateY(-50%) rotate(45deg)',
-                          width: '14px',
-                          height: '14px',
-                          background: '#67e8f9',
-                          border: '2px solid #e0f2fe',
-                          boxShadow: '0 0 8px rgba(103, 232, 249, 0.9)',
+                          position: 'relative',
+                          width: '100%',
+                          padding: '7px 10px',
+                          borderRadius: '10px',
+                          border: monsterGiftState.status === 'ready' ? '2px solid #facc15' : '2px solid #d4a64a',
+                          background: 'linear-gradient(180deg, #3b2612 0%, #24160a 58%, #150c04 100%)',
+                          boxShadow:
+                            monsterGiftState.status === 'ready'
+                              ? '0 0 18px rgba(250, 204, 21, 0.55), 0 6px 14px rgba(0,0,0,0.85), inset 0 1px 0 rgba(254, 240, 138, 0.45)'
+                              : '0 6px 14px rgba(0,0,0,0.85), inset 0 1px 0 rgba(254, 240, 138, 0.25)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          cursor: 'pointer',
+                          fontFamily: 'inherit',
+                          boxSizing: 'border-box',
                         }}
-                      />
-                      <span
-                        aria-hidden="true"
-                        style={{
-                          position: 'absolute',
-                          left: '-8px',
-                          top: '50%',
-                          transform: 'translateY(-50%) rotate(45deg)',
-                          width: '14px',
-                          height: '14px',
-                          background: '#67e8f9',
-                          border: '2px solid #e0f2fe',
-                          boxShadow: '0 0 8px rgba(103, 232, 249, 0.9)',
-                        }}
-                      />
-                      قبول الأعضاء
-                      {currentTribeJoinRequests.length > 0 && (
-                        <span
+                      >
+                        <div
                           style={{
-                            position: 'absolute',
-                            top: '-10px',
-                            left: '-10px',
-                            background: '#ef4444',
-                            color: '#ffffff',
-                            border: '2px solid #fef08a',
-                            borderRadius: '9999px',
-                            minWidth: '31px',
-                            height: '31px',
-                            padding: '0 7px',
-                            fontSize: '18px',
-                            fontWeight: '900',
                             display: 'flex',
+                            flexDirection: 'column',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            boxShadow: '0 2px 10px rgba(239, 68, 68, 0.8)',
+                            flex: 1,
+                            minWidth: 0,
+                            gap: '2px',
                           }}
                         >
-                          {currentTribeJoinRequests.length}
-                        </span>
-                      )}
-                    </button>
+                          <span
+                            style={{
+                              fontSize: '19px',
+                              fontWeight: '900',
+                              color: '#fef08a',
+                              lineHeight: 1.2,
+                              textShadow: '0 2px 4px rgba(0,0,0,0.9)',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            هدايا بعد مهاجمة الوحش
+                          </span>
+                          <span
+                            style={{
+                              fontSize: '15px',
+                              fontWeight: '800',
+                              color:
+                                monsterGiftState.status === 'ready'
+                                  ? '#86efac'
+                                  : monsterGiftState.status === 'claimed'
+                                  ? '#93c5fd'
+                                  : '#e7c677',
+                              textShadow: '0 1px 3px rgba(0,0,0,0.9)',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {monsterGiftState.status === 'ready'
+                              ? '★ اضغط لاستلام الهدايا'
+                              : monsterGiftState.status === 'claimed'
+                              ? '✓ تم استلام الهدايا'
+                              : '★ متاح بعد الهجوم'}
+                          </span>
+                        </div>
+                        <MonsterGiftChestIcon size={46} unlocked={monsterGiftState.status === 'ready'} />
+                      </button>
+
+                      {/* Royal Sapphire-Blue Diamond-Studded "قبول الأعضاء" Button */}
+                      <button
+                        type="button"
+                        onClick={() => setManageTab('requests')}
+                        style={{
+                          position: 'relative',
+                          width: '100%',
+                          height: '58px',
+                          padding: '0 22px',
+                          borderRadius: '10px',
+                          border: '2.5px solid #93c5fd',
+                          background: 'linear-gradient(180deg, #2789ec 0%, #1056b0 52%, #083475 100%)',
+                          boxShadow:
+                            '0 8px 18px rgba(0,0,0,0.8), 0 0 16px rgba(56, 189, 248, 0.4), inset 0 2px 0 rgba(219, 234, 254, 0.55)',
+                          color: '#ffffff',
+                          fontFamily: 'inherit',
+                          fontSize: '25px',
+                          fontWeight: '900',
+                          cursor: 'pointer',
+                          textShadow: '0 2px 4px rgba(0,0,0,0.75)',
+                        }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            position: 'absolute',
+                            right: '-8px',
+                            top: '50%',
+                            transform: 'translateY(-50%) rotate(45deg)',
+                            width: '14px',
+                            height: '14px',
+                            background: '#67e8f9',
+                            border: '2px solid #e0f2fe',
+                            boxShadow: '0 0 8px rgba(103, 232, 249, 0.9)',
+                          }}
+                        />
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            position: 'absolute',
+                            left: '-8px',
+                            top: '50%',
+                            transform: 'translateY(-50%) rotate(45deg)',
+                            width: '14px',
+                            height: '14px',
+                            background: '#67e8f9',
+                            border: '2px solid #e0f2fe',
+                            boxShadow: '0 0 8px rgba(103, 232, 249, 0.9)',
+                          }}
+                        />
+                        قبول الأعضاء
+                        {currentTribeJoinRequests.length > 0 && (
+                          <span
+                            style={{
+                              position: 'absolute',
+                              top: '-10px',
+                              left: '-10px',
+                              background: '#ef4444',
+                              color: '#ffffff',
+                              border: '2px solid #fef08a',
+                              borderRadius: '9999px',
+                              minWidth: '31px',
+                              height: '31px',
+                              padding: '0 7px',
+                              fontSize: '18px',
+                              fontWeight: '900',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              boxShadow: '0 2px 10px rgba(239, 68, 68, 0.8)',
+                            }}
+                          >
+                            {currentTribeJoinRequests.length}
+                          </span>
+                        )}
+                      </button>
+
+                      {/* Bronze-Gold "مستويات القبيلة" Button */}
+                      <button
+                        type="button"
+                        onClick={() => setScreenMode('levels')}
+                        style={{
+                          width: '100%',
+                          height: '50px',
+                          padding: '0 16px',
+                          borderRadius: '10px',
+                          border: '2px solid #facc15',
+                          background: 'linear-gradient(180deg, #9a6510 0%, #6b4208 55%, #472a04 100%)',
+                          color: '#fef08a',
+                          fontFamily: 'inherit',
+                          fontSize: '22px',
+                          fontWeight: '900',
+                          cursor: 'pointer',
+                          boxShadow: '0 5px 14px rgba(0,0,0,0.65), inset 0 1px 0 rgba(254, 240, 138, 0.35)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '8px',
+                        }}
+                      >
+                        <span>📊 مستويات القبيلة</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Inline Emblem Picker when clicking the emblem */}
@@ -3320,25 +3681,6 @@ export default function TribeView({
                         ⭐ الأعضاء: {currentTribeMembersCount}/{currentTribeMaxMembers}
                       </span>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setScreenMode('levels')}
-                      style={{
-                        padding: '9px 20px',
-                        borderRadius: '10px',
-                        border: '2px solid #facc15',
-                        background: 'linear-gradient(180deg, #a16207 0%, #713f12 100%)',
-                        color: '#fef08a',
-                        fontFamily: 'inherit',
-                        fontSize: '23px',
-                        fontWeight: '900',
-                        cursor: 'pointer',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.55)',
-                      }}
-                    >
-                      📊 مستويات القبيلة
-                    </button>
                   </div>
 
                   {/* Row 4: قوة القبيلة + Progress Bar + تبرع & وحش القبيلة */}
@@ -5948,6 +6290,211 @@ export default function TribeView({
           </div>
         )}
       </div>
+
+      {showMonsterGiftsModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowMonsterGiftsModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10050,
+            background: 'rgba(2, 8, 23, 0.84)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '18px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '520px',
+              borderRadius: '16px',
+              border: '3px solid #eab308',
+              background: 'linear-gradient(180deg, #0b234d 0%, #061533 60%, #030b1d 100%)',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.9), 0 0 28px rgba(234, 179, 8, 0.35)',
+              padding: '22px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '16px',
+              color: '#f8fafc',
+              boxSizing: 'border-box',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <MonsterGiftChestIcon size={54} unlocked={monsterGiftState.status === 'ready'} />
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '26px', fontWeight: '900', color: '#fef08a' }}>
+                    صندوق هدايا بعد مهاجمة الوحش
+                  </h2>
+                  <div style={{ fontSize: '17px', fontWeight: '700', color: '#cbd5e1', marginTop: '2px' }}>
+                    مكافأة خاصة لكل عضو يشارك في مهاجمة وحش القبيلة
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="إغلاق"
+                onClick={() => setShowMonsterGiftsModal(false)}
+                style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '10px',
+                  border: '1.5px solid #64748b',
+                  background: '#0f2447',
+                  color: '#f8fafc',
+                  fontSize: '20px',
+                  fontWeight: '900',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: '10px',
+                border:
+                  monsterGiftState.status === 'ready'
+                    ? '1.5px solid #22c55e'
+                    : monsterGiftState.status === 'claimed'
+                    ? '1.5px solid #38bdf8'
+                    : '1.5px solid #f59e0b',
+                background:
+                  monsterGiftState.status === 'ready'
+                    ? 'rgba(20, 83, 45, 0.45)'
+                    : monsterGiftState.status === 'claimed'
+                    ? 'rgba(12, 74, 110, 0.45)'
+                    : 'rgba(120, 53, 15, 0.45)',
+                fontSize: '18px',
+                fontWeight: '800',
+                color:
+                  monsterGiftState.status === 'ready'
+                    ? '#86efac'
+                    : monsterGiftState.status === 'claimed'
+                    ? '#bae6fd'
+                    : '#fde68a',
+                textAlign: 'center',
+              }}
+            >
+              {monsterGiftState.status === 'ready'
+                ? '★ لقد هاجمت وحش القبيلة! يمكنك الآن استلام الهدايا أدناه.'
+                : monsterGiftState.status === 'claimed'
+                ? '✓ تم استلام هدايا هذه الجولة بنجاح.'
+                : '🔒 متاح فقط للأعضاء الذين هاجموا وحش القبيلة (العضو الذي لم يهاجم الوحش لا يحصل على هدايا).'}
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: '10px',
+              }}
+            >
+              {[
+                { label: '+5,000 ذهب', icon: GOLD_COIN_ICON },
+                { label: '+15 جوهرة', icon: GEM_ICON },
+                { label: '+2 صاروخ كبير', icon: WEAPON_LARGE_MISSILE_ICON },
+                { label: '+1 رسالة التفجير', icon: WEAPON_MEDIA_BOMB_ICON },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '12px',
+                    borderRadius: '10px',
+                    border: '1.5px solid rgba(234, 179, 8, 0.5)',
+                    background: 'rgba(15, 36, 75, 0.78)',
+                  }}
+                >
+                  <img
+                    src={item.icon}
+                    alt={item.label}
+                    style={{ width: '36px', height: '36px', objectFit: 'contain', flexShrink: 0 }}
+                  />
+                  <span style={{ fontSize: '19px', fontWeight: '900', color: '#fef08a' }}>{item.label}</span>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+              {monsterGiftState.status === 'ready' ? (
+                <button
+                  type="button"
+                  disabled={isClaimingMonsterGift}
+                  onClick={handleClaimMonsterGifts}
+                  style={{
+                    flex: 1,
+                    height: '56px',
+                    borderRadius: '10px',
+                    border: '2px solid #fde047',
+                    background: 'linear-gradient(180deg, #16a34a 0%, #15803d 55%, #14532d 100%)',
+                    color: '#ffffff',
+                    fontFamily: 'inherit',
+                    fontSize: '23px',
+                    fontWeight: '900',
+                    cursor: isClaimingMonsterGift ? 'wait' : 'pointer',
+                    boxShadow: '0 6px 16px rgba(22, 163, 74, 0.45)',
+                  }}
+                >
+                  {isClaimingMonsterGift ? 'جاري الاستلام...' : '🎁 استلام الهدايا الآن'}
+                </button>
+              ) : monsterGiftState.status === 'locked' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMonsterGiftsModal(false);
+                    setManageTab('monster');
+                  }}
+                  style={{
+                    flex: 1,
+                    height: '56px',
+                    borderRadius: '10px',
+                    border: '2px solid #facc15',
+                    background: 'linear-gradient(180deg, #9a6510 0%, #6b4208 55%, #472a04 100%)',
+                    color: '#fef08a',
+                    fontFamily: 'inherit',
+                    fontSize: '22px',
+                    fontWeight: '900',
+                    cursor: 'pointer',
+                  }}
+                >
+                  ⚔️ الذهاب لمهاجمة وحش القبيلة
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowMonsterGiftsModal(false)}
+                  style={{
+                    flex: 1,
+                    height: '54px',
+                    borderRadius: '10px',
+                    border: '2px solid #60a5fa',
+                    background: 'linear-gradient(180deg, #1e3a8a 0%, #172554 100%)',
+                    color: '#e0f2fe',
+                    fontFamily: 'inherit',
+                    fontSize: '22px',
+                    fontWeight: '900',
+                    cursor: 'pointer',
+                  }}
+                >
+                  حسناً
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
