@@ -1025,13 +1025,52 @@ export default function App() {
 
   // --- Visited Player Profiles & Sea Interactions ---
   const [inspectedPlayer, setInspectedPlayer] = useState<any | null>(null);
-  const recentAttackShipDamageRef = useRef<Record<string, { ships: any[]; portDestroyed: boolean; baselineShipsKey: string; appliedAt: number }>>({});
+  const recentAttackShipDamageRef = useRef<Record<string, {
+    ships: any[];
+    portDestroyed: boolean;
+    baselineShipsKey: string;
+    appliedAt: number;
+    appliedAtIso?: string;
+    persistedToDb?: boolean;
+  }>>({});
   const getShipsSignature = (list: any[] | undefined) =>
     JSON.stringify((Array.isArray(list) ? list : []).map((s: any) => ({
       id: s?.id ?? null,
       h: typeof s?.heart === 'number' ? s.heart : null,
+      mh: typeof s?.maxHeart === 'number' ? s.maxHeart : null,
       ex: s?.exists !== false
     })));
+  const isAttackOverlayStillValid = (
+    overlay: { ships: any[]; portDestroyed: boolean; baselineShipsKey: string; appliedAt: number; appliedAtIso?: string; persistedToDb?: boolean } | undefined,
+    incomingPlayer: any
+  ): boolean => {
+    if (!overlay) return false;
+    const nowMs = Date.now();
+    const incomingUpdatedMs = incomingPlayer?.updatedAt ? Date.parse(String(incomingPlayer.updatedAt)) : NaN;
+    const incomingSig = getShipsSignature(incomingPlayer?.ships);
+    const overlaySig = getShipsSignature(overlay.ships);
+
+    if (overlay.persistedToDb) {
+      if (nowMs - overlay.appliedAt > 15000) return false;
+      const overlayIsoMs = overlay.appliedAtIso ? Date.parse(String(overlay.appliedAtIso)) : NaN;
+      if (incomingSig === overlaySig && Boolean(incomingPlayer?.portDestroyed) === Boolean(overlay.portDestroyed)) {
+        return false;
+      }
+      if (Number.isFinite(incomingUpdatedMs) && Number.isFinite(overlayIsoMs)) {
+        if (incomingUpdatedMs >= overlayIsoMs) return false;
+      }
+      return true;
+    }
+
+    if (nowMs - overlay.appliedAt > 25000) return false;
+    if (incomingSig === overlaySig && Boolean(incomingPlayer?.portDestroyed) === Boolean(overlay.portDestroyed)) {
+      return false;
+    }
+    if (Number.isFinite(incomingUpdatedMs) && incomingUpdatedMs > overlay.appliedAt + 1200) {
+      return false;
+    }
+    return incomingSig === overlay.baselineShipsKey;
+  };
   const [isProfileLoading, setIsProfileLoading] = useState<boolean>(false);
   const [inspectedPlayerShipVisit, setInspectedPlayerShipVisit] = useState<boolean>(false);
   const [selectedVisitedShip, setSelectedVisitedShip] = useState<any | null>(null);
@@ -1630,7 +1669,9 @@ export default function App() {
         ships: updated,
         portDestroyed: nextPortDestroyed,
         baselineShipsKey,
-        appliedAt: Date.now()
+        appliedAt: Date.now(),
+        appliedAtIso: new Date().toISOString(),
+        persistedToDb: false
       };
     }
     return {
@@ -1638,6 +1679,98 @@ export default function App() {
       portDestroyed: nextPortDestroyed,
       ships: updated
     };
+  };
+
+  const persistTargetHarborDamage = async (params: {
+    targetDocId: string;
+    damage: number;
+    targetShipId?: string;
+    targetShipIndex?: number;
+    allShips?: boolean;
+    extraUserPatch?: Record<string, any>;
+  }): Promise<{ ships: any[]; portDestroyed: boolean; updatedAt: string; dealtDamage: number } | null> => {
+    const cleanTargetId = resolveCanonicalUid(params.targetDocId);
+    if (!cleanTargetId || cleanTargetId.startsWith('rival_')) return null;
+    if (auth.currentUser && cleanTargetId === auth.currentUser.uid) return null;
+
+    try {
+      return await runSerializedUserDocOp(cleanTargetId, async () => {
+        const freshDoc = await getUserDoc(cleanTargetId);
+        if (!freshDoc) return null;
+
+        const baseShips = (Array.isArray(freshDoc.ships) && freshDoc.ships.length > 0)
+          ? freshDoc.ships
+          : getInspectedPlayerShips(freshDoc);
+
+        let resolvedIdx = 0;
+        if (!params.allShips) {
+          const byId = params.targetShipId ? baseShips.findIndex((s: any) => s?.id === params.targetShipId) : -1;
+          if (byId >= 0) {
+            resolvedIdx = byId;
+          } else if (typeof params.targetShipIndex === 'number' && params.targetShipIndex >= 0 && params.targetShipIndex < baseShips.length) {
+            resolvedIdx = params.targetShipIndex;
+          }
+        }
+
+        let maxDealt = 0;
+        const persistedShips = baseShips.map((s: any, idx: number) => {
+          const normalized = normalizeShipEnergyToCargo(s, Boolean(freshDoc.portDestroyed));
+          const isHit = Boolean(params.allShips) || idx === resolvedIdx;
+          if (!isHit) return { ...normalized, moving: false };
+
+          const maxH = getShipMaxHeart(normalized);
+          const currentHeart = freshDoc.portDestroyed
+            ? 0
+            : (typeof normalized.heart === 'number' ? Math.min(Math.max(0, normalized.heart), maxH) : maxH);
+          const newHeart = Math.max(0, currentHeart - params.damage);
+          maxDealt = Math.max(maxDealt, params.damage);
+          return {
+            ...normalized,
+            maxHeart: maxH,
+            heart: newHeart,
+            energySyncedToCargo: true,
+            moving: false,
+            ...(newHeart <= 0 ? { status: 'docked' } : {})
+          };
+        });
+
+        const activeUpdated = persistedShips.filter((s: any) => s?.exists !== false);
+        const nextPortDestroyed = params.allShips
+          ? (activeUpdated.length > 0 && activeUpdated.every((s: any) => typeof s.heart === 'number' && s.heart <= 0))
+          : Boolean(freshDoc.portDestroyed);
+
+        const savedIso = new Date().toISOString();
+        await upsertUserDoc(
+          cleanTargetId,
+          {
+            ships: persistedShips,
+            portDestroyed: nextPortDestroyed,
+            ...(params.extraUserPatch || {}),
+            updatedAt: savedIso
+          },
+          { mustExist: true }
+        );
+
+        recentAttackShipDamageRef.current[cleanTargetId] = {
+          ships: persistedShips,
+          portDestroyed: nextPortDestroyed,
+          baselineShipsKey: getShipsSignature(persistedShips),
+          appliedAt: Date.now(),
+          appliedAtIso: savedIso,
+          persistedToDb: true
+        };
+
+        return {
+          ships: persistedShips,
+          portDestroyed: nextPortDestroyed,
+          updatedAt: savedIso,
+          dealtDamage: maxDealt || params.damage
+        };
+      });
+    } catch (err) {
+      console.error('[Supabase Target Harbor Damage Sync Error]:', err);
+      return null;
+    }
   };
 
   const awardTribeAttackPoints = (
@@ -2556,13 +2689,18 @@ export default function App() {
     });
 
     const flatDamage = 1000;
-    let smallUpdatedShips: any[] | null = null;
     let smallDealtDamage = 0;
+    let smallImpactDone = false;
+    let smallPersistedResult: { ships: any[]; portDestroyed: boolean; updatedAt: string; dealtDamage: number } | null = null;
+
+    const targetIdxForState = targetShip?.id ? baseShips.findIndex((s: any) => s.id === targetShip.id) : 0;
+    const resolvedIdxForState = targetIdxForState >= 0 ? targetIdxForState : 0;
+    const resolvedShipIdForState = baseShips[resolvedIdxForState]?.id || targetShip?.id;
 
     if (targetShip && targetDocId) {
-      const targetIdx = targetShip.id ? baseShips.findIndex((s: any) => s.id === targetShip.id) : 0;
-      const resolvedTargetIdx = targetIdx >= 0 ? targetIdx : 0;
-      const resolvedTargetShipId = baseShips[resolvedTargetIdx]?.id || targetShip.id;
+      const targetIdx = resolvedIdxForState;
+      const resolvedTargetIdx = targetIdx;
+      const resolvedTargetShipId = resolvedShipIdForState;
       const computedShips = baseShips.map((s: any, idx: number) => {
         const normalized = normalizeShipEnergyToCargo(s, targetSnapshot.portDestroyed);
         if (idx === resolvedTargetIdx) {
@@ -2575,7 +2713,6 @@ export default function App() {
         }
         return normalized;
       });
-      smallUpdatedShips = computedShips;
 
       const targetShipSunk = computedShips[resolvedTargetIdx]?.heart <= 0;
 
@@ -2598,24 +2735,46 @@ export default function App() {
         ]
       };
 
-      void createHarborEvent(targetDocId, 'ROCKET_SMALL', {
-        damage: smallDealtDamage,
-        targetShipId: resolvedTargetShipId,
-        targetShipIndex: resolvedTargetIdx,
-        targetX: targetLeft,
-        targetY: targetTop,
-        targetName: targetSnapshot.username || '',
-        targetEmail: targetSnapshot.email || '',
-        allDestroyed: false,
-        newReport
-      });
+      void (async () => {
+        const persisted = await persistTargetHarborDamage({
+          targetDocId,
+          damage: flatDamage,
+          targetShipId: resolvedTargetShipId,
+          targetShipIndex: resolvedTargetIdx,
+          allShips: false,
+        });
+        smallPersistedResult = persisted;
+        if (persisted && smallImpactDone) {
+          setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
+            ? { ...prev, ships: persisted.ships, portDestroyed: persisted.portDestroyed, updatedAt: persisted.updatedAt }
+            : prev
+          );
+          setRealPlayers(prev => prev.map(p =>
+            (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId)
+              ? { ...p, ships: persisted.ships, portDestroyed: persisted.portDestroyed, updatedAt: persisted.updatedAt }
+              : p
+          ));
+        }
+        await createHarborEvent(targetDocId, 'ROCKET_SMALL', {
+          damage: smallDealtDamage,
+          targetShipId: resolvedTargetShipId,
+          targetShipIndex: resolvedTargetIdx,
+          targetX: targetLeft,
+          targetY: targetTop,
+          targetName: targetSnapshot.username || '',
+          targetEmail: targetSnapshot.email || '',
+          allDestroyed: false,
+          damageAppliedToUserRow: Boolean(persisted),
+          appliedShips: persisted?.ships,
+          appliedPortDestroyed: persisted?.portDestroyed,
+          appliedUpdatedAt: persisted?.updatedAt,
+          newReport
+        });
+      })();
     }
 
-    const targetIdxForState = targetShip?.id ? baseShips.findIndex((s: any) => s.id === targetShip.id) : 0;
-    const resolvedIdxForState = targetIdxForState >= 0 ? targetIdxForState : 0;
-    const resolvedShipIdForState = baseShips[resolvedIdxForState]?.id || targetShip?.id;
-
     setTimeout(() => {
+      smallImpactDone = true;
       setIsSmallRocketActive(false);
       setShowSmallRocketExplosion(true);
       setIsShaking(true);
@@ -2627,17 +2786,30 @@ export default function App() {
       if (targetDocId) {
         setLastRocketDamage(smallDealtDamage || 1000);
 
-        setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
-          ? applyWeaponDamageToPlayerState(prev, flatDamage, resolvedShipIdForState, resolvedIdxForState, false)
-          : prev
-        );
+        if (smallPersistedResult) {
+          const confirmed = smallPersistedResult;
+          setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
+            ? { ...prev, ships: confirmed.ships, portDestroyed: confirmed.portDestroyed, updatedAt: confirmed.updatedAt }
+            : prev
+          );
+          setRealPlayers(prev => prev.map(p =>
+            (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId)
+              ? { ...p, ships: confirmed.ships, portDestroyed: confirmed.portDestroyed, updatedAt: confirmed.updatedAt }
+              : p
+          ));
+        } else {
+          setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
+            ? applyWeaponDamageToPlayerState(prev, flatDamage, resolvedShipIdForState, resolvedIdxForState, false)
+            : prev
+          );
 
-        setRealPlayers(prev => prev.map(p => {
-          if (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId) {
-            return applyWeaponDamageToPlayerState(p, flatDamage, resolvedShipIdForState, resolvedIdxForState, false);
-          }
-          return p;
-        }));
+          setRealPlayers(prev => prev.map(p => {
+            if (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId) {
+              return applyWeaponDamageToPlayerState(p, flatDamage, resolvedShipIdForState, resolvedIdxForState, false);
+            }
+            return p;
+          }));
+        }
       }
 
       sendSecureChatMessage(
@@ -2718,13 +2890,18 @@ export default function App() {
     });
 
     const flatDamage = 5000;
-    let medUpdatedShips: any[] | null = null;
     let medDealtDamage = 0;
+    let medImpactDone = false;
+    let medPersistedResult: { ships: any[]; portDestroyed: boolean; updatedAt: string; dealtDamage: number } | null = null;
+
+    const medTargetIdx = targetShip?.id ? baseShips.findIndex((s: any) => s.id === targetShip.id) : 0;
+    const medResolvedIdx = medTargetIdx >= 0 ? medTargetIdx : 0;
+    const medResolvedShipId = baseShips[medResolvedIdx]?.id || targetShip?.id;
 
     if (targetShip && targetDocId) {
-      const targetIdx = targetShip.id ? baseShips.findIndex((s: any) => s.id === targetShip.id) : 0;
-      const resolvedTargetIdx = targetIdx >= 0 ? targetIdx : 0;
-      const resolvedTargetShipId = baseShips[resolvedTargetIdx]?.id || targetShip.id;
+      const targetIdx = medResolvedIdx;
+      const resolvedTargetIdx = targetIdx;
+      const resolvedTargetShipId = medResolvedShipId;
       const computedShips = baseShips.map((s: any, idx: number) => {
         const normalized = normalizeShipEnergyToCargo(s, targetSnapshot.portDestroyed);
         if (idx === resolvedTargetIdx) {
@@ -2737,7 +2914,6 @@ export default function App() {
         }
         return normalized;
       });
-      medUpdatedShips = computedShips;
 
       const targetShipSunk = computedShips[resolvedTargetIdx]?.heart <= 0;
 
@@ -2760,24 +2936,46 @@ export default function App() {
         ]
       };
 
-      void createHarborEvent(targetDocId, 'ROCKET_MEDIUM', {
-        damage: medDealtDamage,
-        targetShipId: resolvedTargetShipId,
-        targetShipIndex: resolvedTargetIdx,
-        targetX: targetLeft,
-        targetY: targetTop,
-        targetName: targetSnapshot.username || '',
-        targetEmail: targetSnapshot.email || '',
-        allDestroyed: false,
-        newReport
-      });
+      void (async () => {
+        const persisted = await persistTargetHarborDamage({
+          targetDocId,
+          damage: flatDamage,
+          targetShipId: resolvedTargetShipId,
+          targetShipIndex: resolvedTargetIdx,
+          allShips: false,
+        });
+        medPersistedResult = persisted;
+        if (persisted && medImpactDone) {
+          setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
+            ? { ...prev, ships: persisted.ships, portDestroyed: persisted.portDestroyed, updatedAt: persisted.updatedAt }
+            : prev
+          );
+          setRealPlayers(prev => prev.map(p =>
+            (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId)
+              ? { ...p, ships: persisted.ships, portDestroyed: persisted.portDestroyed, updatedAt: persisted.updatedAt }
+              : p
+          ));
+        }
+        await createHarborEvent(targetDocId, 'ROCKET_MEDIUM', {
+          damage: medDealtDamage,
+          targetShipId: resolvedTargetShipId,
+          targetShipIndex: resolvedTargetIdx,
+          targetX: targetLeft,
+          targetY: targetTop,
+          targetName: targetSnapshot.username || '',
+          targetEmail: targetSnapshot.email || '',
+          allDestroyed: false,
+          damageAppliedToUserRow: Boolean(persisted),
+          appliedShips: persisted?.ships,
+          appliedPortDestroyed: persisted?.portDestroyed,
+          appliedUpdatedAt: persisted?.updatedAt,
+          newReport
+        });
+      })();
     }
 
-    const medTargetIdx = targetShip?.id ? baseShips.findIndex((s: any) => s.id === targetShip.id) : 0;
-    const medResolvedIdx = medTargetIdx >= 0 ? medTargetIdx : 0;
-    const medResolvedShipId = baseShips[medResolvedIdx]?.id || targetShip?.id;
-
     setTimeout(() => {
+      medImpactDone = true;
       setIsMediumRocketActive(false);
       setShowMediumRocketExplosion(true);
       setIsShaking(true);
@@ -2789,17 +2987,30 @@ export default function App() {
       if (targetDocId) {
         setLastRocketDamage(medDealtDamage || 5000);
 
-        setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
-          ? applyWeaponDamageToPlayerState(prev, flatDamage, medResolvedShipId, medResolvedIdx, false)
-          : prev
-        );
+        if (medPersistedResult) {
+          const confirmed = medPersistedResult;
+          setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
+            ? { ...prev, ships: confirmed.ships, portDestroyed: confirmed.portDestroyed, updatedAt: confirmed.updatedAt }
+            : prev
+          );
+          setRealPlayers(prev => prev.map(p =>
+            (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId)
+              ? { ...p, ships: confirmed.ships, portDestroyed: confirmed.portDestroyed, updatedAt: confirmed.updatedAt }
+              : p
+          ));
+        } else {
+          setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
+            ? applyWeaponDamageToPlayerState(prev, flatDamage, medResolvedShipId, medResolvedIdx, false)
+            : prev
+          );
 
-        setRealPlayers(prev => prev.map(p => {
-          if (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId) {
-            return applyWeaponDamageToPlayerState(p, flatDamage, medResolvedShipId, medResolvedIdx, false);
-          }
-          return p;
-        }));
+          setRealPlayers(prev => prev.map(p => {
+            if (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId) {
+              return applyWeaponDamageToPlayerState(p, flatDamage, medResolvedShipId, medResolvedIdx, false);
+            }
+            return p;
+          }));
+        }
       }
 
       sendSecureChatMessage(
@@ -2880,13 +3091,18 @@ export default function App() {
     });
 
     const flatDamage = 10000;
-    let largeUpdatedShips: any[] | null = null;
     let primaryDealtDamage = 0;
+    let largeImpactDone = false;
+    let largePersistedResult: { ships: any[]; portDestroyed: boolean; updatedAt: string; dealtDamage: number } | null = null;
+
+    const largeTargetIdx = targetShip?.id ? baseShips.findIndex((s: any) => s.id === targetShip.id) : 0;
+    const largeResolvedIdx = largeTargetIdx >= 0 ? largeTargetIdx : 0;
+    const largeResolvedShipId = baseShips[largeResolvedIdx]?.id || targetShip?.id;
 
     if (targetShip && targetDocId) {
-      const targetIdx = targetShip.id ? baseShips.findIndex((s: any) => s.id === targetShip.id) : 0;
-      const resolvedTargetIdx = targetIdx >= 0 ? targetIdx : 0;
-      const resolvedTargetShipId = baseShips[resolvedTargetIdx]?.id || targetShip.id;
+      const targetIdx = largeResolvedIdx;
+      const resolvedTargetIdx = targetIdx;
+      const resolvedTargetShipId = largeResolvedShipId;
       const computedShips = baseShips.map((s: any, idx: number) => {
         const normalized = normalizeShipEnergyToCargo(s, targetSnapshot.portDestroyed);
         if (idx === resolvedTargetIdx) {
@@ -2905,7 +3121,6 @@ export default function App() {
         }
         return normalized;
       });
-      largeUpdatedShips = computedShips;
 
       const targetShipSunk = computedShips[resolvedTargetIdx]?.heart <= 0;
 
@@ -2928,24 +3143,46 @@ export default function App() {
         ]
       };
 
-      void createHarborEvent(targetDocId, 'ROCKET_LARGE', {
-        damage: primaryDealtDamage,
-        targetShipId: resolvedTargetShipId,
-        targetShipIndex: resolvedTargetIdx,
-        targetX: targetLeft,
-        targetY: targetTop,
-        targetName: targetSnapshot.username || '',
-        targetEmail: targetSnapshot.email || '',
-        allDestroyed: false,
-        newReport
-      });
+      void (async () => {
+        const persisted = await persistTargetHarborDamage({
+          targetDocId,
+          damage: flatDamage,
+          targetShipId: resolvedTargetShipId,
+          targetShipIndex: resolvedTargetIdx,
+          allShips: false,
+        });
+        largePersistedResult = persisted;
+        if (persisted && largeImpactDone) {
+          setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
+            ? { ...prev, ships: persisted.ships, portDestroyed: persisted.portDestroyed, updatedAt: persisted.updatedAt }
+            : prev
+          );
+          setRealPlayers(prev => prev.map(p =>
+            (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId)
+              ? { ...p, ships: persisted.ships, portDestroyed: persisted.portDestroyed, updatedAt: persisted.updatedAt }
+              : p
+          ));
+        }
+        await createHarborEvent(targetDocId, 'ROCKET_LARGE', {
+          damage: primaryDealtDamage,
+          targetShipId: resolvedTargetShipId,
+          targetShipIndex: resolvedTargetIdx,
+          targetX: targetLeft,
+          targetY: targetTop,
+          targetName: targetSnapshot.username || '',
+          targetEmail: targetSnapshot.email || '',
+          allDestroyed: false,
+          damageAppliedToUserRow: Boolean(persisted),
+          appliedShips: persisted?.ships,
+          appliedPortDestroyed: persisted?.portDestroyed,
+          appliedUpdatedAt: persisted?.updatedAt,
+          newReport
+        });
+      })();
     }
 
-    const largeTargetIdx = targetShip?.id ? baseShips.findIndex((s: any) => s.id === targetShip.id) : 0;
-    const largeResolvedIdx = largeTargetIdx >= 0 ? largeTargetIdx : 0;
-    const largeResolvedShipId = baseShips[largeResolvedIdx]?.id || targetShip?.id;
-
     setTimeout(() => {
+      largeImpactDone = true;
       setIsLargeRocketActive(false);
       setShowLargeRocketExplosion(true);
       setIsShaking(true);
@@ -2957,17 +3194,30 @@ export default function App() {
       if (targetDocId) {
         setLastRocketDamage(primaryDealtDamage || 10000);
 
-        setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
-          ? applyWeaponDamageToPlayerState(prev, flatDamage, largeResolvedShipId, largeResolvedIdx, false)
-          : prev
-        );
+        if (largePersistedResult) {
+          const confirmed = largePersistedResult;
+          setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
+            ? { ...prev, ships: confirmed.ships, portDestroyed: confirmed.portDestroyed, updatedAt: confirmed.updatedAt }
+            : prev
+          );
+          setRealPlayers(prev => prev.map(p =>
+            (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId)
+              ? { ...p, ships: confirmed.ships, portDestroyed: confirmed.portDestroyed, updatedAt: confirmed.updatedAt }
+              : p
+          ));
+        } else {
+          setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
+            ? applyWeaponDamageToPlayerState(prev, flatDamage, largeResolvedShipId, largeResolvedIdx, false)
+            : prev
+          );
 
-        setRealPlayers(prev => prev.map(p => {
-          if (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId) {
-            return applyWeaponDamageToPlayerState(p, flatDamage, largeResolvedShipId, largeResolvedIdx, false);
-          }
-          return p;
-        }));
+          setRealPlayers(prev => prev.map(p => {
+            if (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId) {
+              return applyWeaponDamageToPlayerState(p, flatDamage, largeResolvedShipId, largeResolvedIdx, false);
+            }
+            return p;
+          }));
+        }
       }
 
       sendSecureChatMessage(
@@ -3118,12 +3368,17 @@ export default function App() {
       expiresAt: expiresAtIso,
     };
 
+    let adImpactDone = false;
+    let adPersistedResult: { ships: any[]; portDestroyed: boolean; updatedAt: string; dealtDamage: number } | null = null;
+
     if (targetDocId) {
       recentAttackShipDamageRef.current[targetDocId] = {
         ships: updatedShips,
         portDestroyed: allDestroyed,
         baselineShipsKey: getShipsSignature(targetSnapshot.ships),
-        appliedAt: Date.now()
+        appliedAt: Date.now(),
+        appliedAtIso: nowIso,
+        persistedToDb: false
       };
     }
 
@@ -3150,33 +3405,79 @@ export default function App() {
     };
 
     if (targetDocId) {
-      void createHarborEvent(targetDocId, 'AD_BOMB', {
-        damage: flatDamage,
-        allDestroyed,
-        portDestroyed: allDestroyed,
-        adKey: selectedAdKey,
-        adTitle,
-        customMessage: trimmedCustom,
-        expiresAt: expiresAtIso,
-        targetName: targetSnapshot.username || '',
-        targetEmail: targetSnapshot.email || '',
-        newReport
-      });
+      void (async () => {
+        const persisted = await persistTargetHarborDamage({
+          targetDocId,
+          damage: flatDamage,
+          allShips: true,
+          extraUserPatch: {
+            activeAd: selectedAdKey,
+            harborSign: nextHarborSign,
+          },
+        });
+        adPersistedResult = persisted;
+        if (persisted && adImpactDone) {
+          setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
+            ? {
+                ...prev,
+                ships: persisted.ships,
+                portDestroyed: persisted.portDestroyed,
+                activeAd: selectedAdKey,
+                harborSign: nextHarborSign,
+                updatedAt: persisted.updatedAt,
+              }
+            : prev
+          );
+          setRealPlayers(prev => prev.map(p =>
+            (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId)
+              ? {
+                  ...p,
+                  ships: persisted.ships,
+                  portDestroyed: persisted.portDestroyed,
+                  activeAd: selectedAdKey,
+                  harborSign: nextHarborSign,
+                  updatedAt: persisted.updatedAt,
+                }
+              : p
+          ));
+        }
+        await createHarborEvent(targetDocId, 'AD_BOMB', {
+          damage: flatDamage,
+          allDestroyed: persisted ? persisted.portDestroyed : allDestroyed,
+          portDestroyed: persisted ? persisted.portDestroyed : allDestroyed,
+          adKey: selectedAdKey,
+          adTitle,
+          customMessage: trimmedCustom,
+          expiresAt: expiresAtIso,
+          targetName: targetSnapshot.username || '',
+          targetEmail: targetSnapshot.email || '',
+          damageAppliedToUserRow: Boolean(persisted),
+          appliedShips: persisted?.ships,
+          appliedPortDestroyed: persisted?.portDestroyed,
+          appliedUpdatedAt: persisted?.updatedAt,
+          newReport
+        });
+      })();
     }
 
     setTimeout(() => {
+      adImpactDone = true;
       setIsShaking(true);
       playMediaBombExplosionSound();
 
       if (targetDocId) {
+        const confirmed = adPersistedResult;
+        const effectiveShips = confirmed ? confirmed.ships : updatedShips;
+        const effectiveDestroyed = confirmed ? confirmed.portDestroyed : allDestroyed;
         setVisitedHarborSign(nextHarborSign);
         setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
           ? {
               ...prev,
-              ships: updatedShips,
-              portDestroyed: allDestroyed,
+              ships: effectiveShips,
+              portDestroyed: effectiveDestroyed,
               activeAd: selectedAdKey,
-              harborSign: nextHarborSign
+              harborSign: nextHarborSign,
+              ...(confirmed ? { updatedAt: confirmed.updatedAt } : {})
             }
           : prev
         );
@@ -3185,10 +3486,11 @@ export default function App() {
           if (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId) {
             return {
               ...p,
-              ships: updatedShips,
-              portDestroyed: allDestroyed,
+              ships: effectiveShips,
+              portDestroyed: effectiveDestroyed,
               activeAd: selectedAdKey,
-              harborSign: nextHarborSign
+              harborSign: nextHarborSign,
+              ...(confirmed ? { updatedAt: confirmed.updatedAt } : {})
             };
           }
           return p;
@@ -3250,6 +3552,21 @@ export default function App() {
       const nowIso = new Date().toISOString();
       const expiresAtIso = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
+      const updatedSign: HarborSignData = {
+        message: msgText,
+        adTitle,
+        attackerId: auth.currentUser?.uid || currentUser?.uid || '',
+        attackerName: myName,
+        createdAt: nowIso,
+        expiresAt: expiresAtIso,
+      };
+
+      if (targetDocId && !targetDocId.startsWith('rival_')) {
+        void runSerializedUserDocOp(targetDocId, () =>
+          upsertUserDoc(targetDocId, { harborSign: updatedSign, updatedAt: nowIso }, { mustExist: true })
+        ).catch((err) => console.error('[Supabase Detonation Sign Sync Error]:', err));
+      }
+
       await createHarborEvent(targetDocId, 'DETONATION_MESSAGE', {
         senderName: myName,
         senderAvatar: avatar || '📡',
@@ -3259,14 +3576,6 @@ export default function App() {
         expiresAt: expiresAtIso
       });
 
-      const updatedSign: HarborSignData = {
-        message: msgText,
-        adTitle,
-        attackerId: auth.currentUser?.uid || currentUser?.uid || '',
-        attackerName: myName,
-        createdAt: nowIso,
-        expiresAt: expiresAtIso,
-      };
       setVisitedHarborSign(updatedSign);
       setInspectedPlayer((prev: any) =>
         prev && getTargetDefenderId(prev) === targetDocId
@@ -3357,12 +3666,17 @@ export default function App() {
     const activeUpdatedShips = updatedShips.filter((s: any) => s.exists !== false);
     const allDestroyed = activeUpdatedShips.length > 0 && activeUpdatedShips.every((s: any) => typeof s.heart === 'number' && s.heart <= 0);
 
+    let atomicImpactDone = false;
+    let atomicPersistedResult: { ships: any[]; portDestroyed: boolean; updatedAt: string; dealtDamage: number } | null = null;
+
     if (targetDocId) {
       recentAttackShipDamageRef.current[targetDocId] = {
         ships: updatedShips,
         portDestroyed: allDestroyed,
         baselineShipsKey: getShipsSignature(targetSnapshot.ships),
-        appliedAt: Date.now()
+        appliedAt: Date.now(),
+        appliedAtIso: new Date().toISOString(),
+        persistedToDb: false
       };
     }
 
@@ -3387,27 +3701,56 @@ export default function App() {
     };
 
     if (targetDocId) {
-      void createHarborEvent(targetDocId, 'ATOMIC_BOMB', {
-        damage: flatDamage,
-        allDestroyed,
-        portDestroyed: allDestroyed,
-        targetName: targetSnapshot.username || '',
-        targetEmail: targetSnapshot.email || '',
-        newReport
-      });
+      void (async () => {
+        const persisted = await persistTargetHarborDamage({
+          targetDocId,
+          damage: flatDamage,
+          allShips: true,
+        });
+        atomicPersistedResult = persisted;
+        if (persisted && atomicImpactDone) {
+          setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
+            ? { ...prev, ships: persisted.ships, portDestroyed: persisted.portDestroyed, updatedAt: persisted.updatedAt }
+            : prev
+          );
+          setRealPlayers(prev => prev.map(p =>
+            (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId)
+              ? { ...p, ships: persisted.ships, portDestroyed: persisted.portDestroyed, updatedAt: persisted.updatedAt }
+              : p
+          ));
+        }
+        await createHarborEvent(targetDocId, 'ATOMIC_BOMB', {
+          damage: flatDamage,
+          allDestroyed: persisted ? persisted.portDestroyed : allDestroyed,
+          portDestroyed: persisted ? persisted.portDestroyed : allDestroyed,
+          targetName: targetSnapshot.username || '',
+          targetEmail: targetSnapshot.email || '',
+          damageAppliedToUserRow: Boolean(persisted),
+          appliedShips: persisted?.ships,
+          appliedPortDestroyed: persisted?.portDestroyed,
+          appliedUpdatedAt: persisted?.updatedAt,
+          newReport
+        });
+      })();
     }
 
     setTimeout(() => {
+      atomicImpactDone = true;
       setIsShaking(true);
       playAtomicBombExplosionSound();
       setExp(prev => prev + 2500);
 
       if (targetDocId) {
+        const confirmed = atomicPersistedResult;
+        const effectiveShips = confirmed ? confirmed.ships : updatedShips;
+        const effectiveDestroyed = confirmed ? confirmed.portDestroyed : allDestroyed;
+
         setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
           ? {
               ...prev,
-              ships: updatedShips,
-              portDestroyed: allDestroyed
+              ships: effectiveShips,
+              portDestroyed: effectiveDestroyed,
+              ...(confirmed ? { updatedAt: confirmed.updatedAt } : {})
             }
           : prev
         );
@@ -3416,8 +3759,9 @@ export default function App() {
           if (getTargetDefenderId(p) === targetDocId || p.id === targetDocId || p.userId === targetDocId) {
             return {
               ...p,
-              ships: updatedShips,
-              portDestroyed: allDestroyed
+              ships: effectiveShips,
+              portDestroyed: effectiveDestroyed,
+              ...(confirmed ? { updatedAt: confirmed.updatedAt } : {})
             };
           }
           return p;
@@ -3506,12 +3850,14 @@ export default function App() {
     const targetKey = getTargetDefenderId(freshPlayer) || freshPlayer?.id || freshPlayer?.userId;
     if (targetKey && recentAttackShipDamageRef.current[targetKey]) {
       const overlay = recentAttackShipDamageRef.current[targetKey];
-      if (Date.now() - overlay.appliedAt <= 600000) {
+      if (isAttackOverlayStillValid(overlay, freshPlayer)) {
         freshPlayer = {
           ...freshPlayer,
           ships: overlay.ships,
           portDestroyed: overlay.portDestroyed
         };
+      } else {
+        delete recentAttackShipDamageRef.current[targetKey];
       }
     }
 
@@ -6347,17 +6693,11 @@ export default function App() {
       }
     }
 
-    const nowMs = Date.now();
     const deduplicatedList = Array.from(uniquePlayersMap.values()).map((p: any) => {
       const targetKey = getTargetDefenderId(p) || p.id || p.userId;
       const overlay = targetKey ? recentAttackShipDamageRef.current[targetKey] : undefined;
       if (!overlay) return p;
-      if (nowMs - overlay.appliedAt > 600000) {
-        delete recentAttackShipDamageRef.current[targetKey];
-        return p;
-      }
-      const incomingSig = getShipsSignature(p.ships);
-      if (incomingSig === overlay.baselineShipsKey) {
+      if (isAttackOverlayStillValid(overlay, p)) {
         return {
           ...p,
           ships: overlay.ships,
@@ -6939,27 +7279,47 @@ export default function App() {
               ? activeTargetCandidate.top
               : (typeof ev.payload?.targetY === 'string' && ev.payload.targetY.includes('%') ? ev.payload.targetY : fallbackPos.t);
 
-            workingShips = workingShips.map((s: any) => {
-              const normalized = normalizeShipEnergyToCargo(s, false);
-              const isHit = isAreaAttack || (resolvedTargetShipId ? normalized.id === resolvedTargetShipId : false);
-              if (!isHit) return normalized;
+            const alreadyAppliedToRow = Boolean(ev.payload?.damageAppliedToUserRow);
+            if (alreadyAppliedToRow) {
+              const localUpdatedMs = lastDbData.current?.updatedAt ? Date.parse(String(lastDbData.current.updatedAt)) : 0;
+              const appliedUpdatedMs = ev.payload?.appliedUpdatedAt ? Date.parse(String(ev.payload.appliedUpdatedAt)) : 0;
+              if (
+                Array.isArray(ev.payload?.appliedShips) &&
+                ev.payload.appliedShips.length > 0 &&
+                (!localUpdatedMs || !appliedUpdatedMs || localUpdatedMs <= appliedUpdatedMs)
+              ) {
+                workingShips = ev.payload.appliedShips.map((s: any) =>
+                  normalizeShipEnergyToCargo(s, Boolean(ev.payload?.appliedPortDestroyed))
+                );
+                shipsChanged = true;
+                if (typeof ev.payload?.appliedPortDestroyed === 'boolean') {
+                  workingPortDestroyed = ev.payload.appliedPortDestroyed;
+                  portChanged = true;
+                }
+              }
+            } else {
+              workingShips = workingShips.map((s: any) => {
+                const normalized = normalizeShipEnergyToCargo(s, false);
+                const isHit = isAreaAttack || (resolvedTargetShipId ? normalized.id === resolvedTargetShipId : false);
+                if (!isHit) return normalized;
 
-              const maxH = getShipMaxHeart(normalized);
-              const curH = typeof normalized.heart === 'number' ? Math.min(normalized.heart, maxH) : maxH;
-              const newH = Math.max(0, curH - dmg);
-              return {
-                ...normalized,
-                maxHeart: maxH,
-                heart: newH,
-                energySyncedToCargo: true,
-                ...(newH <= 0 ? { moving: false, status: 'docked' as const } : {}),
-              };
-            });
-            shipsChanged = true;
+                const maxH = getShipMaxHeart(normalized);
+                const curH = typeof normalized.heart === 'number' ? Math.min(normalized.heart, maxH) : maxH;
+                const newH = Math.max(0, curH - dmg);
+                return {
+                  ...normalized,
+                  maxHeart: maxH,
+                  heart: newH,
+                  energySyncedToCargo: true,
+                  ...(newH <= 0 ? { moving: false, status: 'docked' as const } : {}),
+                };
+              });
+              shipsChanged = true;
+            }
 
             const activeUpdated = workingShips.filter((s: any) => s.exists !== false);
             const isAllDestroyed = isAreaAttack && activeUpdated.length > 0 && activeUpdated.every((s: any) => typeof s.heart === 'number' && s.heart <= 0);
-            if (isAreaAttack && isAllDestroyed) {
+            if (!alreadyAppliedToRow && isAreaAttack && isAllDestroyed) {
               workingPortDestroyed = true;
               portChanged = true;
             }
@@ -7371,20 +7731,40 @@ export default function App() {
             const healPercent = typeof ev.payload?.healPercent === 'number' ? ev.payload.healPercent : null;
             const targetShipId = ev.payload?.targetShipId;
             const helperName = resolveRealUsername(ev.attackerName, realPlayersRef.current.find(p => p.id === ev.attackerId || p.userId === ev.attackerId)?.username) || '';
-            workingShips = workingShips.map((s: any) => {
-              const normalized = normalizeShipEnergyToCargo(s);
-              if (targetShipId && normalized.id !== targetShipId) return normalized;
-              const maxH = getShipMaxHeart(normalized);
-              const curH = typeof normalized.heart === 'number' ? Math.min(normalized.heart, maxH) : maxH;
-              const delta = healPercent !== null ? calculateWeaponShipDamage(maxH, healPercent) : healAmount;
-              const newH = Math.min(maxH, curH + delta);
-              return { ...normalized, maxHeart: maxH, heart: newH, energySyncedToCargo: true };
-            });
-            shipsChanged = true;
+            const repairAlreadyApplied = Boolean(ev.payload?.appliedToUserRow);
+            if (repairAlreadyApplied) {
+              const localUpdatedMs = lastDbData.current?.updatedAt ? Date.parse(String(lastDbData.current.updatedAt)) : 0;
+              const appliedUpdatedMs = ev.payload?.appliedUpdatedAt ? Date.parse(String(ev.payload.appliedUpdatedAt)) : 0;
+              if (
+                Array.isArray(ev.payload?.appliedShips) &&
+                ev.payload.appliedShips.length > 0 &&
+                (!localUpdatedMs || !appliedUpdatedMs || localUpdatedMs <= appliedUpdatedMs)
+              ) {
+                workingShips = ev.payload.appliedShips.map((s: any) =>
+                  normalizeShipEnergyToCargo(s, Boolean(ev.payload?.appliedPortDestroyed))
+                );
+                shipsChanged = true;
+                if (typeof ev.payload?.appliedPortDestroyed === 'boolean') {
+                  workingPortDestroyed = ev.payload.appliedPortDestroyed;
+                  portChanged = true;
+                }
+              }
+            } else {
+              workingShips = workingShips.map((s: any) => {
+                const normalized = normalizeShipEnergyToCargo(s);
+                if (targetShipId && normalized.id !== targetShipId) return normalized;
+                const maxH = getShipMaxHeart(normalized);
+                const curH = typeof normalized.heart === 'number' ? Math.min(normalized.heart, maxH) : maxH;
+                const delta = healPercent !== null ? calculateWeaponShipDamage(maxH, healPercent) : healAmount;
+                const newH = Math.min(maxH, curH + delta);
+                return { ...normalized, maxHeart: maxH, heart: newH, energySyncedToCargo: true };
+              });
+              shipsChanged = true;
 
-            const activeUpdated = workingShips.filter((s: any) => s.exists !== false);
-            workingPortDestroyed = activeUpdated.length > 0 && activeUpdated.every((s: any) => typeof s.heart === 'number' && s.heart <= 0);
-            portChanged = true;
+              const activeUpdated = workingShips.filter((s: any) => s.exists !== false);
+              workingPortDestroyed = activeUpdated.length > 0 && activeUpdated.every((s: any) => typeof s.heart === 'number' && s.heart <= 0);
+              portChanged = true;
+            }
 
             queueNotification({
               id: 'hb_' + evId,
@@ -7589,6 +7969,83 @@ export default function App() {
               createdAt: new Date().toISOString(),
             });
             showToast(`📩 رفض القبطان @${declinedByName} دعوة الانضمام إلى قبيلة [${invTribeName}].`, 'info');
+          } else if (ev.type === 'TRIBE_KICKED') {
+            const kickedTribeId = String(ev.payload?.tribeId || '').trim();
+            const kickedTribeName = String(ev.payload?.tribeName || 'القبيلة').trim();
+            const leaderName = resolveRealUsername(ev.payload?.leaderName, ev.attackerName) || 'قائد القبيلة';
+            setTribeId('');
+            setTribeName('');
+            setRealPlayers((prev) =>
+              prev.map((p) =>
+                (p.userId || p.id) === currentUser.uid
+                  ? { ...p, tribeId: '', tribeName: '', tribeDonations: 0, donations: 0 }
+                  : p
+              )
+            );
+            if (kickedTribeId) {
+              setTribes((prev) =>
+                prev.map((t) =>
+                  String(t.id) === kickedTribeId
+                    ? {
+                        ...t,
+                        members: (t.members || []).filter((m: string) => m !== currentUser.uid),
+                        membersCount: Math.max(0, (t.membersCount || 1) - 1),
+                      }
+                    : t
+                )
+              );
+            }
+            if (lastDbData.current) {
+              lastDbData.current = {
+                ...lastDbData.current,
+                tribeId: '',
+                tribeName: '',
+              };
+            }
+            runSerializedUserDocOp(currentUser.uid, () =>
+              upsertUserDoc(currentUser.uid, {
+                tribeId: '',
+                tribeName: '',
+                tribeDonations: 0,
+                donations: 0,
+                updatedAt: new Date().toISOString(),
+              })
+            ).catch((err) => console.error('[Supabase Tribe Kicked User Sync Error]:', err));
+            queueNotification({
+              id: 'tk_' + evId,
+              type: 'ATTACK',
+              title: '🚫 تم طردك من القبيلة',
+              message: `قام قائد القبيلة @${leaderName} بطردك من قبيلة [${kickedTribeName}].`,
+              icon: '🚫',
+              createdAt: new Date().toISOString(),
+            });
+            showToast(`🚫 قام قائد القبيلة @${leaderName} بطردك من قبيلة [${kickedTribeName}].`, 'error');
+          } else if (ev.type === 'TRIBE_LEADER_PROMOTED') {
+            const promotedTribeId = String(ev.payload?.tribeId || '').trim();
+            const promotedTribeName = String(ev.payload?.tribeName || 'القبيلة').trim();
+            const oldLeaderName = resolveRealUsername(ev.payload?.oldLeaderName, ev.attackerName) || 'القائد السابق';
+            if (promotedTribeId) {
+              setTribes((prev) =>
+                prev.map((t) =>
+                  String(t.id) === promotedTribeId
+                    ? {
+                        ...t,
+                        leaderId: currentUser.uid,
+                        leaderName: username,
+                      }
+                    : t
+                )
+              );
+            }
+            queueNotification({
+              id: 'tlp_' + evId,
+              type: 'SUPPORT',
+              title: '👑 تمت ترقيتك إلى قائد القبيلة!',
+              message: `قام القبطان @${oldLeaderName} بترقيتك وتولّيك قيادة قبيلة [${promotedTribeName}]!`,
+              icon: '👑',
+              createdAt: new Date().toISOString(),
+            });
+            showToast(`👑 تهانينا! تمت ترقيتك إلى قائد قبيلة [${promotedTribeName}]!`, 'success');
           }
         } catch (procErr) {
           console.error("Error processing harbor event:", procErr);
@@ -8156,12 +8613,16 @@ export default function App() {
     const currentSig = JSON.stringify({
       g: currentInspected.gold,
       s: currentInspected.ships,
-      pd: currentInspected.portDestroyed
+      pd: currentInspected.portDestroyed,
+      ad: currentInspected.activeAd,
+      hs: currentInspected.harborSign,
     });
     const updatedSig = JSON.stringify({
       g: updated.gold,
       s: updated.ships,
-      pd: updated.portDestroyed
+      pd: updated.portDestroyed,
+      ad: updated.activeAd,
+      hs: updated.harborSign,
     });
     if (currentSig !== updatedSig) {
       setInspectedPlayer(updated);
@@ -8169,12 +8630,117 @@ export default function App() {
 
     const currentVisitedShip = selectedVisitedShipRef.current;
     if (currentVisitedShip) {
-      const updatedShip = updated.ships?.find((s: any) => s.id === currentVisitedShip.id);
-      if (updatedShip && JSON.stringify(updatedShip) !== JSON.stringify(currentVisitedShip)) {
-        setSelectedVisitedShip(updatedShip);
+      const updatedShipRaw = updated.ships?.find((s: any) => s.id === currentVisitedShip.id);
+      if (updatedShipRaw) {
+        const updatedShip = normalizeShipEnergyToCargo(updatedShipRaw, Boolean(updated.portDestroyed));
+        if (JSON.stringify(updatedShip) !== JSON.stringify(currentVisitedShip)) {
+          setSelectedVisitedShip(updatedShip);
+        }
       }
     }
   }, [realPlayers]);
+
+  // Direct real-time Supabase user doc subscription while visiting/inspecting a player's harbor
+  const inspectedTargetId = inspectedPlayer ? getTargetDefenderId(inspectedPlayer) : '';
+  useEffect(() => {
+    if (!isLoggedIn || !inspectedTargetId || inspectedTargetId.startsWith('rival_')) return;
+    if (auth.currentUser && inspectedTargetId === auth.currentUser.uid) return;
+
+    let isMounted = true;
+    const applyFreshInspectedDoc = (d: Record<string, any>) => {
+      if (!isMounted || !d) return;
+      const base = inspectedPlayerRef.current || {};
+      let merged: any = {
+        ...base,
+        id: d.id || inspectedTargetId,
+        userId: d.userId || d.id || inspectedTargetId,
+        email: (d.email || base.email || '').toLowerCase().trim(),
+        migratedFromUid: d.migratedFromUid || base.migratedFromUid || '',
+        username: resolveRealUsername(d.username, d.displayName, extractEmailUsername(d.email), base.username) || base.username,
+        avatar: d.avatar || base.avatar || '⚓',
+        gold: typeof d.gold === 'number' ? d.gold : (base.gold || 0),
+        gems: typeof d.gems === 'number' ? d.gems : (base.gems || 0),
+        redGems: typeof d.redGems === 'number' ? d.redGems : (base.redGems || 0),
+        exp: typeof d.exp === 'number' ? d.exp : (base.exp || 0),
+        boomPoints: typeof d.boomPoints === 'number' ? d.boomPoints : base.boomPoints,
+        ships: Array.isArray(d.ships) && d.ships.length > 0 ? d.ships : (base.ships || []),
+        shipTowerLevel: typeof d.shipTowerLevel === 'number' ? d.shipTowerLevel : (base.shipTowerLevel || 1),
+        fishStorageLevel: typeof d.fishStorageLevel === 'number' ? d.fishStorageLevel : (base.fishStorageLevel || 1),
+        portDestroyed: !!d.portDestroyed,
+        activeAd: d.activeAd ?? base.activeAd ?? null,
+        crewServices: d.crewServices || base.crewServices || {},
+        crewExpirations: d.crewExpirations || base.crewExpirations || {},
+        fishInventory: d.fishInventory || base.fishInventory || {},
+        server: d.server || base.server || 'سيرفر الأسطورة 1',
+        pirateClass: d.pirateClass || base.pirateClass || 'صياد البحار',
+        tribeId: d.tribeId ?? base.tribeId ?? '',
+        tribeName: d.tribeName ?? base.tribeName ?? '',
+        harborSign: d.harborSign !== undefined ? d.harborSign : (base.harborSign || null),
+        updatedAt: d.updatedAt || new Date().toISOString(),
+      };
+
+      const overlay = recentAttackShipDamageRef.current[inspectedTargetId];
+      if (overlay) {
+        if (isAttackOverlayStillValid(overlay, merged)) {
+          merged = {
+            ...merged,
+            ships: overlay.ships,
+            portDestroyed: overlay.portDestroyed,
+          };
+        } else {
+          delete recentAttackShipDamageRef.current[inspectedTargetId];
+        }
+      }
+
+      setInspectedPlayer((prev: any) => {
+        if (!prev || getTargetDefenderId(prev) !== inspectedTargetId) return prev;
+        if (
+          JSON.stringify({ s: prev.ships, pd: prev.portDestroyed, g: prev.gold, ad: prev.activeAd, hs: prev.harborSign }) ===
+          JSON.stringify({ s: merged.ships, pd: merged.portDestroyed, g: merged.gold, ad: merged.activeAd, hs: merged.harborSign })
+        ) {
+          return prev;
+        }
+        return merged;
+      });
+
+      setRealPlayers((prev) =>
+        prev.map((p) => {
+          if (getTargetDefenderId(p) === inspectedTargetId || p.id === inspectedTargetId || p.userId === inspectedTargetId) {
+            return { ...p, ...merged };
+          }
+          return p;
+        })
+      );
+
+      const curVisitedShip = selectedVisitedShipRef.current;
+      if (curVisitedShip && Array.isArray(merged.ships)) {
+        const matchedShip = merged.ships.find((s: any) => s.id === curVisitedShip.id);
+        if (matchedShip) {
+          const normalizedVisited = normalizeShipEnergyToCargo(matchedShip, Boolean(merged.portDestroyed));
+          if (JSON.stringify(normalizedVisited) !== JSON.stringify(curVisitedShip)) {
+            setSelectedVisitedShip(normalizedVisited);
+          }
+        }
+      }
+    };
+
+    const unsubscribe = subscribeToUserDoc(
+      inspectedTargetId,
+      (freshDoc) => {
+        applyFreshInspectedDoc(freshDoc);
+      },
+      (err) => {
+        if (!isTransientRealtimeError(err)) {
+          console.debug('[Supabase InspectedUser Realtime Info]:', err);
+        }
+      }
+    );
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, [isLoggedIn, inspectedTargetId]);
 
   // --- Handle Login ---
   const handleLoginSuccess = async (user: string, av: string, serv: string, pCl: string) => {
@@ -15820,6 +16386,18 @@ export default function App() {
               };
             }
           }}
+          onVisitMember={(memberPlayer: any) => {
+            setOpenTribeMonsterOnEntry(false);
+            setActiveTab('harbor');
+            const targetId = String(memberPlayer?.userId || memberPlayer?.id || '').trim();
+            if (auth.currentUser && targetId === auth.currentUser.uid) {
+              setInspectedPlayerShipVisit(false);
+              setInspectedPlayer(null);
+              return;
+            }
+            setInspectedPlayerShipVisit(true);
+            void handleOpenProfile(memberPlayer);
+          }}
         />
       )}
 
@@ -16589,7 +17167,13 @@ export default function App() {
                     ⚠️ القبطان لا يملك أي سفن نشطة في الوقت الحالي.
                   </div>
                 ) : (
-                  getInspectedPlayerShips(inspectedPlayer).filter((s: any) => s.exists).map((ship: any, index: number) => (
+                  getInspectedPlayerShips(inspectedPlayer).filter((s: any) => s.exists).map((ship: any, index: number) => {
+                    const normShip = normalizeShipEnergyToCargo(ship, Boolean(inspectedPlayer.portDestroyed));
+                    const maxH = getShipMaxHeart(normShip);
+                    const curH = inspectedPlayer.portDestroyed
+                      ? 0
+                      : (typeof normShip.heart === 'number' ? Math.min(Math.max(0, normShip.heart), maxH) : maxH);
+                    return (
                     <div 
                       key={index}
                       style={{
@@ -16608,12 +17192,13 @@ export default function App() {
                         <div>
                           <div style={{ fontWeight: '900', color: '#ffffff', fontSize: '26px' }}>{ship.name}</div>
                           <div style={{ fontSize: '20px', color: '#e0f2fe', marginTop: '6px', fontWeight: '800', lineHeight: 1.5 }}>
-                            المستوى: {ship.level} • قوة تدمير السفن: {ship.power || 5} • السعة: {getShipBaseCapacity(ship).toLocaleString()} • الطاقة: {getShipMaxHeart(ship).toLocaleString()}
+                            المستوى: {ship.level} • قوة تدمير السفن: {ship.power || 5} • السعة: {getShipBaseCapacity(normShip).toLocaleString()} • الطاقة: {curH.toLocaleString()} / {maxH.toLocaleString()} ❤️
                           </div>
                         </div>
                       </div>
                     </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 
@@ -18635,7 +19220,8 @@ export default function App() {
                                         }
 
                                         try {
-                                          const updatedTargetShips = inspectedPlayer.ships.map((s: any) => {
+                                          const targetUid = getTargetDefenderId(inspectedPlayer);
+                                          let persistedShips: any[] = inspectedPlayer.ships.map((s: any) => {
                                             const normalizedS = normalizeShipEnergyToCargo(s, Boolean(inspectedPlayer.portDestroyed));
                                             const max = getShipMaxHeart(normalizedS);
                                             return {
@@ -18645,20 +19231,54 @@ export default function App() {
                                               energySyncedToCargo: true
                                             };
                                           });
+                                          let savedIso = new Date().toISOString();
+                                          let repairPersisted = false;
 
-                                          const targetUid = getTargetDefenderId(inspectedPlayer);
                                           if (targetUid) {
-                                            upsertUserDoc(targetUid, {
-                                              ships: updatedTargetShips,
-                                              portDestroyed: false,
-                                              updatedAt: new Date().toISOString()
+                                            delete recentAttackShipDamageRef.current[targetUid];
+                                            await runSerializedUserDocOp(targetUid, async () => {
+                                              const freshTarget = await getUserDoc(targetUid);
+                                              const baseTargetShips = (freshTarget?.ships && Array.isArray(freshTarget.ships) && freshTarget.ships.length > 0)
+                                                ? freshTarget.ships
+                                                : persistedShips;
+                                              persistedShips = baseTargetShips.map((s: any) => {
+                                                const normalizedS = normalizeShipEnergyToCargo(s, Boolean(freshTarget?.portDestroyed));
+                                                const max = getShipMaxHeart(normalizedS);
+                                                return {
+                                                  ...normalizedS,
+                                                  maxHeart: max,
+                                                  heart: max,
+                                                  energySyncedToCargo: true
+                                                };
+                                              });
+                                              savedIso = new Date().toISOString();
+                                              await upsertUserDoc(targetUid, {
+                                                ships: persistedShips,
+                                                portDestroyed: false,
+                                                updatedAt: savedIso
+                                              }, { mustExist: true });
+                                              repairPersisted = true;
                                             }).catch((err) => console.error("[Supabase Ally Legendary Repair Error]:", err));
+
+                                            setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetUid
+                                              ? { ...prev, ships: persistedShips, portDestroyed: false, updatedAt: savedIso }
+                                              : prev
+                                            );
+                                            setRealPlayers(prev => prev.map(p =>
+                                              (getTargetDefenderId(p) === targetUid || p.id === targetUid || p.userId === targetUid)
+                                                ? { ...p, ships: persistedShips, portDestroyed: false, updatedAt: savedIso }
+                                                : p
+                                            ));
                                           }
 
                                           await createHarborEvent(targetUid, 'REPAIR', {
                                             healAmount: 999999,
                                             healPercent: 100,
-                                            targetName: inspectedPlayer.username || ''
+                                            targetName: inspectedPlayer.username || '',
+                                            appliedToUserRow: repairPersisted,
+                                            appliedShips: persistedShips,
+                                            appliedPortDestroyed: false,
+                                            appliedUpdatedAt: savedIso
                                           });
 
                                           sendSecureChatMessage(
@@ -18688,7 +19308,8 @@ export default function App() {
                                         }));
 
                                         try {
-                                          const updatedTargetShips = inspectedPlayer.ships.map((s: any) => {
+                                          const targetUid = getTargetDefenderId(inspectedPlayer);
+                                          let persistedShips: any[] = inspectedPlayer.ships.map((s: any) => {
                                             const normalizedS = normalizeShipEnergyToCargo(s, Boolean(inspectedPlayer.portDestroyed));
                                             if (normalizedS.id === selectedVisitedShip.id) {
                                               return {
@@ -18700,22 +19321,66 @@ export default function App() {
                                             }
                                             return normalizedS;
                                           });
+                                          let anyShipAlive = persistedShips.some((s: any) => typeof s.heart === 'number' && s.heart > 0);
+                                          let nextPortDestroyed = anyShipAlive ? false : Boolean(inspectedPlayer.portDestroyed);
+                                          let savedIso = new Date().toISOString();
+                                          let repairPersisted = false;
 
-                                          const targetUid = getTargetDefenderId(inspectedPlayer);
-                                          const anyShipAlive = updatedTargetShips.some((s: any) => typeof s.heart === 'number' && s.heart > 0);
                                           if (targetUid) {
-                                            upsertUserDoc(targetUid, {
-                                              ships: updatedTargetShips,
-                                              portDestroyed: anyShipAlive ? false : Boolean(inspectedPlayer.portDestroyed),
-                                              updatedAt: new Date().toISOString()
+                                            delete recentAttackShipDamageRef.current[targetUid];
+                                            await runSerializedUserDocOp(targetUid, async () => {
+                                              const freshTarget = await getUserDoc(targetUid);
+                                              const baseTargetShips = (freshTarget?.ships && Array.isArray(freshTarget.ships) && freshTarget.ships.length > 0)
+                                                ? freshTarget.ships
+                                                : persistedShips;
+                                              const targetWasDestroyed = Boolean(freshTarget?.portDestroyed);
+                                              persistedShips = baseTargetShips.map((s: any) => {
+                                                const normalizedS = normalizeShipEnergyToCargo(s, targetWasDestroyed);
+                                                if (normalizedS.id === selectedVisitedShip.id) {
+                                                  const mH = getShipMaxHeart(normalizedS);
+                                                  const cH = targetWasDestroyed ? 0 : (typeof normalizedS.heart === 'number' ? Math.min(Math.max(0, normalizedS.heart), mH) : mH);
+                                                  const delta = isLarge ? (mH - cH) : calculateWeaponShipDamage(mH, healPercent);
+                                                  const nH = Math.min(mH, cH + delta);
+                                                  return {
+                                                    ...normalizedS,
+                                                    maxHeart: mH,
+                                                    heart: nH,
+                                                    energySyncedToCargo: true
+                                                  };
+                                                }
+                                                return normalizedS;
+                                              });
+                                              anyShipAlive = persistedShips.some((s: any) => typeof s.heart === 'number' && s.heart > 0);
+                                              nextPortDestroyed = anyShipAlive ? false : targetWasDestroyed;
+                                              savedIso = new Date().toISOString();
+                                              await upsertUserDoc(targetUid, {
+                                                ships: persistedShips,
+                                                portDestroyed: nextPortDestroyed,
+                                                updatedAt: savedIso
+                                              }, { mustExist: true });
+                                              repairPersisted = true;
                                             }).catch((err) => console.error("[Supabase Ally Ship Repair Error]:", err));
+
+                                            setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetUid
+                                              ? { ...prev, ships: persistedShips, portDestroyed: nextPortDestroyed, updatedAt: savedIso }
+                                              : prev
+                                            );
+                                            setRealPlayers(prev => prev.map(p =>
+                                              (getTargetDefenderId(p) === targetUid || p.id === targetUid || p.userId === targetUid)
+                                                ? { ...p, ships: persistedShips, portDestroyed: nextPortDestroyed, updatedAt: savedIso }
+                                                : p
+                                            ));
                                           }
 
                                           await createHarborEvent(targetUid, 'REPAIR', {
                                             healAmount,
                                             healPercent,
                                             targetShipId: selectedVisitedShip.id,
-                                            targetName: inspectedPlayer.username || ''
+                                            targetName: inspectedPlayer.username || '',
+                                            appliedToUserRow: repairPersisted,
+                                            appliedShips: persistedShips,
+                                            appliedPortDestroyed: nextPortDestroyed,
+                                            appliedUpdatedAt: savedIso
                                           });
 
                                           sendSecureChatMessage(

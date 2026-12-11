@@ -10,8 +10,10 @@ import {
   listTribes,
   addTribeMemberInDb,
   removeTribeMemberInDb,
+  transferTribeLeadershipInDb,
   upsertUserDoc,
   insertChatMessage,
+  insertHarborEvent,
   subscribeToChats,
   isTransientRealtimeError,
   recordTribeMonsterContributionInDb,
@@ -933,6 +935,7 @@ interface TribeViewProps {
   onTribeCreated?: (createdTribe: any, costPaid: number) => void;
   lastGoldDonateByTribe?: Record<string, number>;
   onRecordGoldDonate?: (tribeId: string, donatedAt: number) => void;
+  onVisitMember?: (player: any) => void;
 }
 
 type TribeScreenMode = 'menu' | 'create' | 'invitations' | 'manage' | 'donations' | 'levels';
@@ -981,6 +984,7 @@ export default function TribeView({
   onTribeCreated,
   lastGoldDonateByTribe = {},
   onRecordGoldDonate,
+  onVisitMember,
 }: TribeViewProps) {
   const tribeMonsterPortraitUrl = useMonsterCutoutUrl('/assets/aistudio/IMG-20261205-WA0016_a3267eb3.jpg');
   const hasJoinedTribe = Boolean(tribeId && tribeId.trim().length > 0);
@@ -1014,6 +1018,16 @@ export default function TribeView({
   const [claimedMonsterGiftKeys, setClaimedMonsterGiftKeys] = useState<string[]>([]);
   const [localGoldDonateByTribe, setLocalGoldDonateByTribe] = useState<Record<string, number>>({});
   const [donationClockNow, setDonationClockNow] = useState<number>(() => Date.now());
+  const [selectedMemberActionTarget, setSelectedMemberActionTarget] = useState<{
+    id: string;
+    name: string;
+    avatar: string;
+    photoURL?: string;
+    donations: number;
+    isLeader: boolean;
+  } | null>(null);
+  const [pendingMemberConfirm, setPendingMemberConfirm] = useState<'promote' | 'kick' | null>(null);
+  const [isMemberActionSubmitting, setIsMemberActionSubmitting] = useState<boolean>(false);
   const monsterRetaliationHitsRef = useRef<number>(0);
 
   useEffect(() => {
@@ -1042,6 +1056,9 @@ export default function TribeView({
     setTribeMessageInput('');
     setShowMonsterGiftsModal(false);
     setIsClaimingMonsterGift(false);
+    setSelectedMemberActionTarget(null);
+    setPendingMemberConfirm(null);
+    setIsMemberActionSubmitting(false);
   }, [tribeId]);
 
   useEffect(() => {
@@ -2519,6 +2536,215 @@ export default function TribeView({
       if (showToast) showToast(`❌ فشلت العملية: ${formatSupabaseError(err)}`, 'error');
     } finally {
       setIsTribeActionPending(false);
+    }
+  };
+
+  const handleVisitSelectedMember = () => {
+    if (!selectedMemberActionTarget) return;
+    const targetId = String(selectedMemberActionTarget.id || '').trim();
+    const matchedPlayer = realPlayers.find(
+      (p) => String(p.userId || p.id || '').trim() === targetId
+    );
+    const resolvedPlayer = matchedPlayer || {
+      id: targetId,
+      userId: targetId,
+      username: selectedMemberActionTarget.name,
+      displayName: selectedMemberActionTarget.name,
+      avatar: selectedMemberActionTarget.avatar || '⚓',
+      photoURL: selectedMemberActionTarget.photoURL || '',
+      tribeId: currentTribe?.id || tribeId || '',
+      tribeName: currentTribe?.name || tribeName || '',
+    };
+    setSelectedMemberActionTarget(null);
+    setPendingMemberConfirm(null);
+    if (onVisitMember) {
+      onVisitMember(resolvedPlayer);
+    } else if (showToast) {
+      showToast('⚠️ تعذر فتح زيارة الميناء حالياً.', 'info');
+    }
+  };
+
+  const handlePromoteMemberToLeader = async () => {
+    if (!currentTribe?.id || !selectedMemberActionTarget || isMemberActionSubmitting) return;
+    const currentUid = String(currentUser?.uid || currentUser?.id || '').trim();
+    const targetId = String(selectedMemberActionTarget.id || '').trim();
+    const targetName = selectedMemberActionTarget.name || 'العضو';
+    const cleanTribeId = String(currentTribe.id).trim();
+    const myDisplayName = resolveRealUsername(
+      username,
+      currentUser?.displayName,
+      extractEmailUsername(currentUser?.email)
+    );
+
+    if (!currentUid) {
+      showToast?.('⚠️ يجب تسجيل الدخول أولاً!', 'error');
+      return;
+    }
+    if (!isCurrentLeader) {
+      showToast?.('⛔ غير مصرح: قائد القبيلة فقط يمكنه ترقية عضو إلى قائد!', 'error');
+      return;
+    }
+    if (!targetId || targetId === currentUid) {
+      showToast?.('⚠️ أنت قائد القبيلة بالفعل!', 'info');
+      return;
+    }
+    if (selectedMemberActionTarget.isLeader) {
+      showToast?.('ℹ️ هذا العضو هو قائد القبيلة بالفعل.', 'info');
+      return;
+    }
+
+    setIsMemberActionSubmitting(true);
+    try {
+      await transferTribeLeadershipInDb(cleanTribeId, targetId, targetName, currentUid);
+
+      if (setTribes) {
+        setTribes((prev) =>
+          prev.map((t) =>
+            String(t.id) === cleanTribeId
+              ? {
+                  ...t,
+                  leaderId: targetId,
+                  leaderName: targetName,
+                }
+              : t
+          )
+        );
+      }
+
+      const announceText = `👑 تم ترقية العضو [${targetName}] ليصبح قائد قبيلة [${currentTribe.name}] الجديد بواسطة [${myDisplayName}].`;
+      await Promise.all([
+        insertHarborEvent({
+          type: 'TRIBE_LEADER_PROMOTED',
+          attackerId: currentUid,
+          attackerName: myDisplayName,
+          attackerAvatar: currentUser?.photoURL || '👑',
+          defenderId: targetId,
+          payload: {
+            tribeId: cleanTribeId,
+            tribeName: currentTribe.name,
+            newLeaderName: targetName,
+            oldLeaderName: myDisplayName,
+          },
+          status: 'PENDING',
+        }).catch(() => {}),
+        insertChatMessage({
+          channel: `tribe_${cleanTribeId}`,
+          userId: currentUid,
+          userName: 'إدارة القبيلة',
+          userAvatar: currentTribe.emblem || '👑',
+          message: announceText,
+        }).catch(() => {}),
+        listTribes().then((fresh) => setTribes?.(fresh)).catch(() => {}),
+      ]);
+
+      sendChatMessage?.('إدارة القبيلة', '👑', announceText);
+      showToast?.(`👑 تم ترقية [${targetName}] إلى قائد القبيلة بنجاح!`, 'success');
+      setSelectedMemberActionTarget(null);
+      setPendingMemberConfirm(null);
+    } catch (err) {
+      console.error('[Supabase TribeView Promote Member Error]:', err);
+      showToast?.(`❌ تعذر ترقية العضو: ${formatSupabaseError(err)}`, 'error');
+    } finally {
+      setIsMemberActionSubmitting(false);
+    }
+  };
+
+  const handleKickTribeMember = async () => {
+    if (!currentTribe?.id || !selectedMemberActionTarget || isMemberActionSubmitting) return;
+    const currentUid = String(currentUser?.uid || currentUser?.id || '').trim();
+    const targetId = String(selectedMemberActionTarget.id || '').trim();
+    const targetName = selectedMemberActionTarget.name || 'العضو';
+    const cleanTribeId = String(currentTribe.id).trim();
+    const myDisplayName = resolveRealUsername(
+      username,
+      currentUser?.displayName,
+      extractEmailUsername(currentUser?.email)
+    );
+
+    if (!currentUid) {
+      showToast?.('⚠️ يجب تسجيل الدخول أولاً!', 'error');
+      return;
+    }
+    if (!isCurrentLeader) {
+      showToast?.('⛔ غير مصرح: قائد القبيلة فقط يمكنه طرد الأعضاء!', 'error');
+      return;
+    }
+    if (!targetId || targetId === currentUid || selectedMemberActionTarget.isLeader) {
+      showToast?.('⚠️ لا يمكن طرد قائد القبيلة!', 'info');
+      return;
+    }
+
+    setIsMemberActionSubmitting(true);
+    try {
+      await removeTribeMemberInDb(cleanTribeId, targetId);
+
+      const nowIso = new Date().toISOString();
+      if (setTribes) {
+        setTribes((prev) =>
+          prev.map((t) =>
+            String(t.id) === cleanTribeId
+              ? {
+                  ...t,
+                  members: (t.members || []).filter((m: string) => String(m) !== targetId),
+                  membersCount: Math.max(0, (Number(t.membersCount) || (t.members?.length || 1)) - 1),
+                }
+              : t
+          )
+        );
+      }
+      if (setRealPlayers) {
+        setRealPlayers((prev) =>
+          prev.map((p) =>
+            String(p.userId || p.id || '').trim() === targetId
+              ? { ...p, tribeId: '', tribeName: '', tribeDonations: 0, donations: 0 }
+              : p
+          )
+        );
+      }
+
+      const announceText = `🚫 تم طرد [${targetName}] من قبيلة [${currentTribe.name}] بواسطة القائد [${myDisplayName}].`;
+      await Promise.all([
+        runSerializedUserDocOp(targetId, () =>
+          upsertUserDoc(targetId, {
+            tribeId: '',
+            tribeName: '',
+            tribeDonations: 0,
+            donations: 0,
+            updatedAt: nowIso,
+          })
+        ).catch(() => {}),
+        insertHarborEvent({
+          type: 'TRIBE_KICKED',
+          attackerId: currentUid,
+          attackerName: myDisplayName,
+          attackerAvatar: currentUser?.photoURL || '🚫',
+          defenderId: targetId,
+          payload: {
+            tribeId: cleanTribeId,
+            tribeName: currentTribe.name,
+            leaderName: myDisplayName,
+          },
+          status: 'PENDING',
+        }).catch(() => {}),
+        insertChatMessage({
+          channel: `tribe_${cleanTribeId}`,
+          userId: currentUid,
+          userName: 'إدارة القبيلة',
+          userAvatar: currentTribe.emblem || '⚔️',
+          message: announceText,
+        }).catch(() => {}),
+        listTribes().then((fresh) => setTribes?.(fresh)).catch(() => {}),
+      ]);
+
+      sendChatMessage?.('إدارة القبيلة', '🚫', announceText);
+      showToast?.(`🚫 تم طرد [${targetName}] من القبيلة بنجاح.`, 'info');
+      setSelectedMemberActionTarget(null);
+      setPendingMemberConfirm(null);
+    } catch (err) {
+      console.error('[Supabase TribeView Kick Member Error]:', err);
+      showToast?.(`❌ تعذر طرد العضو: ${formatSupabaseError(err)}`, 'error');
+    } finally {
+      setIsMemberActionSubmitting(false);
     }
   };
 
@@ -4742,10 +4968,31 @@ export default function TribeView({
             {manageTab === 'members' && (
               <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '0px' }}>
                 {realTribeDonors.map((member, idx) => {
-                  const isLeaderRow = member.isLeader || idx === 0;
+                  const hasAnyLeaderFlag = realTribeDonors.some((m) => m.isLeader);
+                  const isLeaderRow = member.isLeader || (!hasAnyLeaderFlag && idx === 0);
+                  const openMemberOptions = () => {
+                    setPendingMemberConfirm(null);
+                    setSelectedMemberActionTarget({
+                      id: member.id,
+                      name: member.name,
+                      avatar: member.avatar,
+                      photoURL: member.photoURL,
+                      donations: member.donations,
+                      isLeader: isLeaderRow,
+                    });
+                  };
                   return (
                     <React.Fragment key={member.id || idx}>
                       <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={openMemberOptions}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openMemberOptions();
+                          }
+                        }}
                         style={{
                           position: 'relative',
                           width: '100%',
@@ -4762,6 +5009,7 @@ export default function TribeView({
                           gap: '14px',
                           boxSizing: 'border-box',
                           overflow: 'hidden',
+                          cursor: 'pointer',
                         }}
                       >
                         {/* Subtle Carved Vertical Stone Chevron Strip (matching reference background) */}
@@ -6719,6 +6967,336 @@ export default function TribeView({
                   </button>
                 )}
               </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Member Click Options Modal (زيارة الميناء / ترقية إلى قائد / طرد العضو) */}
+      {selectedMemberActionTarget && (() => {
+        const myUid = String(currentUser?.uid || currentUser?.id || '').trim();
+        const isSelfTarget = Boolean(myUid && String(selectedMemberActionTarget.id).trim() === myUid);
+        const canPromote = isCurrentLeader && !isSelfTarget && !selectedMemberActionTarget.isLeader;
+        const canKick = isCurrentLeader && !isSelfTarget && !selectedMemberActionTarget.isLeader;
+
+        return (
+          <div
+            dir="rtl"
+            onClick={() => {
+              if (isMemberActionSubmitting) return;
+              setSelectedMemberActionTarget(null);
+              setPendingMemberConfirm(null);
+            }}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 10050,
+              background: 'rgba(0, 0, 0, 0.78)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '18px',
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: 'min(430px, 100%)',
+                borderRadius: '18px',
+                border: '2.5px solid #d4af37',
+                background: 'linear-gradient(180deg, #271b10 0%, #17100a 100%)',
+                boxShadow: '0 22px 50px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(254, 240, 138, 0.28)',
+                padding: '20px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px',
+                color: '#fef3c7',
+              }}
+            >
+              {/* Header with avatar and member details */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '14px',
+                  paddingBottom: '12px',
+                  borderBottom: '1.5px solid rgba(212, 175, 55, 0.35)',
+                }}
+              >
+                <SpikedMemberAvatarFrame
+                  avatar={selectedMemberActionTarget.avatar}
+                  photoURL={selectedMemberActionTarget.photoURL}
+                  name={selectedMemberActionTarget.name}
+                />
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        fontSize: '23px',
+                        fontWeight: '900',
+                        color: '#fef08a',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {selectedMemberActionTarget.name}
+                    </span>
+                    {selectedMemberActionTarget.isLeader && <RoyalLeaderCrownIcon />}
+                  </div>
+                  <div style={{ fontSize: '15px', fontWeight: '800', color: '#cbd5e1' }}>
+                    {selectedMemberActionTarget.isLeader ? '👑 قائد القبيلة' : '⚔️ عضو في القبيلة'}
+                    {isSelfTarget ? ' (أنت)' : ''}
+                  </div>
+                  <div style={{ fontSize: '16px', fontWeight: '800', color: '#7dd3fc', fontVariantNumeric: 'tabular-nums' }}>
+                    التبرعات والنقاط: {selectedMemberActionTarget.donations.toLocaleString('en-US')}
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <button
+                  type="button"
+                  disabled={isMemberActionSubmitting}
+                  onClick={handleVisitSelectedMember}
+                  style={{
+                    width: '100%',
+                    height: '52px',
+                    borderRadius: '11px',
+                    border: '2px solid #38bdf8',
+                    background: 'linear-gradient(180deg, #0369a1 0%, #075985 60%, #0c4a6e 100%)',
+                    color: '#e0f2fe',
+                    fontFamily: 'inherit',
+                    fontSize: '19px',
+                    fontWeight: '900',
+                    cursor: isMemberActionSubmitting ? 'wait' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '10px',
+                    boxShadow: '0 4px 12px rgba(2, 132, 199, 0.35)',
+                  }}
+                >
+                  <span>⚓</span>
+                  <span>زيارة الميناء</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isMemberActionSubmitting}
+                  onClick={() => {
+                    if (!isCurrentLeader) {
+                      showToast?.('⛔ قائد القبيلة فقط يمكنه ترقية عضو إلى قائد!', 'error');
+                      return;
+                    }
+                    if (isSelfTarget || selectedMemberActionTarget.isLeader) {
+                      showToast?.('ℹ️ هذا العضو هو قائد القبيلة بالفعل.', 'info');
+                      return;
+                    }
+                    setPendingMemberConfirm((prev) => (prev === 'promote' ? null : 'promote'));
+                  }}
+                  style={{
+                    width: '100%',
+                    height: '52px',
+                    borderRadius: '11px',
+                    border: `2px solid ${canPromote ? '#facc15' : 'rgba(212, 175, 55, 0.35)'}`,
+                    background: canPromote
+                      ? 'linear-gradient(180deg, #b45309 0%, #92400e 60%, #78350f 100%)'
+                      : 'rgba(68, 53, 35, 0.45)',
+                    color: canPromote ? '#fef08a' : '#a8a29e',
+                    fontFamily: 'inherit',
+                    fontSize: '19px',
+                    fontWeight: '900',
+                    cursor: isMemberActionSubmitting ? 'wait' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '10px',
+                    opacity: canPromote ? 1 : 0.72,
+                  }}
+                >
+                  <span>👑</span>
+                  <span>ترقية إلى قائد</span>
+                </button>
+
+                {pendingMemberConfirm === 'promote' && canPromote && (
+                  <div
+                    style={{
+                      padding: '12px',
+                      borderRadius: '10px',
+                      border: '1.5px solid #facc15',
+                      background: 'rgba(120, 53, 15, 0.42)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ fontSize: '15px', fontWeight: '800', color: '#fef08a', textAlign: 'center' }}>
+                      هل أنت متأكد من ترقية ({selectedMemberActionTarget.name}) إلى قائد القبيلة؟ ستنتقل القيادة إليه.
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        type="button"
+                        disabled={isMemberActionSubmitting}
+                        onClick={handlePromoteMemberToLeader}
+                        style={{
+                          flex: 1,
+                          height: '42px',
+                          borderRadius: '8px',
+                          border: '1.5px solid #fde047',
+                          background: 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)',
+                          color: '#ffffff',
+                          fontFamily: 'inherit',
+                          fontSize: '16px',
+                          fontWeight: '900',
+                          cursor: isMemberActionSubmitting ? 'wait' : 'pointer',
+                        }}
+                      >
+                        {isMemberActionSubmitting ? 'جاري التنفيذ...' : 'تأكيد الترقية'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isMemberActionSubmitting}
+                        onClick={() => setPendingMemberConfirm(null)}
+                        style={{
+                          flex: 1,
+                          height: '42px',
+                          borderRadius: '8px',
+                          border: '1.5px solid #94a3b8',
+                          background: 'rgba(30, 41, 59, 0.8)',
+                          color: '#e2e8f0',
+                          fontFamily: 'inherit',
+                          fontSize: '16px',
+                          fontWeight: '800',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        إلغاء
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={isMemberActionSubmitting}
+                  onClick={() => {
+                    if (!isCurrentLeader) {
+                      showToast?.('⛔ قائد القبيلة فقط يمكنه طرد الأعضاء!', 'error');
+                      return;
+                    }
+                    if (isSelfTarget || selectedMemberActionTarget.isLeader) {
+                      showToast?.('⚠️ لا يمكن طرد قائد القبيلة!', 'info');
+                      return;
+                    }
+                    setPendingMemberConfirm((prev) => (prev === 'kick' ? null : 'kick'));
+                  }}
+                  style={{
+                    width: '100%',
+                    height: '52px',
+                    borderRadius: '11px',
+                    border: `2px solid ${canKick ? '#ef4444' : 'rgba(239, 68, 68, 0.35)'}`,
+                    background: canKick
+                      ? 'linear-gradient(180deg, #b91c1c 0%, #991b1b 60%, #7f1d1d 100%)'
+                      : 'rgba(69, 26, 26, 0.42)',
+                    color: canKick ? '#fee2e2' : '#a8a29e',
+                    fontFamily: 'inherit',
+                    fontSize: '19px',
+                    fontWeight: '900',
+                    cursor: isMemberActionSubmitting ? 'wait' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '10px',
+                    opacity: canKick ? 1 : 0.72,
+                  }}
+                >
+                  <span>🚫</span>
+                  <span>طرد العضو</span>
+                </button>
+
+                {pendingMemberConfirm === 'kick' && canKick && (
+                  <div
+                    style={{
+                      padding: '12px',
+                      borderRadius: '10px',
+                      border: '1.5px solid #f87171',
+                      background: 'rgba(127, 29, 29, 0.48)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ fontSize: '15px', fontWeight: '800', color: '#fecaca', textAlign: 'center' }}>
+                      هل أنت متأكد من طرد ({selectedMemberActionTarget.name}) من القبيلة؟
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        type="button"
+                        disabled={isMemberActionSubmitting}
+                        onClick={handleKickTribeMember}
+                        style={{
+                          flex: 1,
+                          height: '42px',
+                          borderRadius: '8px',
+                          border: '1.5px solid #fca5a5',
+                          background: 'linear-gradient(180deg, #dc2626 0%, #991b1b 100%)',
+                          color: '#ffffff',
+                          fontFamily: 'inherit',
+                          fontSize: '16px',
+                          fontWeight: '900',
+                          cursor: isMemberActionSubmitting ? 'wait' : 'pointer',
+                        }}
+                      >
+                        {isMemberActionSubmitting ? 'جاري الطرد...' : 'تأكيد الطرد'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isMemberActionSubmitting}
+                        onClick={() => setPendingMemberConfirm(null)}
+                        style={{
+                          flex: 1,
+                          height: '42px',
+                          borderRadius: '8px',
+                          border: '1.5px solid #94a3b8',
+                          background: 'rgba(30, 41, 59, 0.8)',
+                          color: '#e2e8f0',
+                          fontFamily: 'inherit',
+                          fontSize: '16px',
+                          fontWeight: '800',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        إلغاء
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={isMemberActionSubmitting}
+                onClick={() => {
+                  setSelectedMemberActionTarget(null);
+                  setPendingMemberConfirm(null);
+                }}
+                style={{
+                  width: '100%',
+                  height: '44px',
+                  borderRadius: '10px',
+                  border: '1.5px solid rgba(168, 162, 158, 0.45)',
+                  background: 'rgba(28, 25, 23, 0.85)',
+                  color: '#d6d3d1',
+                  fontFamily: 'inherit',
+                  fontSize: '17px',
+                  fontWeight: '800',
+                  cursor: 'pointer',
+                }}
+              >
+                إغلاق
+              </button>
             </div>
           </div>
         );

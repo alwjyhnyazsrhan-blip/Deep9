@@ -893,6 +893,50 @@ export async function removeTribeMemberInDb(tribeId: string, userId: string): Pr
   }
 }
 
+export async function transferTribeLeadershipInDb(
+  tribeId: string,
+  newLeaderId: string,
+  newLeaderName: string,
+  oldLeaderId?: string
+): Promise<Record<string, any> | null> {
+  const cleanTid = String(tribeId || '').trim();
+  const cleanNewUid = String(newLeaderId || '').trim();
+  const cleanOldUid = String(oldLeaderId || '').trim();
+  const cleanNewName = String(newLeaderName || '').trim() || 'قبطان';
+  if (!cleanTid || !cleanNewUid) {
+    throw new Error('معرف القبيلة ومعرف القائد الجديد مطلوبان لنقل القيادة.');
+  }
+
+  const updatedTribe = await updateTribeDoc(cleanTid, {
+    leaderId: cleanNewUid,
+    leaderName: cleanNewName,
+    lastUpdated: new Date().toISOString(),
+  });
+
+  const dbTid = toDbIdValue(cleanTid);
+
+  if (cleanOldUid && cleanOldUid !== cleanNewUid) {
+    const { error: demoteErr } = await supabase
+      .from('tribe_members')
+      .update({ role: 'member' })
+      .eq('tribe_id', dbTid)
+      .eq('user_id', cleanOldUid);
+    if (demoteErr && !isMissingTableError(demoteErr) && demoteErr.code !== '22P02') {
+      handleSupabaseError(demoteErr, OperationType.UPDATE, 'tribe_members');
+    }
+  }
+
+  try {
+    await addTribeMemberInDb(cleanTid, cleanNewUid, 'leader');
+  } catch (err: any) {
+    if (!isMissingTableError(err)) {
+      console.error('[Supabase transferTribeLeadershipInDb Role Sync Error]:', err);
+    }
+  }
+
+  return updatedTribe;
+}
+
 export interface TribeMonsterLockInfo {
   raidAt: number;
   raidLeader?: string;
