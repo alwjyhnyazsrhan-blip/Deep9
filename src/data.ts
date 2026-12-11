@@ -967,7 +967,7 @@ export const WEAPONS_DATA: WeaponItemData[] = [
     icon: '💣',
     image: WEAPON_ATOMIC_BOMB_ICON,
     bgImage: WEAPON_ATOMIC_BOMB_BG,
-    desc: 'قنبلة الموت الأسود الكاسحة تنقص 70,000 من طاقة جميع سفن الأسطول وتدمرها',
+    desc: 'قنبلة الموت الأسود الكاسحة: ضرر إجمالي 70,000 يتوزع بالتساوي على سفن الأسطول، وتدمر خلفية الميناء بعد 3 قنابل',
   },
   {
     id: 'smallRocket',
