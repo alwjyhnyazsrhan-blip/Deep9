@@ -1154,14 +1154,8 @@ export default function App() {
   const [latestBombingPulseAt, setLatestBombingPulseAt] = useState<number>(0);
   const seenGlobalBombingIdsRef = useRef<Set<string>>(new Set());
 
-  // Audio notification playback using imported synthesizer
-  const triggerNotificationSound = (type: NotificationEventType) => {
-    try {
-      playNotificationSound(type, isMuted || isSfxMuted);
-    } catch (e) {
-      console.debug('Notification sound playback notice:', e);
-    }
-  };
+  // Audio notification playback disabled per user request
+  const triggerNotificationSound = (_type: NotificationEventType) => {};
 
   // Floating pop-up banner disabled permanently per user request
   useEffect(() => {
@@ -1645,14 +1639,6 @@ export default function App() {
     return { allowed: true, message: '' };
   };
 
-  const getAtomicBombPerShipDamage = (shipsList: any[], totalBombDamage = 70000): number => {
-    const activeCount = Array.isArray(shipsList)
-      ? shipsList.filter((s: any) => s && s.exists !== false).length
-      : 0;
-    const divisor = Math.max(1, activeCount || 3);
-    return Math.max(1, Math.round(totalBombDamage / divisor));
-  };
-
   const applyWeaponDamageToPlayerState = (
     player: any,
     damage: number,
@@ -1735,10 +1721,6 @@ export default function App() {
           }
         }
 
-        const perShipDamage = params.isAtomicBomb
-          ? getAtomicBombPerShipDamage(baseShips, params.damage)
-          : params.damage;
-
         let maxDealt = 0;
         const persistedShips = baseShips.map((s: any, idx: number) => {
           const normalized = normalizeShipEnergyToCargo(s, false);
@@ -1747,8 +1729,8 @@ export default function App() {
 
           const maxH = getShipMaxHeart(normalized);
           const currentHeart = typeof normalized.heart === 'number' ? Math.min(Math.max(0, normalized.heart), maxH) : maxH;
-          const newHeart = Math.max(0, currentHeart - perShipDamage);
-          maxDealt = Math.max(maxDealt, perShipDamage);
+          const newHeart = Math.max(0, currentHeart - params.damage);
+          maxDealt = Math.max(maxDealt, params.damage);
           return {
             ...normalized,
             maxHeart: maxH,
@@ -3680,17 +3662,16 @@ export default function App() {
       };
     });
 
-    const totalBombDamage = 70000;
+    const flatDamage = 70000;
     const baseShips = (targetSnapshot.ships && Array.isArray(targetSnapshot.ships) && targetSnapshot.ships.length > 0)
       ? targetSnapshot.ships
       : getInspectedPlayerShips(targetSnapshot);
-    const perShipDamage = getAtomicBombPerShipDamage(baseShips, totalBombDamage);
 
     const updatedShips = baseShips.map((s: any) => {
       const normalized = normalizeShipEnergyToCargo(s, false);
       const maxH = getShipMaxHeart(normalized);
       const currentHeart = typeof normalized.heart === 'number' ? Math.min(normalized.heart, maxH) : maxH;
-      const newHeart = Math.max(0, currentHeart - perShipDamage);
+      const newHeart = Math.max(0, currentHeart - flatDamage);
       return {
         ...normalized,
         maxHeart: maxH,
@@ -3731,14 +3712,13 @@ export default function App() {
       void (async () => {
         const persisted = await persistTargetHarborDamage({
           targetDocId,
-          damage: totalBombDamage,
+          damage: flatDamage,
           allShips: true,
           isAtomicBomb: true,
         });
         atomicPersistedResult = persisted;
         const effectiveHits = persisted ? persisted.blackDeathHits : predictedBlackDeathHits;
         const effectiveDestroyed = persisted ? persisted.portDestroyed : predictedPortDestroyed;
-        const effectivePerShipDmg = persisted && persisted.dealtDamage > 0 ? persisted.dealtDamage : perShipDamage;
 
         const newReport = {
           id: `atomic_${Date.now()}`,
@@ -3757,13 +3737,13 @@ export default function App() {
           log: effectiveDestroyed
             ? [
                 `💣 شن القبطان @${username} الضربة الثالثة بقنبلة الموت الأسود (3/3) على مينائك!`,
-                `💥 توزع ضرر القنبلة (${totalBombDamage.toLocaleString()}) بالتساوي على السفن بواقع -${effectivePerShipDmg.toLocaleString()} طاقة لكل سفينة.`,
+                `💥 أدت القنبلة إلى إنقاص -${flatDamage.toLocaleString()} من طاقة كل سفينة في الأسطول.`,
                 `🔥 احترقت خلفية الميناء ومنشآته بالكامل! اضغط على زر [إعادة إعمار الميناء] لترميم الميناء.`
               ]
             : [
-                `💣 شن القبطان @${username} هجوماً بقنبلة الموت الأسود (${effectiveHits}/3) على مينائك بضرر إجمالي ${totalBombDamage.toLocaleString()} يتوزع بالتساوي (-${effectivePerShipDmg.toLocaleString()} لكل سفينة)!`,
+                `💣 شن القبطان @${username} هجوماً بقنبلة الموت الأسود (${effectiveHits}/3) على مينائك بضرر -${flatDamage.toLocaleString()} لكل سفينة!`,
                 `🛡️ خلفية الميناء ما زالت صامدة (${effectiveHits} من أصل 3 قنابل الموت الأسود لتدمير الميناء بالكامل).`,
-                `⚠️ تفقد طاقة سفنك وبادر بإصلاح السفن المتضررة عند الحاجة.`
+                `⚠️ تعرضت سفن أسطولك لأضرار بالغة، بادر بإصلاحها فوراً.`
               ]
         };
 
@@ -3791,8 +3771,7 @@ export default function App() {
           ));
         }
         await createHarborEvent(targetDocId, 'ATOMIC_BOMB', {
-          damage: totalBombDamage,
-          perShipDamage: effectivePerShipDmg,
+          damage: flatDamage,
           allDestroyed,
           portDestroyed: effectiveDestroyed,
           blackDeathHits: effectiveHits,
@@ -3818,7 +3797,6 @@ export default function App() {
       const effectiveShips = confirmed ? confirmed.ships : updatedShips;
       const effectiveDestroyed = confirmed ? confirmed.portDestroyed : predictedPortDestroyed;
       const effectiveHits = confirmed ? confirmed.blackDeathHits : predictedBlackDeathHits;
-      const effectivePerShipDmg = confirmed && confirmed.dealtDamage > 0 ? confirmed.dealtDamage : perShipDamage;
 
       if (targetDocId) {
         setInspectedPlayer((prev: any) => prev && getTargetDefenderId(prev) === targetDocId
@@ -3850,18 +3828,11 @@ export default function App() {
         'قنبلة الموت الأسود 💣',
         '💣',
         effectiveDestroyed
-          ? `💣 قنبلة الموت الأسود (3/3)! أطلق القبطان @${username} الضربة الثالثة القاضية على ميناء القبطان @${targetSnapshot.username} ودمر خلفية الميناء مع توزيع ${totalBombDamage.toLocaleString()} ضرر بالتساوي على السفن!`
-          : `💣 قنبلة الموت الأسود (${effectiveHits}/3)! أطلق القبطان @${username} قنبلة الموت الأسود على ميناء القبطان @${targetSnapshot.username} بضرر -${effectivePerShipDmg.toLocaleString()} لكل سفينة (${effectiveHits}/3 لتدمير الميناء)!`
+          ? `💣 قنبلة الموت الأسود (3/3)! أطلق القبطان @${username} الضربة الثالثة القاضية على ميناء القبطان @${targetSnapshot.username} ودمر خلفية الميناء مع إنقاص -${flatDamage.toLocaleString()} من طاقة كل سفينة!`
+          : `💣 قنبلة الموت الأسود (${effectiveHits}/3)! أطلق القبطان @${username} قنبلة الموت الأسود على ميناء القبطان @${targetSnapshot.username} بضرر -${flatDamage.toLocaleString()} لكل سفينة (${effectiveHits}/3 لتدمير الميناء)!`
       );
 
       const tribePts = awardTribeAttackPoints(targetSnapshot, targetDocId, TRIBE_PVP_POINTS.blackDeathNuke, 'إطلاق قنبلة الموت الأسود');
-      const remainingHits = Math.max(0, 3 - effectiveHits);
-      showToast(
-        effectiveDestroyed
-          ? `💥 الضربة (3/3) بقنبلة الموت الأسود! تم تدمير خلفية الميناء مع إنقاص -${effectivePerShipDmg.toLocaleString()} طاقة لكل سفينة${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في قوة القبيلة)` : ''}!`
-          : `💣 إصابة بقنبلة الموت الأسود (${effectiveHits}/3) بضرر -${effectivePerShipDmg.toLocaleString()} لكل سفينة! تبقى ${remainingHits === 1 ? 'قنبلة واحدة' : `${remainingHits} قنابل`} لتدمير خلفية الميناء${tribePts > 0 ? ` (+${tribePts.toLocaleString()} في قوة القبيلة)` : ''}!`,
-        "success"
-      );
 
       setTimeout(() => {
         setIsShaking(false);
@@ -4378,15 +4349,12 @@ export default function App() {
   const [settingsToast, setSettingsToast] = useState<{ message: string; type: ToastType } | null>(null);
   const settingsToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = useCallback((message: string, type: ToastType = 'success') => {
-    setSettingsToast({ message, type });
+  const showToast = useCallback((_message: string, _type: ToastType = 'success') => {
     if (settingsToastTimerRef.current) {
       clearTimeout(settingsToastTimerRef.current);
-    }
-    settingsToastTimerRef.current = setTimeout(() => {
-      setSettingsToast(null);
       settingsToastTimerRef.current = null;
-    }, 3000);
+    }
+    setSettingsToast(null);
   }, []);
 
   const applyFirestoreUserDataRef = useRef<((data: any, options?: { isInitialLoad?: boolean; force?: boolean }) => void) | null>(null);
@@ -7384,11 +7352,7 @@ export default function App() {
             const attackerAvatar = ev.attackerAvatar || '☠️';
             const isAreaAttack = ev.type === 'ATOMIC_BOMB' || ev.type === 'AD_BOMB';
             const isInstantDestroy = ev.type === 'ATOMIC_BOMB';
-            const effectiveDmg = isInstantDestroy
-              ? (typeof ev.payload?.perShipDamage === 'number' && ev.payload.perShipDamage > 0
-                  ? ev.payload.perShipDamage
-                  : getAtomicBombPerShipDamage(workingShips, dmg))
-              : dmg;
+            const effectiveDmg = dmg;
 
             const activeTargetCandidate =
               workingShips.find((s: any) => targetShipId && s.id === targetShipId) ||
@@ -12293,47 +12257,7 @@ export default function App() {
     updateQuestProgress('q1', 1);
   };
 
-  const renderGlobalToastOverlay = () => {
-    if (!settingsToast) return null;
-    return (
-      <div
-        className="harbor-combat-layer"
-        style={{
-          position: 'fixed',
-          top: '20px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          zIndex: 999999,
-          pointerEvents: 'none',
-          maxWidth: 'min(92vw, 480px)',
-          background: settingsToast.type === 'success'
-            ? 'linear-gradient(135deg, #10b981, #059669)'
-            : settingsToast.type === 'info' || settingsToast.type === 'warning'
-            ? 'linear-gradient(135deg, #f59e0b, #d97706)'
-            : 'linear-gradient(135deg, #ef4444, #dc2626)',
-          color: '#fff',
-          padding: '12px 22px',
-          borderRadius: '14px',
-          fontWeight: 'bold',
-          fontSize: '13.5px',
-          lineHeight: 1.5,
-          textAlign: 'center',
-          whiteSpace: 'pre-line',
-          boxShadow: '0 10px 30px rgba(0,0,0,0.55), 0 0 12px rgba(255,255,255,0.2)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '8px',
-          animation: 'fade-in-scale 0.2s ease-out',
-          direction: 'rtl',
-          fontFamily: '"Cairo", sans-serif',
-        }}
-      >
-        <span>{settingsToast.type === 'success' ? '✅' : settingsToast.type === 'info' || settingsToast.type === 'warning' ? '⚠️' : '❌'}</span>
-        <span>{settingsToast.message}</span>
-      </div>
-    );
-  };
+  const renderGlobalToastOverlay = () => null;
 
   if (loadingFirebase) {
     return (
@@ -19881,9 +19805,9 @@ export default function App() {
                     </div>
                     <div style={{ textAlign: 'left', flex: 1, paddingRight: '16px' }}>
                       <div style={{ fontSize: '38px', fontWeight: '900', color: '#fca5a5' }}>قنبلة الموت الأسود</div>
-                      <div style={{ fontSize: '32px', color: '#fca5a5', fontWeight: '900', marginTop: '6px' }}>ضرر إجمالي 70,000 بالتساوي 💥 (200 💎)</div>
+                      <div style={{ fontSize: '32px', color: '#fca5a5', fontWeight: '900', marginTop: '6px' }}>ضرر 70,000 لكل سفينة 💥 (200 💎)</div>
                       <div style={{ fontSize: '28px', color: '#e2e8f0', lineHeight: '1.45', marginTop: '6px' }}>
-                        توزع ضرر 70,000 بالتساوي على السفن وتدمر خلفية الميناء بعد 3 قنابل
+                        تنقص 70,000 من طاقة كل سفينة في الأسطول وتدمر خلفية الميناء بعد 3 قنابل
                       </div>
                     </div>
                   </div>
@@ -22575,231 +22499,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Persistent Interactive Defender Incoming Attack Alert Card */}
-      {incomingAttackAlert && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: '175px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 9998,
-            width: '92%',
-            maxWidth: '520px',
-            background: 'linear-gradient(135deg, rgba(69, 10, 10, 0.97) 0%, rgba(24, 24, 27, 0.98) 100%)',
-            border: '3px solid #ef4444',
-            borderRadius: '18px',
-            padding: '14px 16px',
-            boxShadow: '0 10px 35px rgba(239, 68, 68, 0.55), 0 0 0 2px rgba(250, 204, 21, 0.35)',
-            direction: 'rtl',
-            fontFamily: 'Cairo, sans-serif',
-            color: '#fff',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <span style={{ fontSize: '30px' }}>{incomingAttackAlert.weaponIcon}</span>
-              <div>
-                <div style={{ fontSize: '16px', fontWeight: '900', color: '#fca5a5' }}>
-                  🚨 {incomingAttackAlert.weaponTitle}
-                </div>
-                <div style={{ fontSize: '12px', color: '#fef08a', fontWeight: 'bold' }}>
-                  المهاجم: @{incomingAttackAlert.attackerName} • {incomingAttackAlert.time}
-                </div>
-              </div>
-            </div>
-            <button
-              onClick={() => setIncomingAttackAlert(null)}
-              style={{
-                background: 'rgba(255,255,255,0.1)',
-                border: '1px solid #52525b',
-                color: '#e4e4e7',
-                borderRadius: '8px',
-                padding: '4px 10px',
-                fontSize: '12px',
-                fontWeight: 'bold',
-                cursor: 'pointer'
-              }}
-            >
-              إغلاق ✖
-            </button>
-          </div>
-
-          <div style={{ fontSize: '14px', color: '#f4f4f5', fontWeight: 'bold', marginBottom: incomingAttackAlert.customMessage ? '6px' : '12px' }}>
-            {incomingAttackAlert.summary}
-          </div>
-
-          {incomingAttackAlert.customMessage && (
-            <div style={{
-              background: 'rgba(0,0,0,0.45)',
-              border: '1px solid #eab308',
-              borderRadius: '10px',
-              padding: '8px 10px',
-              fontSize: '13px',
-              color: '#fde047',
-              marginBottom: '12px'
-            }}>
-              💬 "{incomingAttackAlert.customMessage}"
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button
-              onClick={() => handleRevenge(incomingAttackAlert.attackerName, 'atk_' + incomingAttackAlert.id, incomingAttackAlert.attackerId)}
-              style={{
-                flex: 1,
-                background: 'linear-gradient(to bottom, #dc2626, #991b1b)',
-                border: '1.5px solid #fca5a5',
-                color: '#fff',
-                borderRadius: '10px',
-                padding: '8px 12px',
-                fontSize: '13px',
-                fontWeight: '900',
-                cursor: 'pointer'
-              }}
-            >
-              ⚡ رد الهجوم فوراً
-            </button>
-            <button
-              onClick={() => {
-                setActiveTab('harbor');
-                setInspectedPlayerShipVisit(false);
-                setInspectedPlayer(null);
-                setShowWarLogModal(false);
-                setIncomingAttackAlert(null);
-              }}
-              style={{
-                background: 'linear-gradient(to bottom, #0284c7, #0369a1)',
-                border: '1.5px solid #7dd3fc',
-                color: '#fff',
-                borderRadius: '10px',
-                padding: '8px 14px',
-                fontSize: '13px',
-                fontWeight: '900',
-                cursor: 'pointer'
-              }}
-            >
-              👁️ الميناء
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Real-time Tribe Monster Confrontation Alert Banner for All Tribe Members (hidden inside battleground) */}
-      {!isTribeMonsterSoloOpen && tribeMonsterAlert && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: incomingAttackAlert ? '325px' : '175px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 9999,
-            width: '92%',
-            maxWidth: '520px',
-            background: 'linear-gradient(135deg, rgba(12, 34, 68, 0.98) 0%, rgba(15, 23, 42, 0.98) 100%)',
-            border: '3px solid #38bdf8',
-            borderRadius: '18px',
-            padding: '14px 16px',
-            boxShadow: '0 10px 35px rgba(56, 189, 248, 0.45), 0 0 0 2px rgba(250, 204, 21, 0.4)',
-            direction: 'rtl',
-            fontFamily: 'Cairo, sans-serif',
-            color: '#fff',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <img
-                src={tribeMonsterIconImg}
-                alt="وحش القبيلة"
-                width={42}
-                height={42}
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '50%',
-                  border: '2px solid #facc15',
-                  objectFit: 'cover',
-                  flexShrink: 0,
-                }}
-              />
-              <div>
-                <div style={{ fontSize: '16px', fontWeight: '900', color: '#fde047' }}>
-                  ⚔️ بدأت مواجهة وحش القبيلة الآن!
-                </div>
-                <div style={{ fontSize: '12.5px', color: '#bae6fd', fontWeight: 'bold' }}>
-                  قبيلة [{tribeMonsterAlert.tribeName}] • وحش المستوى {tribeMonsterAlert.monsterLevel} • {tribeMonsterAlert.time}
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setTribeMonsterAlert(null)}
-              style={{
-                background: 'rgba(255,255,255,0.1)',
-                border: '1px solid #475569',
-                color: '#e2e8f0',
-                borderRadius: '8px',
-                padding: '4px 10px',
-                fontSize: '12px',
-                fontWeight: 'bold',
-                cursor: 'pointer',
-              }}
-            >
-              إغلاق ✖
-            </button>
-          </div>
-
-          <div style={{ fontSize: '14px', color: '#f8fafc', fontWeight: 'bold', marginBottom: '12px' }}>
-            بدأ القبطان <span style={{ color: '#fde047' }}>@{tribeMonsterAlert.starterName}</span> مواجهة وحش القبيلة بسفينته [{tribeMonsterAlert.shipName}] — انضم للمشاركة والحصول على المكافأة!
-          </div>
-
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            {!isTribeMonsterSoloOpen && (
-              <button
-                type="button"
-                onClick={() => {
-                  const activeTid = String(tribeIdRef.current || tribeId || '').trim();
-                  setTribeMonsterAlert(null);
-                  if (!activeTid) return;
-                  const committedShipId = getCommittedTribeMonsterShipId(activeTid);
-                  if (committedShipId) {
-                    handleStartTribeMonsterSoloHarbor(committedShipId);
-                    return;
-                  }
-                  const living = (shipsRef.current || ships || [])
-                    .filter((s) => s && s.exists !== false)
-                    .map((s) => {
-                      const norm = normalizeShipEnergyToCargo(s, false);
-                      const maxH = getShipMaxHeart(norm);
-                      const curH = typeof norm.heart === 'number' ? Math.min(norm.heart, maxH) : maxH;
-                      return { id: norm.id, curH };
-                    })
-                    .filter((s) => s.curH > 0)
-                    .sort((a, b) => b.curH - a.curH);
-                  if (living.length === 0) {
-                    showToast('⚠️ جميع سفنك مدمرة حالياً! أصلح سفينة من الورشة أولاً.', 'warning');
-                    return;
-                  }
-                  handleStartTribeMonsterSoloHarbor(living[0].id);
-                }}
-                style={{
-                  flex: 1,
-                  background: 'linear-gradient(to bottom, #16a34a, #15803d)',
-                  border: '1.5px solid #86efac',
-                  color: '#fff',
-                  borderRadius: '10px',
-                  padding: '8px 12px',
-                  fontSize: '13.5px',
-                  fontWeight: '900',
-                  cursor: 'pointer',
-                }}
-              >
-                ⚔️ انضم للمواجهة الآن
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Incoming attack and tribe monster floating alert popups are disabled */}
 
       {/* Global Incoming Combat Screen Flash across all tabs */}
       {incomingCombatFlash && (

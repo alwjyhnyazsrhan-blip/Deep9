@@ -121,11 +121,8 @@ export default function InventoryComponent({
   const [pokedexSearch, setPokedexSearch] = useState('');
   const [selectedFishModal, setSelectedFishModal] = useState<PokedexFish | null>(null);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage(prev => (prev === msg ? null : prev));
-    }, 3500);
+  const showToast = (_msg: string) => {
+    setToastMessage(null);
   };
 
   const useCrewItem = (id: string, name: string) => {
@@ -388,8 +385,8 @@ export default function InventoryComponent({
         }}
       />
 
-      {/* Toast notification */}
-      {toastMessage && (
+      {/* Toast notification (disabled per user request) */}
+      {false && toastMessage && (
         <div
           style={{
             position: 'fixed',
