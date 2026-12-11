@@ -3,6 +3,7 @@ import { Anchor, ChevronLeft, Search, Users, X } from 'lucide-react';
 import { extractEmailUsername, resolveRealUsername } from '../utils/playerIdentity';
 import { getTribeLevelFromPower, getTribeMaxMembers } from '../utils/tribeProgression';
 import { listTribes } from '../services/supabaseDb';
+import { TribePublicDetailsView } from './TribePublicDetailsView';
 
 export function formatCombatPower(val: number): string {
   if (!val || isNaN(val)) return '0';
@@ -24,6 +25,7 @@ interface LeaderboardViewProps {
   leaderboardSearchQuery: string;
   setLeaderboardSearchQuery: (query: string) => void;
   handleOpenProfile: (player: any) => void;
+  onVisitHarbor?: (player: any) => void;
   setActiveTab: (tab: any) => void;
   onOpenAttacksList?: () => void;
   outgoingTribeJoinRequests?: Array<{ id: string; tribeId: string; status?: string; tribeName?: string }>;
@@ -131,6 +133,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   leaderboardSearchQuery,
   setLeaderboardSearchQuery,
   handleOpenProfile,
+  onVisitHarbor,
   setActiveTab,
   outgoingTribeJoinRequests = [],
   onJoinTribe,
@@ -148,6 +151,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const [activeCategory, setActiveCategory] = useState<LeaderboardCategory>(initialCategory);
   const [tribesPage, setTribesPage] = useState<number>(0);
   const [joiningTribeId, setJoiningTribeId] = useState<string | null>(null);
+  const [inspectedTribeId, setInspectedTribeId] = useState<string | null>(null);
 
   useEffect(() => {
     if (activeCategory !== 'tribes' || !setTribes) return;
@@ -309,6 +313,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   useEffect(() => {
     setTribesPage(0);
   }, [normalizedSearch]);
+
+  const inspectedTribe = useMemo(() => {
+    if (!inspectedTribeId) return null;
+    return rankedTribes.find((t) => String(t.id) === String(inspectedTribeId)) || null;
+  }, [inspectedTribeId, rankedTribes]);
 
   const searchResults = useMemo(() => {
     if (!isSearching) return [];
@@ -620,7 +629,16 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   return (
                     <div
                       key={tribe.id}
-                      className={`relative w-full min-h-[112px] sm:min-h-[132px] text-right rounded-2xl border-2 ${cardBorder} px-3.5 sm:px-7 py-4 sm:py-6 flex items-center justify-between gap-2.5 sm:gap-5 transition-transform duration-150`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setInspectedTribeId(tribe.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setInspectedTribeId(tribe.id);
+                        }
+                      }}
+                      className={`relative w-full min-h-[112px] sm:min-h-[132px] text-right rounded-2xl border-2 ${cardBorder} px-3.5 sm:px-7 py-4 sm:py-6 flex items-center justify-between gap-2.5 sm:gap-5 transition-all duration-150 cursor-pointer hover:border-amber-400/90 hover:brightness-105 active:scale-[0.99]`}
                       style={{
                         background:
                           'linear-gradient(180deg, rgba(24, 31, 44, 0.96) 0%, rgba(13, 17, 25, 0.98) 100%)',
@@ -665,12 +683,15 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Left Side (in RTL): Join/Status Button + Framed Emblem */}
+                      {/* Left Side (in RTL): Join/Status Button + Framed Emblem + Chevron */}
                       <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
                         {isMember ? (
                           <button
                             type="button"
-                            onClick={() => setActiveTab('tribes')}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveTab('tribes');
+                            }}
                             className="px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl border-2 border-emerald-400/70 bg-gradient-to-b from-emerald-600 to-emerald-800 hover:brightness-110 text-white font-black text-sm sm:text-lg flex items-center gap-1 shadow-lg cursor-pointer active:scale-95 transition-all whitespace-nowrap"
                           >
                             <span>قبيلتك</span>
@@ -680,7 +701,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={async () => {
+                            onClick={async (e) => {
+                              e.stopPropagation();
                               if (!onCancelTribeJoin || isBusy) return;
                               setJoiningTribeId(tribe.id);
                               try {
@@ -702,7 +724,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={async () => {
+                            onClick={async (e) => {
+                              e.stopPropagation();
                               if (isBusy) return;
                               if (!onJoinTribe) {
                                 setActiveTab('tribes');
@@ -726,10 +749,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-xl bg-[#080c13] border-2 border-[#a8894c] shadow-inner flex items-center justify-center overflow-hidden shrink-0">
                           <TribeSquareCrest emblem={tribe.emblem} />
                         </div>
+                        <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6 text-slate-400 shrink-0" />
                       </div>
                     </div>
                   );
                 })}
+                <div className="text-center text-sm sm:text-base text-slate-300 font-bold pt-1">
+                  👆 اضغط على أي قبيلة لعرض بياناتها وأعضائها قبل الانضمام
+                </div>
               </div>
             ) : (
               <div className="w-full py-14 text-center bg-[#0d192b]/90 border-2 border-slate-700/70 rounded-2xl px-6 text-slate-200 font-bold text-xl sm:text-2xl">
@@ -1187,6 +1214,31 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* 7. FULL-SCREEN TRIBE DETAILS VIEW (بيانات القبيلة + الأعضاء قبل الانضمام) */}
+      {inspectedTribe && (
+        <TribePublicDetailsView
+          tribe={inspectedTribe}
+          tribes={tribes}
+          setTribes={setTribes}
+          realPlayers={realPlayers}
+          currentUser={currentUser}
+          currentTribeId={currentTribeId}
+          outgoingTribeJoinRequests={outgoingTribeJoinRequests}
+          onJoinTribe={onJoinTribe}
+          onCancelTribeJoin={onCancelTribeJoin}
+          onOpenMyTribe={() => setActiveTab('tribes')}
+          onVisitPlayerHarbor={(player) => {
+            if (onVisitHarbor) {
+              onVisitHarbor(player);
+            } else {
+              handleOpenProfile(player);
+            }
+          }}
+          onClose={() => setInspectedTribeId(null)}
+          zIndex={160}
+        />
+      )}
     </div>
   );
 };
